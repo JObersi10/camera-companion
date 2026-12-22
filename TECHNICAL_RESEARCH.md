@@ -1,0 +1,356 @@
+# Technical Research — Phase 0
+
+Status: Phase 0, research-only. No camera hardware and no Creators' App APK
+were available to this project while this document was written — see
+`NEXT_AGENT.md` for exactly what's blocked and how to unblock it. Everything
+below is from public documentation and public open-source prior art, with
+confidence levels stated explicitly. Nothing here should be read as "this
+is confirmed to work" unless it says so.
+
+---
+
+## 1. Technical feasibility assessment
+
+**Verdict: feasible, but not the way the brief's Phase 0 instructions
+originally assumed.**
+
+Sony's *official, documented, Android-targetable* path does not exist:
+
+- The **Camera Remote SDK** (the one Sony lists the α6700 as supporting)
+  only ships for **Windows, macOS, and Linux** — it is a PC/host library,
+  not something embeddable in an Android app. There is no Android or iOS
+  target. (High confidence — Sony's own SDK support page states the OS list
+  explicitly.)
+- The protocol behind **Creators' App** / **Imaging Edge Mobile** (what
+  actually pairs a phone to an α6700 today) is **closed and undocumented**.
+  Sony's help pages describe the user-facing pairing flow (BLE first-time
+  pairing from inside the app, then Wi-Fi for the actual session, with a
+  camera-hosted-AP fallback and a "shared access point" mode) but publish
+  no API reference for it.
+- Sony's **older Camera Remote API** (SSDP discovery + HTTP/JSON —
+  `actTakePicture`, `startLiveview`, `getEvent`) is real, was used by
+  several third-party clients historically, but its **current status on
+  α6700 firmware is unconfirmed**. Sony has stated this API family is being
+  wound down in favor of the new SDK; whether it's still reachable on this
+  specific 2023 body has not been established either way by this research.
+- **PTP/IP support on the α6700 is unconfirmed.** No source found
+  confirms or denies it.
+
+So the literal plan in the original brief — "investigate Camera Remote
+Command / SDK, prove the Android connection works" — runs into a wall:
+**there is no official Android-facing protocol to prove.** What makes this
+project feasible anyway, and considerably more feasible than it looked
+before this research pass, is `Saschl/alpha-gps` (GPL-3.0, Kotlin
+Multiplatform): its maintainer has already proven, **against a real
+A6700**, that BLE pairing → camera-hosted Wi-Fi AP → PTP/IP command/event
+sockets → Sony's connect handshake → live view + remote capture all work,
+got there by decompiling Sony's own APK's BLE/PTP-IP client code, and has
+already built the ARW Stage-1 preview extractor and a libheif/libde265-based
+HIF decode path this project's own brief calls for. The realistic Phase 0→1
+path is no longer "reimplement a protocol from zero" — it's "study, and
+where license permits depend on or adapt, `alpha-gps`'s already-working,
+same-licensed, same-camera-tested code," cross-checked against the other
+BLE/PTP-IP prior art in §3, plus this project's own direct APK
+decompilation/traffic capture for anything `alpha-gps` hasn't already
+solved (interoperability understanding only, never code copying from
+Sony's own APK — see `CONTRIBUTING.md`).
+
+This changes the honest framing of the project: it is not "integrate Sony's
+mobile SDK," it is "reimplement, clean-room, a subset of a protocol Sony
+has not published for mobile, informed by prior reverse-engineering work."
+That is more work and carries more protocol risk (undocumented behavior
+can change between firmware versions without notice) than the brief's
+Phase 0 section implicitly assumed. It is still a reasonable thing to build
+— several other people have already done parts of it successfully, on
+GPL-licensed code, for Sony Alpha bodies — but every "verified camera
+command" claim in this project must trace back to either (a) a real test
+against hardware, or (b) a specific prior-art project's own tested claim,
+never to "the SDK should support this."
+
+## 2. Sony α6700 communication research
+
+| Question | Finding | Confidence |
+|---|---|---|
+| Camera Remote SDK OS support | macOS 14.1+/15.1+/26.0+, Windows 11, Linux (ARMv8/ARMv7/x86-64) only. No Android/iOS. | High — Sony's own [SDK support page](https://support.d-imaging.sony.co.jp/app/sdk/en/). |
+| Is α6700 on the SDK's device list? | Yes, added 2023-11-07; included in the June 2025 v2.00.00 update. Connectivity: USB / wired LAN / wireless LAN (to a *PC*, not a phone). | Medium-high. |
+| Legacy Camera Remote API (SSDP/JSON, `actTakePicture` etc.) on α6700 | Exists as a documented historical API family (third-party clients confirm it worked on older bodies). Sony has signaled it's being closed off as the new SDK takes over, but no dated "deprecated on body X" statement was found. | Low — current status on this specific body unconfirmed either way. |
+| Creators' App pairing flow | BLE-first pairing done from inside the app (not phone Bluetooth settings), then camera+app auto-connect over Wi-Fi; a Wi-Fi-only fallback exists where the camera hosts its own AP; a "shared access point" mode also exists. | High — Sony's own [help guide](https://helpguide.sony.net/ilc/2620/v1/en/contents/202h_register_smartphone.html) describes this at the user level. |
+| Creators' App protocol | No public API/protocol documentation. Closed/proprietary. | High confidence that it's undocumented; the protocol itself is the open question Phase 1 needs to resolve via the APK/traffic-capture work in `NEXT_AGENT.md`. |
+| BLE "Location Information Linkage" protocol | Documented by Sony only at the feature level (what it does), not the GATT/BLE level. However, **multiple independent open-source reimplementations exist and claim working protocol knowledge** — `anoulis/sony_camera_bluetooth_external_gps` and `finfinack/AlphaLoc` in particular. See §3. | Medium — the feature is real and third parties have working code against it; this project hasn't independently re-derived or tested that protocol yet. |
+| PTP/IP on α6700 | Unconfirmed. Sony's own Camera Remote Command toolkit documentation mentions PTP-IP control support as a general capability, but the α6700 is not confirmed in that specific context, and Creators' App's smartphone-transfer feature is described as Sony's own proprietary mechanism, not identified as standard PTP/IP. | Low. |
+
+**Bottom line:** no official Android route. The realistic signal comes from
+reverse-engineered BLE/Wi-Fi behavior documented across several
+independent open-source Android projects (next section), which is strong
+evidence the *camera itself* is reachable this way — just not through any
+channel Sony has published for third parties.
+
+## 3. Existing open-source repositories worth evaluating
+
+All of the below are Sony Alpha-specific and (where stated) Android-native
+— this is the strongest and most directly relevant prior art found.
+License and activity details below are from a direct second-pass check of
+each repo (not secondhand summaries) — see the per-repo verification notes;
+where a detail couldn't be pinned down, it's marked so and should be
+re-checked before being relied on in code.
+
+| Project | What it does | Platform | License | Relevance |
+|---|---|---|---|---|
+| [`Staacks/alpharemote`](https://github.com/Staacks/alpharemote) ("α-Remote") | BLE remote shutter control for Sony Alpha cameras | Android 12+, native | **GPL-3.0, confirmed** (verbatim GPLv3 text in LICENSE) | **Confirmed active** (last commit 2026-12-05). **README explicitly lists ILCE-6700 (α6700) as a confirmed-working model**, alongside 6100/6400/6600, several α7/α9 bodies, ZV-E10. Uses Android `CompanionDeviceManager` so the OS handles start/stop without the app holding an active BLE scan — worth adopting as our own pairing pattern. Direct reference/dependency candidate for BLE pairing + shutter trigger. |
+| [`Saschl/alpha-gps`](https://github.com/Saschl/alpha-gps) (package `com.saschl.cameragps`, "Alpha GPS") | BLE geotagging ("Location Linking"); Wi-Fi remote control, live view, remote capture, and photo browsing/download (marked experimental) | **Kotlin Multiplatform** — `sharednew/` common Kotlin (camera protocol logic), `app/` Android, `iosApp/` iOS | **GPL-3.0, confirmed** (verbatim text in LICENSE) | **The single most important piece of prior art found.** Extremely active (commits as recent as the day before this research). Maintainer has tested the Wi-Fi remote-control path **against a real α6700**: BLE bootstrap → camera opens its own Wi-Fi AP (`DIRECT-A6700` SSID observed) → PTP/IP command+event sockets → Sony's connect handshake → live view HTTP stream → remote capture, with a logged confirmed capture (Sony `0xc206` event) dated 2026-09-22. Already implements the brief's own two-stage ARW preview extraction (`SonyArwPreview.kt`) and already vendors `libheif`+`libde265` as git submodules to solve Sony's 10-bit HIF decode problem (§4). Protocol knowledge is attributed to decompiling Sony's own APK's BLE/PTP-IP client code, cross-checked against real hardware — the same kind of work this project's own Phase 1 needs to do. BLE geotagging/shutter is shipped/stable; Wi-Fi liveview/capture/browsing is explicitly marked experimental with some "needs α6700 hardware test" notes still open (e.g. disconnect/reconnect, autofocus-interval requirement). Credits `anoulis/sony_camera_bluetooth_external_gps` (original BLE-GPS protocol) and a now-deprecated `mlapaglia/AlphaSync` directly in its own README. **This repo should be read in full, and built on or depended on where practical, before writing any new BLE/Wi-Fi code from scratch.** |
+| [`watsonmw/alphawire`](https://github.com/watsonmw/alphawire) | Sony Alpha protocol library, **USB only** (not BLE) — live view streaming, tethered capture | Portable C | **MIT, confirmed** | GPL-3.0-compatible. Claims compatibility with "both pre-2020 and post-2020 Alpha cameras" generically; α6700 not named specifically. Active (commit same day as this research). Candidate for a JNI layer if USB-C support is pursued (Phase 6). |
+| [`anoulis/sony_camera_bluetooth_external_gps`](https://github.com/anoulis/sony_camera_bluetooth_external_gps) | Reverse-engineered BLE location-linkage protocol (Python) | Desktop/Python reference | Not yet re-verified by this project (license not checked) | The source `Saschl/alpha-gps` itself credits for "getting the BLE protocol right" — read its source directly for the GATT/characteristic layout before implementing |
+| [`finfinack/AlphaLoc`](https://github.com/finfinack/AlphaLoc) | BLE location-linkage, implemented for ESP32 (documents Sony's base BLE service UUIDs) | Embedded (ESP32), not Android | Not yet re-verified by this project (license not checked) | Active (commit same day). Second independent cross-check for the same BLE protocol. |
+| [`dakmh/camlib`](https://github.com/dakmh/camlib) | PTP/PTP-IP client library with working Android/Linux/Windows backends | C99, portable | Not yet re-verified (check LICENSE directly) | **Confirmed stale** (last commit 2023-10-27) and its own README checklist explicitly shows **`[ ] Sony support` unchecked** — Sony is an acknowledged, unimplemented gap here, not a working feature. Low priority relative to `alpha-gps`. |
+| [`petabyt/fudge`](https://github.com/petabyt/fudge) | Android app, actively maintained (commit within days of this research) | Android | Not yet re-verified | README confirms it targets **Fujifilm** cameras ("and various other cameras and devices" generically) via `libfuji` — **no Sony-specific support claimed.** Architecture-pattern reference only. |
+| [`petabyt/libpict`](https://github.com/petabyt/libpict) | PTP/IP library, confirmed tested on Android (also Win/Linux/macOS/iOS) | C, Android-tested | Not yet re-verified | Confirmed to implement Canon/EOS vendor functionality and extensive Fujifilm support — **no Sony vendor-extension claim.** Very active (commit same day as this research) but README states no stable release yet. |
+| [`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE) | Sideloads custom apps onto Sony's old PlayMemories Camera Apps Android subsystem; firmware dumping | USB tool | MIT (confirmed, `master/LICENSE.txt`) | **Not applicable to the α6700** — stale (last commit 2022-08-18), and the α6700 doesn't have the PlayMemories Camera Apps subsystem at all (Sony removed it after the ~2012–2017 generation this targets); historical background only |
+| [`masterflai/pmca-re-reloaded`](https://github.com/masterflai/pmca-re-reloaded) ("PMCA-RE RELOADED") | Rust/Tauri desktop toolkit (Win/macOS/Linux) for Sony camera backup, settings tweaks, firmware, LUTs, apps — over USB, not BLE/Wi-Fi | Desktop (not Android) | MIT (confirmed, `LICENSE.txt`) | Actively maintained (commit on the same day as this research), genuinely useful as a *standalone* desktop tool, but **not relevant to this project's Android/BLE/Wi-Fi scope** — checked directly: its own compatibility table says "newer Sony cameras" (2018+, which covers the α6700's generation) only get camera-info reading + some settings tweaks over USB service mode, no app/firmware support, and the α6700 isn't named anywhere in its docs or changelog. Not pursued further for this app. |
+| `libgphoto2` / `gphoto2` | General camera PTP/MTP driver library | Cross-platform, LGPL | LGPL (GPL-3.0 compatible) | **α6700 support unconfirmed** — the project's own docs say its camera list is stale; needs a direct `gphoto2 --auto-detect` test against real hardware, not an assumption from the list |
+| `enlight3d/SonyArwView` | Windows shell extension: extracts the embedded JPEG preview from `.ARW` via TIFF/IFD tag walking, no RAW decode | Windows (C++/WIC/MSIX) | **No LICENSE file — all rights reserved**, code must not be reused | Not Android, not reusable as code — but its documented *technique* (walk IFD0→IFD1→SubIFDs, collect `JPEGInterchangeFormat` tags 0x0201/0x0202, validate by SOF dimensions, fall back to a `FFD8…FFD9` marker scan) is a standard, non-proprietary RAW-container technique, proven 17/17 on real α7 V files, and directly informs this project's own Stage-1 ARW preview extractor (§4) |
+
+**Action items for whoever picks this up next** (see `NEXT_AGENT.md` for
+full detail): re-verify each "not yet verified" license/activity cell
+against the repo's actual LICENSE file and commit history before writing
+any code that depends on or adapts from it, and read `anoulis`'s and
+`AlphaLoc`'s actual source (not just their README claims) before
+implementing the BLE location-linkage flow.
+
+## 4. HIF and ARW decoding strategy
+
+**ARW (RAW):**
+- **LibRaw**, dual-licensed **LGPL-2.1 / CDDL-1.0**, is LGPL-compatible with
+  a GPL-3.0 Android app when linked as a shared/dynamic native library
+  (standard LGPL linking exception). Confirmed still dual-licensed as of
+  the current release (copyright line spans through the current year).
+- LibRaw supports Sony's lossless-compressed ARW 4.0 format (introduced
+  with the α1, used across subsequent bodies) at a general level; no
+  changelog line names the α6700 specifically — treat as "should work,
+  unverified for this exact body" until tested against a real α6700 ARW
+  file.
+- **Building LibRaw for Android is not a solved, turnkey problem.** A
+  community Android port exists but looks stale (an open forum thread asks
+  whether it'll be updated). Plan for doing the NDK/CMake integration
+  directly from upstream LibRaw, and budget time for libc-portability
+  snags (e.g., missing `swab` symbol under NDK has been reported as a known
+  class of issue).
+- Stock Android (`ImageDecoder`, API 30+) does **not** decode ARW at all.
+  It does support DNG "via the DNG SDK" as a platform feature — this opens
+  an *optional* fallback shape (ARW→DNG conversion, e.g., via LibRaw's own
+  output or a DNG-writing step) but doesn't remove the need to parse ARW in
+  the first place, so it's a secondary path, not a replacement for LibRaw.
+- **Stage 1 (fast preview)**: implement a clean-room TIFF/IFD tag walker in
+  Kotlin — walk the IFD chain, find the largest valid
+  `JPEGInterchangeFormat`/`JPEGInterchangeFormatLength` (tags `0x0201`/
+  `0x0202`) entry, hand the bytes to Android's built-in JPEG decoder. This
+  is the same technique `SonyArwView` proved reliable (17/17 real files) —
+  reimplemented from scratch (no code reuse; that project has no license
+  permitting reuse anyway, and the technique itself is a standard,
+  non-proprietary TIFF-container approach), as a small, dependency-free
+  first pass before LibRaw is even needed.
+- **Stage 2 (full decode)**: LibRaw via JNI, replacing the Stage-1 preview
+  once ready, per the brief's own two-stage design.
+
+**HIF (HEIF):**
+- Confirmed: Sony's `.HIF` is their HEIF/HEIC still-image format, and —
+  this is the important, documented limitation — **Sony's own support
+  pages state some Sony HEIF output is 10-bit, and most smartphones only
+  decode 8-bit HEIF.** Sony's own stated workaround is desktop-side
+  conversion (Imaging Edge Desktop / their HEIF Converter); they don't
+  claim a phone-side fix exists. Corroborated by real user reports
+  (an October 2025 Adobe Bridge community thread specifically about α6700
+  `.HIF` files, and an independent photography-blog writeup).
+- Android's own platform HEIF support exists from API 29 (Android 10)
+  onward (`source.android.com`), so devices below that have no native path
+  regardless of the bit-depth issue.
+- **Project decision, matching the brief's own "document limitations, don't
+  fabricate support" instruction**: treat Sony's 10-bit `.HIF` as a format
+  the app should attempt via the platform decoder, but must gracefully
+  degrade to "preview unavailable / may not render on this device" rather
+  than claim guaranteed full-quality display. This should be surfaced in
+  the UI, not hidden.
+
+**XAVC video (for the media-viewer component, not covered by the embedded
+app brief section 4 but noted here since it's adjacent):**
+- ExoPlayer/Media3 plays the MP4 container but defers *all* codec-level
+  decode support to the device's own `MediaCodec` list — Media3 doesn't
+  add HEVC/XAVC decode capability beyond what the phone's hardware
+  provides.
+- No source found specifically confirming or denying "XAVC HS" / "XAVC S-I"
+  compatibility by name. Real-world reports exist (Jellyfin forum, a Mozilla
+  bugzilla entry) of players incorrectly assuming HEVC Main10 hardware
+  decode is universally available when it isn't — a believable risk for
+  10-bit S-Log3 XAVC HS footage specifically on older/budget Android
+  devices. Treat as **untested** until real α6700 clips are played on a
+  range of real devices; do not claim universal compatibility (this matches
+  the brief's own instruction in §9).
+
+## 5. Android background connectivity strategy
+
+- As of Android 14 (API 34)+, every foreground service **must** declare a
+  `foregroundServiceType`. For "maintain a BLE/Wi-Fi connection to a paired
+  camera," the correct type is **`connectedDevice`**
+  (`FOREGROUND_SERVICE_CONNECTED_DEVICE`).
+- For large transfers, **do not** rely on an unbounded `dataSync`
+  foreground service: for apps targeting API 35+ (Android 15), `dataSync`
+  and `mediaProcessing` foreground services are capped at a **combined
+  6 hours per rolling 24-hour period**; once exhausted, the app can't start
+  another until it's brought to the foreground again. Google's own guidance
+  for this kind of work is **WorkManager** / user-initiated data transfer
+  jobs instead. Also: apps targeting Android 15+ cannot launch a `dataSync`
+  foreground service from `BOOT_COMPLETED`.
+- `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` still exists but Google Play
+  restricts which app categories may declare it; a general
+  battery-optimization settings deep-link to the user is the safer default
+  path rather than requesting the permission outright. Separately, a Google
+  Play policy taking effect **March 1, 2026** adds Play Store warning
+  labels for apps with excessive wake-lock/battery drain — relevant to how
+  aggressively this app should hold a background connection open.
+- OEM background-process killing (Xiaomi/MIUI, Samsung, etc. — tracked
+  historically by `dontkillmyapp.com`) is a real, long-standing problem;
+  this project could not confirm the tracking site is still actively
+  maintained as of now (most concrete coverage found dates 2019–2021) —
+  re-check the repo's own commit history before citing it as a currently
+  maintained resource in user-facing help text.
+- `BLUETOOTH_CONNECT` (API 31+) is required for GATT operations on an
+  already-paired device. Background BLE GATT connections are subject to the
+  same background-start restrictions as everything else (Android 10+ for
+  activities, Android 12+ for foreground services); Google's documented
+  workarounds are a `connectedDevice`-type foreground service, or
+  `CompanionDeviceService` with the appropriate background-run permission.
+- **Design implication**: the persistent-connection foreground service
+  (type `connectedDevice`) is legitimate and well-supported. File transfer
+  should be designed from day one around WorkManager-driven chunked/
+  resumable work, not "just keep the FGS alive until the transfer
+  finishes" — that pattern will hit the Android 15+ time cap.
+
+## 6. Proposed application architecture
+
+Matches the brief's suggested module list (§4 of the brief), with the
+camera layer kept strictly behind interfaces so a second camera vendor
+could be added later without touching `app`, `feature-*`, or `core-media`:
+
+```
+app
+core-common          (shared utilities, no Android framework deps where avoidable)
+core-database         (Room)
+core-preferences       (DataStore)
+core-network          (shared HTTP/BLE plumbing, not vendor-specific)
+core-camera           (vendor-agnostic interfaces: discovery, connection,
+                       commands, live view, file browsing, transfer)
+camera-sony           (Sony-specific implementation of core-camera's
+                       interfaces; BLE pairing/location-link, Wi-Fi
+                       session, command set, liveview decode — the only
+                       module allowed to know Sony protocol details)
+core-media
+media-image           (JPEG/HEIF/PNG/WebP via platform decoders)
+media-raw             (ARW Stage-1 TIFF/IFD preview extractor + LibRaw JNI
+                       Stage-2 full decode)
+media-video           (Media3/ExoPlayer wrapper)
+feature-onboarding
+feature-home
+feature-monitor
+feature-import
+feature-library
+feature-settings
+```
+
+Rationale for the one addition vs. the brief's literal list: splitting
+`media-raw`'s "Stage 1 / Stage 2" explicitly inside the module (not as two
+modules) keeps the two-stage pipeline (brief §7) as one coherent unit with
+a single public API (`RawPreviewLoader` → fast bitmap, then
+`RawFullDecoder` → final bitmap), rather than leaking the staging detail
+into callers.
+
+`core-camera`'s interfaces, at minimum:
+- `CameraDiscovery` (BLE scan/pair)
+- `CameraConnection` (Wi-Fi session lifecycle, reconnect, state)
+- `CameraCommands` (settings get/set, reflecting actual camera state —
+  never simulated locally, per the brief's explicit instruction)
+- `CameraLiveView` (frame stream)
+- `CameraFileBrowser` (list/thumbnail/transfer)
+
+A `camera-simulator` module (or a fake implementation behind the same
+interfaces, per `CONTRIBUTING.md`'s testing section) lets UI and non-camera
+logic be developed and unit-tested without hardware, while being clearly
+and permanently distinguished from real hardware behavior in the UI, per
+the brief's explicit instruction not to blur simulated vs. real behavior.
+
+## 7. Third-party dependency and licensing analysis
+
+See `THIRD_PARTY_LICENSES.md` for the running record. Summary of the
+licensing-relevant decisions from this research pass:
+
+| Dependency | License | GPL-3.0 compatible? | Notes |
+|---|---|---|---|
+| AndroidX, Jetpack Compose, Material 3, Hilt, Room, DataStore, Media3 | Apache-2.0 | Yes | Standard Android stack, no concerns |
+| LibRaw | LGPL-2.1 / CDDL-1.0 (dual) | Yes, as a dynamically-linked native library | Not a turnkey Android build — see §4 |
+| `Staacks/alpharemote` | **GPL-3.0, confirmed** | Yes, same license | Confirmed α6700-working BLE shutter reference/dependency |
+| `Saschl/alpha-gps` | **GPL-3.0, confirmed** | Yes, same license | **Primary candidate to build on** — confirmed α6700-tested BLE+Wi-Fi+PTP/IP+ARW+HIF code, same license as this project |
+| `watsonmw/alphawire` | **MIT, confirmed** | Yes | Candidate for USB-C protocol layer (Phase 6) |
+| `anoulis/sony_camera_bluetooth_external_gps`, `finfinack/AlphaLoc`, `dakmh/camlib`, `petabyt/libpict`, `petabyt/fudge` | **Unverified** | Unknown until checked | Do not adapt code from these until their actual license is confirmed; `camlib` explicitly has no Sony support yet, `fudge`/`libpict` target Fujifilm/Canon, not Sony |
+| `ma1co/Sony-PMCA-RE` | **MIT, confirmed** | Yes, but N/A — doesn't apply to this camera generation | Historical reference only |
+| `masterflai/pmca-re-reloaded` | **MIT, confirmed** | Yes, but out of scope — desktop USB tool, different problem domain | Not pursued for this app |
+| `libgphoto2` | LGPL | Yes | α6700 support itself unconfirmed |
+| `enlight3d/SonyArwView` | **None (all rights reserved)** | No — do not reuse code | Technique only, reimplemented clean-room |
+| Adobe DNG SDK (if pursued as a fallback path) | Proprietary Adobe license, not yet reviewed | **Unverified** | Review Adobe's actual SDK license terms before any use; do not assume compatibility |
+
+## 8. Phase 1 implementation plan
+
+Goal (unchanged from the brief): a minimal Android app that discovers an
+α6700, pairs over BLE, establishes the Wi-Fi connection, shows connection
+state, executes at least one verified command, survives a dropped
+connection, and reconnects to a previously paired camera. Do not proceed to
+Phase 2 until this works reliably on physical hardware.
+
+**This plan was revised mid-Phase-0** after finding `Saschl/alpha-gps`
+(GPL-3.0, Kotlin Multiplatform, already proven against a real α6700 for BLE
+pairing → Wi-Fi AP → PTP/IP → live view/capture). That find changes Phase 1
+from "reimplement a protocol from zero" to "study, and where practical
+build on, already-working same-licensed code" — considerably lower risk
+than the original plan.
+
+Concrete steps, in order:
+
+1. **Unblock research inputs** (see `NEXT_AGENT.md`): get the Creators' App
+   APK and a physical α6700 (or at minimum a willing tester with one)
+   attached to the working environment. This is now the *secondary* source
+   of protocol truth, not the primary one — `alpha-gps` already did a large
+   part of this work and documents its own evidence trail
+   (`wifi-remote-protocol-evidence.md`, `wifi-remote-control-plan.md`).
+2. **Read `Saschl/alpha-gps` in full** — its `sharednew/` common Kotlin
+   camera-protocol code, its two evidence/plan markdown docs, and its
+   credited sources (`anoulis/sony_camera_bluetooth_external_gps`,
+   deprecated `mlapaglia/AlphaSync`). Decide, under GPL-3.0 (same license,
+   so legally straightforward either way): depend on it as a library,
+   fork/vendor the relevant modules, or treat it as a detailed reference
+   and write our own code against the same protocol understanding. This
+   decision belongs to whoever implements Phase 1, not to this research
+   document — but it should be a deliberate choice, not a default.
+3. **Decompile/traffic-capture the Creators' App APK** for interoperability
+   understanding only (no code copying — `CONTRIBUTING.md`): fill in
+   whatever `alpha-gps` hasn't already solved, and cross-check its BLE
+   service/characteristic UUIDs and Wi-Fi handshake against the APK
+   directly, since protocol behavior can drift across firmware versions.
+4. **Scaffold the module tree** from §6 — `app`, `core-camera`,
+   `camera-sony` at minimum; everything else can be stubbed.
+5. **Implement `CameraDiscovery`/BLE pairing** in `camera-sony`, using
+   `Staacks/alpharemote`'s `CompanionDeviceManager`-based approach (same
+   license, confirmed α6700-working) for the pairing/background-scan
+   pattern, and `alpha-gps`'s BLE→Wi-Fi-AP bootstrap for the handoff into
+   a Wi-Fi session.
+6. **Implement the Wi-Fi/PTP-IP session handshake** and exactly one
+   verified command (shutter trigger — matching both `alpharemote`'s and
+   `alpha-gps`'s proven scope) against the real camera — prove the full
+   round-trip before adding any more commands.
+7. **Implement reconnection and dropped-connection handling** using the
+   `connectedDevice` foreground-service pattern from §5. `alpha-gps`'s own
+   open TODOs flag disconnect/reconnect as an area it hasn't fully solved
+   on real hardware — don't assume this is free just because the happy
+   path works.
+8. **Document everything confirmed and everything that failed** in
+   `CAMERA_COMPATIBILITY.md`, with firmware version and date, before
+   calling Phase 1 done.
+
+Do not add Phase 2+ scope (media viewer, importing, monitoring UI) inside
+Phase 1 work — those are separate phases with their own gates.
