@@ -33,8 +33,28 @@ Sony's *official, documented, Android-targetable* path does not exist:
   α6700 firmware is unconfirmed**. Sony has stated this API family is being
   wound down in favor of the new SDK; whether it's still reachable on this
   specific 2023 body has not been established either way by this research.
-- **PTP/IP support on the α6700 is unconfirmed.** No source found
-  confirms or denies it.
+- **PTP/IP on the α6700 is real** (medium confidence; revised from this
+  doc's first pass, which called it unconfirmed). `jakkuh/sony-alpha-python`
+  is a working, if incomplete, Python client that explicitly names the
+  α6700 as a target over Sony's PTP-IP "Camera Control" protocol, gated by
+  the camera's own on-device "Remote Shoot Function" plus a
+  username/password — this is a *different*, lower-level mechanism than
+  Creators' App's own session, and may or may not be the same channel
+  `alpha-gps` drives. Needs direct testing to know which.
+- There is a **fourth, previously-missed official path**: Sony's
+  **"Camera Remote Command"** toolkit is a *separate product* from the
+  PC-only Camera Remote SDK above — it's a documented PTP extension that
+  Sony itself describes as OS-independent (usable from Python, or from
+  iOS/Android, specifically because PTP is OS-independent), and it added
+  **PTP-IP (network) control in v2024.1.0** (Oct 2024; latest found,
+  v2.02.00, June 2026). The catch: there is **no public SDK download** —
+  access requires submitting an application and accepting a (separate,
+  possibly commercial) license agreement through a region-specific Sony
+  form. Sony also warns some PTP2 commands may be deprecated on certain
+  models starting 2027, pushing toward a PTP3 revision. This is a real,
+  sanctioned route that trades reverse-engineering risk for an application
+  process and licensing terms not yet reviewed — see the Phase 1 plan (§8)
+  for how this should be weighed against building on `alpha-gps`.
 
 So the literal plan in the original brief — "investigate Camera Remote
 Command / SDK, prove the Android connection works" — runs into a wall:
@@ -77,7 +97,9 @@ never to "the SDK should support this."
 | Creators' App pairing flow | BLE-first pairing done from inside the app (not phone Bluetooth settings), then camera+app auto-connect over Wi-Fi; a Wi-Fi-only fallback exists where the camera hosts its own AP; a "shared access point" mode also exists. | High — Sony's own [help guide](https://helpguide.sony.net/ilc/2620/v1/en/contents/202h_register_smartphone.html) describes this at the user level. |
 | Creators' App protocol | No public API/protocol documentation. Closed/proprietary. | High confidence that it's undocumented; the protocol itself is the open question Phase 1 needs to resolve via the APK/traffic-capture work in `NEXT_AGENT.md`. |
 | BLE "Location Information Linkage" protocol | Documented by Sony only at the feature level (what it does), not the GATT/BLE level. However, **multiple independent open-source reimplementations exist and claim working protocol knowledge** — `anoulis/sony_camera_bluetooth_external_gps` and `finfinack/AlphaLoc` in particular. See §3. | Medium — the feature is real and third parties have working code against it; this project hasn't independently re-derived or tested that protocol yet. |
-| PTP/IP on α6700 | Unconfirmed. Sony's own Camera Remote Command toolkit documentation mentions PTP-IP control support as a general capability, but the α6700 is not confirmed in that specific context, and Creators' App's smartphone-transfer feature is described as Sony's own proprietary mechanism, not identified as standard PTP/IP. | Low. |
+| PTP/IP on α6700 | **Real, medium confidence** (revised — first pass called this unconfirmed). `jakkuh/sony-alpha-python` names the α6700 explicitly as a working target over Sony's PTP-IP "Camera Control" protocol (requires the camera's on-device "Remote Shoot Function" + username/password). Separately, Sony's "Camera Remote Command" toolkit (distinct from the PC-only SDK) added PTP-IP network control in 2024 as an officially-documented, OS-independent PTP extension, gated behind an application/license, not a public download. Not yet established whether these are the same channel Creators'-App/`alpha-gps` uses, or a separate one. | Medium — real and demonstrated, but the relationship between the channels is unresolved. |
+| BLE protocol detail (camera discovery, shutter opcodes) | Two independent technical write-ups give concrete bytes, not just "it exists": [gregleeds.com](https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/) documents shutter half-press/full-press opcodes (credited by multiple BLE-remote projects, though forks disagree on exact code→action mapping — read Leeds's original, not a fork, before trusting one); [gethypoxic.com](https://gethypoxic.com/blogs/technical/sony-camera-ble-control-protocol-di-remote-control) documents Sony's manufacturer ID `0x012D` in BLE advertisement data for discovery, and confirms the BLE service's role is specifically to **hand off to a Wi-Fi session** (independently matching what `alpha-gps` found) — and that it's disabled when the camera's own "Bluetooth Rmt Cnt" setting is on, which is a real gotcha to document in user-facing help text later. | Medium-high for the mechanism; the exact opcode table should be verified against real α6700 hardware before being hardcoded anywhere, since Leeds's write-up predates this camera. |
+| Possible patent documentation of the pairing handshake | Two US patents ([US11,153,475](https://patents.google.com/patent/US11153475) "Credential transfer management camera system," [US9,807,222](https://patents.google.com/patent/US9807222) "Communication apparatus, method of controlling same, and storage medium") describe a BLE-credential-exchange-then-camera-becomes-AP handshake matching what's observed elsewhere. **Assignee to Sony not independently confirmed from search alone — verify on Google Patents directly before citing these as Sony's own filings.** No patent found for the GPS/location-linkage BLE protocol specifically. | Low-medium, pending direct assignee confirmation. |
 
 **Bottom line:** no official Android route. The realistic signal comes from
 reverse-engineered BLE/Wi-Fi behavior documented across several
@@ -104,6 +126,8 @@ re-checked before being relied on in code.
 | [`dakmh/camlib`](https://github.com/dakmh/camlib) | PTP/PTP-IP client library with working Android/Linux/Windows backends | C99, portable | Not yet re-verified (check LICENSE directly) | **Confirmed stale** (last commit 2023-10-27) and its own README checklist explicitly shows **`[ ] Sony support` unchecked** — Sony is an acknowledged, unimplemented gap here, not a working feature. Low priority relative to `alpha-gps`. |
 | [`petabyt/fudge`](https://github.com/petabyt/fudge) | Android app, actively maintained (commit within days of this research) | Android | Not yet re-verified | README confirms it targets **Fujifilm** cameras ("and various other cameras and devices" generically) via `libfuji` — **no Sony-specific support claimed.** Architecture-pattern reference only. |
 | [`petabyt/libpict`](https://github.com/petabyt/libpict) | PTP/IP library, confirmed tested on Android (also Win/Linux/macOS/iOS) | C, Android-tested | Not yet re-verified | Confirmed to implement Canon/EOS vendor functionality and extensive Fujifilm support — **no Sony vendor-extension claim.** Very active (commit same day as this research) but README states no stable release yet. |
+| [`jakkuh/sony-alpha-python`](https://github.com/jakkuh/sony-alpha-python) | Python client over Sony's PTP-IP "Camera Control" protocol; built for driving an FX30 from a Raspberry Pi | Python (not Android) | Not yet checked | **Explicitly names FX30 and the α6700** as targets, requiring the camera's on-device "Remote Shoot Function" plus username/password. Incomplete per its own description, but concrete evidence that PTP-IP control works on this exact camera through a channel separate from (or possibly overlapping with) what `alpha-gps` uses — worth testing both against real hardware to see if they're the same session type. |
+| [`gkoh/furble`](https://github.com/gkoh/furble), [`petabyt/vcam`](https://github.com/petabyt/vcam) | BLE-remote and PTP-responder projects, embedded-focused | Embedded (not Android) | Not yet checked | Secondary cross-references only; `vcam`'s own roadmap lists Sony as an unimplemented/unchecked item, so it adds little beyond `alpha-gps`/`alpharemote`. |
 | [`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE) | Sideloads custom apps onto Sony's old PlayMemories Camera Apps Android subsystem; firmware dumping | USB tool | MIT (confirmed, `master/LICENSE.txt`) | **Not applicable to the α6700** — stale (last commit 2022-08-18), and the α6700 doesn't have the PlayMemories Camera Apps subsystem at all (Sony removed it after the ~2012–2017 generation this targets); historical background only |
 | [`masterflai/pmca-re-reloaded`](https://github.com/masterflai/pmca-re-reloaded) ("PMCA-RE RELOADED") | Rust/Tauri desktop toolkit (Win/macOS/Linux) for Sony camera backup, settings tweaks, firmware, LUTs, apps — over USB, not BLE/Wi-Fi | Desktop (not Android) | MIT (confirmed, `LICENSE.txt`) | Actively maintained (commit on the same day as this research), genuinely useful as a *standalone* desktop tool, but **not relevant to this project's Android/BLE/Wi-Fi scope** — checked directly: its own compatibility table says "newer Sony cameras" (2018+, which covers the α6700's generation) only get camera-info reading + some settings tweaks over USB service mode, no app/firmware support, and the α6700 isn't named anywhere in its docs or changelog. Not pursued further for this app. |
 | `libgphoto2` / `gphoto2` | General camera PTP/MTP driver library | Cross-platform, LGPL | LGPL (GPL-3.0 compatible) | **α6700 support unconfirmed** — the project's own docs say its camera list is stale; needs a direct `gphoto2 --auto-detect` test against real hardware, not an assumption from the list |
@@ -309,6 +333,20 @@ pairing → Wi-Fi AP → PTP/IP → live view/capture). That find changes Phase 
 from "reimplement a protocol from zero" to "study, and where practical
 build on, already-working same-licensed code" — considerably lower risk
 than the original plan.
+
+**One decision this document deliberately leaves open**: Sony's "Camera
+Remote Command" toolkit (§2) is a real, officially-documented,
+OS-independent PTP-IP path — but it requires submitting an application and
+accepting a license agreement whose terms haven't been reviewed, and Sony
+flags possible PTP2 command deprecation from 2027. Applying for it would
+trade reverse-engineering risk for licensing/commercial terms and an
+unknown approval timeline, and might not even cover the features
+(BLE pairing, location-linking) that are specifically reverse-engineered
+territory regardless. This is a project-owner decision, not something to
+resolve by default — whoever starts Phase 1 should either get an explicit
+answer from the project owner on whether to pursue that application in
+parallel, or proceed on the reverse-engineering path alone and revisit if
+it stalls.
 
 Concrete steps, in order:
 
