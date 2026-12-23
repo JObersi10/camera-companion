@@ -17,12 +17,22 @@ import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.ConnectionStep
 import io.github.jobersi10.cameracompanion.core.ConnectionSupervisor
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.LutResult
+import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.sony.protocol.PtpIpConnection
 import io.github.jobersi10.cameracompanion.sony.protocol.SonySession
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
@@ -38,13 +48,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
-import java.io.FilterInputStream
-import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.net.URL
 
 /** Call from the main thread. [clientId] is 16 bytes that identify this installation to cameras. */
 class SonyCameraClient(
@@ -52,6 +55,7 @@ class SonyCameraClient(
     private val scope: CoroutineScope,
     private val clientName: String,
     private val clientId: suspend () -> ByteArray,
+    private val shouldSetClock: suspend () -> Boolean = { false },
 ) : CameraClient {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val state = mutableState.asStateFlow()
@@ -96,6 +100,14 @@ class SonyCameraClient(
         command { it.cancelFocus(); true }
     }
 
+    override suspend fun selectLut(slot: LutSlot) = command { it.selectLut(slot) }
+    override suspend fun importLut(index: Int, fileName: String, content: ByteArray): LutResult = try {
+        (session?.importLut(index, fileName, content) ?: LutResult.Refused).also { Log.i(TAG, "LUT import: $it") }
+    } catch (error: IOException) {
+        Log.w(TAG, "LUT import failed", error)
+        LutResult.NoAnswer
+    }
+
     /** A dropped connection is reported through [state], so here it only means the command failed. */
     private suspend fun command(block: suspend (SonySession) -> Boolean): Boolean = try {
         session?.let { block(it) } ?: false
@@ -138,9 +150,20 @@ class SonyCameraClient(
                 step(ConnectionStep.JoiningWifi)
                 CameraNetwork.join(context, credentials).use { network ->
                     step(ConnectionStep.OpeningSession)
-                    runOnNetwork(network) { capabilities ->
-                        hasConnected = true
-                        onConnected(capabilities)
+                    coroutineScope {
+                        // Waits until remote control works, so that it can never delay or break connecting.
+                        val clock = launch(start = CoroutineStart.LAZY) {
+                            if (shouldSetClock()) Log.i(TAG, "Clock: ${gatt.setClock()}")
+                        }
+                        try {
+                            runOnNetwork(network) { capabilities ->
+                                hasConnected = true
+                                onConnected(capabilities)
+                                clock.start()
+                            }
+                        } finally {
+                            clock.cancel()
+                        }
                     }
                 }
             }

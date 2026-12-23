@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -10,8 +12,8 @@ android {
         applicationId = "io.github.jobersi10.cameracompanion"
         minSdk = 31
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
     }
     buildTypes {
         release {
@@ -31,6 +33,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                // A test that waits for itself should fail instead of hanging.
+                it.timeout.set(Duration.ofMinutes(5))
                 // Lets a small disk keep Robolectric's Android images elsewhere.
                 providers.gradleProperty("robolectric.repo").orNull?.let { path ->
                     it.systemProperty("maven.repo.local", path)

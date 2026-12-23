@@ -27,6 +27,9 @@ internal object Property {
     const val WIFI_DIRECT_OFF_AVAILABLE = 0xd12b
     const val CARD_LIST_AVAILABLE = 0xd1d4
     const val CARD_UPDATE_TIME = 0xd1d6
+    const val LOOK = 0xd03c
+    const val LOOK_IMPORT_VERSION = 0xd059
+    const val MAX_UPLOAD_BYTES = 0xd0c1
 }
 
 private const val NO_LIMIT = 0xffffffffL

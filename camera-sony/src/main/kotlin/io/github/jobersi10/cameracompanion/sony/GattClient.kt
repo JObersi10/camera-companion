@@ -5,17 +5,25 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.UUID
 
 /** Android allows one GATT operation at a time, so each call waits for the previous reply. */
 @SuppressLint("MissingPermission")
@@ -52,6 +60,49 @@ internal class GattClient(private val context: Context, private val device: Blue
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) = reply(status)
+
+        override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) = reply(status)
+
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            characteristic.value?.let { answers.tryEmit(characteristic.shortId to it.copyOf()) }
+        }
+    }
+
+    private val answers = MutableSharedFlow<Pair<Int, ByteArray>>(extraBufferCapacity = 16)
+    private val BluetoothGattCharacteristic.shortId get() = (uuid.mostSignificantBits ushr 32).toInt()
+
+    fun has(shortId: Int) = find(shortId) != null
+
+    private suspend fun listen(shortId: Int, isOn: Boolean): Boolean {
+        val characteristic = find(shortId) ?: return false
+        val descriptor = characteristic.getDescriptor(CLIENT_CONFIGURATION) ?: return false
+        return perform(OPERATION_TIMEOUT_MILLIS) {
+            descriptor.value = if (isOn) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            else BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+            gatt?.setCharacteristicNotification(characteristic, isOn) == true && gatt?.writeDescriptor(descriptor) == true
+        }.succeeded
+    }
+
+    sealed interface Answer {
+        class Received(val value: ByteArray) : Answer
+        data object NotSent : Answer
+        data object None : Answer
+    }
+
+    /** Runs [send] and waits for the first message on [shortId] that [isExpected] accepts. */
+    suspend fun ask(
+        shortId: Int, timeoutMillis: Long, isExpected: (ByteArray) -> Boolean = { true }, send: suspend () -> Boolean,
+    ): Answer = coroutineScope {
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { answers.first { it.first == shortId && isExpected(it.second) } }
+        try {
+            when {
+                !listen(shortId, isOn = true) || !send() -> Answer.NotSent
+                else -> withTimeoutOrNull(timeoutMillis) { answer.await() }?.let { Answer.Received(it.second) } ?: Answer.None
+            }
+        } finally {
+            answer.cancel()
+            withContext(NonCancellable) { listen(shortId, isOn = false) }
+        }
     }
 
     private fun reply(status: Int, value: ByteArray? = null) {
@@ -129,6 +180,7 @@ internal class GattClient(private val context: Context, private val device: Blue
             UUID.fromString("8000cc00-cc00-ffff-ffff-ffffffffffff"),
             UUID.fromString("8000dd00-dd00-ffff-ffff-ffffffffffff"),
         )
+        val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val DISCONNECTED = -1
         const val MTU = 158
         const val CONNECT_ATTEMPTS = 3

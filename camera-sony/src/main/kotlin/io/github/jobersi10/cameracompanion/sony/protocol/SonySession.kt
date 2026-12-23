@@ -9,8 +9,13 @@ import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.LutResult
+import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -37,9 +42,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
-import java.io.InputStream
-import java.util.concurrent.atomic.AtomicReference
 
 internal object Operation {
     const val GET_DEVICE_INFO = 0x1001
@@ -52,6 +54,9 @@ internal object Operation {
     const val SDIO_OPEN_SESSION = 0x9210
     const val GET_VENDOR_VERSION = 0x9216
     const val SET_PROPERTY = 0x9205
+    const val GET_DISPLAY_NAMES = 0x9215
+    const val UPLOAD = 0x921a
+    const val USE_UPLOAD = 0x921b
     const val GET_DESCRIPTION_FILE = 0x923a
     const val GET_CAPTURE_DATES = 0x923b
     const val GET_CONTENTS_LIST = 0x923c
@@ -75,6 +80,7 @@ private object EventCode {
     const val CAPTURE_COMPLETE = 0x400d
     const val SONY_CAPTURE_COMPLETE = 0xc206
     const val PROPERTIES_CHANGED = 0xc203
+    const val UPLOAD_RESULT = 0xc214
 }
 
 /** An initialised Sony remote-shooting session on top of [connection]. */
@@ -156,7 +162,60 @@ internal class SonySession private constructor(
         properties = if (onlyChanged) properties + fresh else fresh
         val cardUpdate = properties[Property.CARD_UPDATE_TIME]?.number
         if (previousCardUpdate != null && cardUpdate != previousCardUpdate) mutableCardChanges.tryEmit(Unit)
-        mutableStatus.value = properties.toStatus()
+        mutableStatus.value = currentStatus()
+    }
+
+    private var lutNames = emptyMap<Long, String>()
+
+    private fun currentStatus() =
+        properties.toStatus().copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()))
+
+    private fun canImportLuts() = Operation.UPLOAD in operations && Operation.USE_UPLOAD in operations &&
+        listOf(Property.LOOK_IMPORT_VERSION, Property.MAX_UPLOAD_BYTES).all { properties[it]?.isEnabled == true }
+
+    /** Only decoration, so a camera that sends something unexpected must not end the connection. */
+    private suspend fun refreshLutNames() {
+        if (Operation.GET_DISPLAY_NAMES !in operations || Property.LOOK !in properties) return
+        val reply = connection.transact(Operation.GET_DISPLAY_NAMES, LUT_NAMES)
+        lutNames = try {
+            reply.data?.takeIf { reply.isOk }?.let(::parseDisplayNames) ?: return
+        } catch (_: IOException) {
+            return
+        }
+        mutableStatus.value = currentStatus()
+    }
+
+    suspend fun importLut(index: Int, fileName: String, content: ByteArray): LutResult {
+        if (!canImportLuts() || index !in 1..USER_SLOTS) return LutResult.Refused
+        val version = properties[Property.LOOK_IMPORT_VERSION]?.number?.toInt() ?: return LutResult.Refused
+        val upload = lutUpload(version, fileName, content)
+        val limit = minOf(properties[Property.MAX_UPLOAD_BYTES]?.number ?: 0, MAX_UPLOAD)
+        if (upload.size > limit) return LutResult.TooLarge
+        return coroutineScope {
+            val outcome = async(start = CoroutineStart.UNDISPATCHED) {
+                connection.events.first { it.code == EventCode.UPLOAD_RESULT && it.parameters.getOrNull(1) == LUT_IMPORT }
+            }
+            try {
+                val isSent = connection.transact(Operation.UPLOAD, CUBE_FILE, dataOut = upload, timeoutMillis = 60_000).isOk &&
+                    connection.transact(Operation.USE_UPLOAD, LUT_IMPORT, dataOut = lutDestination(version, index)).isOk
+                if (!isSent) return@coroutineScope LutResult.Refused
+                when (withTimeoutOrNull(UPLOAD_RESULT_MILLIS) { outcome.await() }?.parameters?.first()) {
+                    null -> LutResult.NoAnswer
+                    1 -> LutResult.Done
+                    3 -> LutResult.BadName
+                    4 -> LutResult.Busy
+                    else -> LutResult.Refused
+                }
+            } finally {
+                outcome.cancel()
+            }
+        }.also { if (it == LutResult.Done) refreshLutNames() }
+    }
+
+    suspend fun selectLut(slot: LutSlot): Boolean {
+        val look = properties[Property.LOOK]?.takeIf { it.isWritable } ?: return false
+        val value = slot.value?.takeIf { it in look.options } ?: return false
+        return send(Operation.SET_PROPERTY, Property.LOOK, look.encode(value)).isOk
     }
 
     /** Keeps [status] current until cancelled or disconnected. */
@@ -166,6 +225,7 @@ internal class SonySession private constructor(
             connection.events.collect { if (it.code == EventCode.PROPERTIES_CHANGED) changes.trySend(Unit) }
         }
         refreshProperties(onlyChanged = false)
+        refreshLutNames()
         for (change in changes) refreshProperties(onlyChanged = true)
     }
 
@@ -384,6 +444,8 @@ internal class SonySession private constructor(
         private const val FOCUS_TIMEOUT_MILLIS = 1_500L
         private const val LIVE_VIEW_OPEN_ATTEMPTS = 4
         private const val DESCRIPTION_FILE = 1
+        private const val MAX_UPLOAD = 4L * 1024 * 1024
+        private const val UPLOAD_RESULT_MILLIS = 30_000L
         private const val DIGITAL_IMAGING_FILE = 2
 
         /** The camera only accepts Sony operations after this exact sequence. */

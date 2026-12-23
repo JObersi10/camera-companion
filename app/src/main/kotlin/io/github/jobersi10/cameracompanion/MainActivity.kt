@@ -19,16 +19,19 @@ import io.github.jobersi10.cameracompanion.ui.CameraViewModel
 import io.github.jobersi10.cameracompanion.ui.CompanionApp
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
+import io.github.jobersi10.cameracompanion.ui.SetupViewModel
 
 class MainActivity : ComponentActivity() {
     private val factory = viewModelFactory {
         initializer { CameraViewModel((application as CompanionApplication).cameras) }
         initializer { ImportViewModel((application as CompanionApplication).cameras) }
         initializer { LibraryViewModel(application) }
+        initializer { SetupViewModel((application as CompanionApplication).cameras) }
     }
     private val camera: CameraViewModel by viewModels { factory }
     private val import: ImportViewModel by viewModels { factory }
     private val library: LibraryViewModel by viewModels { factory }
+    private val setup: SetupViewModel by viewModels { factory }
     private var openedPhotos by mutableStateOf(emptyList<Uri>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 Theme.Light -> false
                 Theme.Dark -> true
             }
-            CompanionApp(camera, import, library, openedPhotos, isDark) {
+            CompanionApp(camera, import, library, setup, openedPhotos, isDark) {
                 openedPhotos = emptyList()
                 // Otherwise rotating the phone would open the same photo again.
                 intent = Intent(Intent.ACTION_MAIN)

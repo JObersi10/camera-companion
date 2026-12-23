@@ -6,10 +6,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import io.github.jobersi10.cameracompanion.core.BoxKind
@@ -34,6 +35,7 @@ import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraSetting
+import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.CameraTilt
@@ -46,19 +48,29 @@ import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.LutResult
+import io.github.jobersi10.cameracompanion.core.LutSlot
+import io.github.jobersi10.cameracompanion.core.LutStatus
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.core.SetupResult
+import io.github.jobersi10.cameracompanion.core.WifiBand
+import io.github.jobersi10.cameracompanion.core.WifiBands
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
 import io.github.jobersi10.cameracompanion.ui.CompanionApp
 import io.github.jobersi10.cameracompanion.ui.CompanionTheme
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
 import io.github.jobersi10.cameracompanion.ui.PhotoViewer
+import io.github.jobersi10.cameracompanion.ui.SetupViewModel
 import io.github.jobersi10.cameracompanion.ui.ViewerItem
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -77,6 +89,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Draws the real screens on the computer. Pictures land in build/screens for a person to look at. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class ScreensTest {
     @get:Rule
@@ -86,13 +99,25 @@ class ScreensTest {
     private val client = ScriptedClient()
     private val gimbal = ScriptedGimbal()
 
-    private fun show() {
+    private val setup = ScriptedSetup()
+
+    private fun show(isNew: Boolean = false) {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
-        val repository = CameraRepository(application, client, gimbal)
+        val repository = CameraRepository(application, client, gimbal, setup)
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
-        compose.setContent { CompanionApp(camera, import, library, emptyList()) { } }
+        compose.setContent { CompanionApp(camera, import, library, SetupViewModel(repository, canOffer = isNew), emptyList()) { } }
+    }
+
+    /** Sets the text without focusing the field, whose blinking cursor would keep the test waiting forever. */
+    private fun type(field: String, text: String) =
+        compose.onNodeWithText(field).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(text)) }
+
+    private fun <T> finish(block: suspend () -> T): T {
+        val result = CoroutineScope(Dispatchers.IO).async { block() }
+        compose.waitUntil(10_000) { result.isCompleted }
+        return result.getCompleted()
     }
 
     private fun connect() {
@@ -300,15 +325,23 @@ class ScreensTest {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
         val file = File(application.cacheDir, "photo.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
         compose.setContent { CompanionTheme { PhotoViewer(listOf(ViewerItem(Uri.fromFile(file)))) { } } }
+        compose.onNodeWithContentDescription("Save").performClick()
+        compose.onNodeWithText("Save JPEG as…").assertExists()
+        save("save-menu")
+        compose.onNodeWithText("Save JPEG as…").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Edit").performClick()
         compose.onNodeWithText("Edit here").performClick()
         waitFor("Exposure")
         compose.onNodeWithText("Auto").performClick()
-        compose.onNodeWithText("Rotate").performClick()
         save("editor")
-        compose.onNodeWithText("Save copy").assertIsEnabled()
+        compose.onNodeWithText("Crop").performClick()
+        compose.onNodeWithText("Rotate").performClick()
+        compose.onNodeWithText("4:5").performClick()
+        save("editor-crop")
+        compose.onNodeWithText("Save").assertIsEnabled()
+        compose.onNodeWithText("Save as…").assertIsEnabled()
         compose.onNodeWithText("Reset").performClick()
-        compose.onNodeWithText("Save copy").assertIsNotEnabled()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
     }
 
     @Test
@@ -354,6 +387,56 @@ class ScreensTest {
     }
 
     @Test
+    fun `first connection leads to the setup page, which sets clock and network`() {
+        connect()
+        show(isNew = true)
+        waitFor("Camera connected")
+        save("setup-offer")
+        compose.onNodeWithText("Set up camera").performClick()
+        waitFor("Date and time")
+        compose.onNodeWithText("Set now").performClick()
+        waitFor("clock is set")
+        compose.onNodeWithText("Check the camera").performScrollTo().performClick()
+        waitFor("2.4 GHz")
+        compose.onNodeWithText("2.4 GHz").performClick()
+        waitFor("band is changed")
+        assertEquals(listOf(WifiBand.Ghz24), setup.bands)
+        compose.onNodeWithText("Add a network").performScrollTo().performClick()
+        compose.onNodeWithText("Send to camera").assertIsNotEnabled()
+        type("Network name", "Home")
+        type("Password", "12345678")
+        save("setup-network")
+        compose.onNodeWithText("Send to camera").performScrollTo().performClick()
+        waitFor("Check the password")
+        save("setup")
+        assertEquals(listOf("Home" to "12345678"), setup.networks)
+        // The offer never comes back.
+        compose.onNodeWithText("Camera connected").assertDoesNotExist()
+    }
+
+    @Test
+    fun `LUTs are kept on the phone and sent to a place in the camera`() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val file = File(application.cacheDir, "Teal & Orange.CUBE").apply { writeText("TITLE \"x\"\nLUT_3D_SIZE 33\n0 0 0\n") }
+        val store = LutStore(application)
+        assertEquals(LutStore.Added.Yes, finish { store.add(Uri.fromFile(file)) })
+        file.writeText("not a lut")
+        assertEquals(LutStore.Added.NotACube, finish { store.add(Uri.fromFile(file)) })
+        connect()
+        show()
+        openTab("Settings")
+        compose.onNodeWithText("Set up camera").performClick()
+        compose.onNodeWithText("Manage LUTs").performScrollTo().performClick()
+        waitFor("Teal _ Orange.cube")
+        waitFor("33 steps")
+        save("luts")
+        compose.onNodeWithText("Send").performClick()
+        compose.onNodeWithText("User 2").performClick()
+        waitFor("stored in the camera")
+        assertEquals(listOf(2 to "Teal _ Orange.cube"), client.sentLuts)
+    }
+
+    @Test
     fun `failure explains itself`() {
         client.state.value = ConnectionState.Failed(device, CameraFailure.CameraNotFound)
         show()
@@ -377,6 +460,21 @@ class ScreensTest {
         compose.onNodeWithText("Dark").performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("System").performClick()
+    }
+}
+
+private class ScriptedSetup : CameraSetup {
+    val networks = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+    val bands = java.util.concurrent.CopyOnWriteArrayList<WifiBand>()
+    override suspend fun setClock(deviceId: String) = SetupResult.Done
+    override suspend fun wifiBands(deviceId: String) = WifiBands(WifiBand.Ghz5, WifiBand.entries.toSet())
+    override suspend fun setWifiBand(deviceId: String, band: WifiBand): SetupResult {
+        bands += band
+        return SetupResult.Done
+    }
+    override suspend fun addNetwork(deviceId: String, name: String, password: String): SetupResult {
+        networks += name to password
+        return SetupResult.WrongPassword
     }
 }
 
@@ -425,6 +523,10 @@ private class ScriptedClient : CameraClient {
                 CameraSetting(SettingKind.DriveMode, drives[1], drives),
             ),
             batteryPercent = 64, photosLeft = 812, focus = FocusState.Focused, canTouchFocus = true, isCardReady = true,
+            luts = LutStatus(
+                listOf(LutSlot(1, false, "s709", 1), LutSlot(1, true, "My look", 0x101), LutSlot(2, true, null, null)),
+                current = 1, canImport = true, canSelect = true,
+            ),
         ),
     )
 
@@ -476,5 +578,10 @@ private class ScriptedClient : CameraClient {
     override suspend fun change(kind: SettingKind, option: SettingOption) = changes.add(kind to option.value)
     override suspend fun focusAt(x: Float, y: Float) = focused.add(x to y)
     override suspend fun cancelFocus() = Unit
+    val sentLuts = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, String>>()
+    override suspend fun importLut(index: Int, fileName: String, content: ByteArray): LutResult {
+        sentLuts += index to fileName
+        return LutResult.Done
+    }
     override suspend fun setRecording(isRecording: Boolean) = true
 }

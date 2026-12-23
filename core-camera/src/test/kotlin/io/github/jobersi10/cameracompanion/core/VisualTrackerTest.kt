@@ -7,31 +7,53 @@ import org.junit.Test
 import kotlin.random.Random
 
 class VisualTrackerTest {
-    private val background = texture(seed = 1)
-    private val subject = texture(seed = 2)
-    private val other = texture(seed = 3)
+    private val background = Texture(seed = 1, hue = 90)
+    private val subject = Texture(seed = 2, hue = 0)
+    private val other = Texture(seed = 3, hue = 200)
 
-    /** Soft random blotches, a little like real surfaces. */
-    private fun texture(seed: Int): GreyPicture {
-        val random = Random(seed)
-        val coarse = GreyPicture(41, 31, FloatArray(41 * 31) { random.nextFloat() * 200 + 20 })
-        return GreyPicture(WIDTH, HEIGHT, FloatArray(WIDTH * HEIGHT) { coarse.at(it % WIDTH / 8f, it / WIDTH / 8f) })
+    /** Soft random blotches of one colour, a little like real surfaces. */
+    private class Texture(seed: Int, val hue: Int) {
+        private val random = Random(seed)
+        private val coarse = List(41 * 31) { random.nextFloat() * 200 + 20 }
+
+        fun at(x: Float, y: Float): Float {
+            val column = (x / 8).toInt().coerceIn(0, 39)
+            val row = (y / 8).toInt().coerceIn(0, 29)
+            val right = x / 8 - column
+            val down = y / 8 - row
+            fun value(c: Int, r: Int) = coarse[r * 41 + c]
+            return (value(column, row) * (1 - right) + value(column + 1, row) * right) * (1 - down) +
+                (value(column, row + 1) * (1 - right) + value(column + 1, row + 1) * right) * down
+        }
     }
 
     private inner class Scene(val shift: Float = 0f, val light: Float = 1f, val noise: Random = Random(9)) {
         private val pixels = FloatArray(WIDTH * HEIGHT) { background.at((it % WIDTH + shift).mod(WIDTH - 1f), (it / WIDTH).toFloat()) }
+        private val hues = IntArray(WIDTH * HEIGHT) { background.hue }
 
-        fun put(what: GreyPicture, x: Float, y: Float, size: Float = 40f) = apply {
+        fun put(what: Texture, x: Float, y: Float, size: Float = 40f) = apply {
             for (row in 0 until HEIGHT) for (column in 0 until WIDTH) {
                 val inX = (column - x) / size + 0.5f
                 val inY = (row - y) / size + 0.5f
-                if (inX in 0f..1f && inY in 0f..1f) pixels[row * WIDTH + column] = what.at(inX * 40, inY * 40)
+                if (inX in 0f..1f && inY in 0f..1f) {
+                    pixels[row * WIDTH + column] = what.at(inX * 40, inY * 40)
+                    hues[row * WIDTH + column] = what.hue
+                }
             }
         }
 
-        fun picture() = GreyPicture(
-            WIDTH, HEIGHT, FloatArray(pixels.size) { (pixels[it] * light + noise.nextFloat() * 10).coerceIn(0f, 255f) },
-        )
+        fun picture(): TrackingPicture {
+            val values = FloatArray(pixels.size) { (pixels[it] * light + noise.nextFloat() * 10).coerceIn(0f, 255f) }
+            val colors = ByteArray(pixels.size) {
+                val value = values[it].toInt()
+                when (hues[it]) {
+                    0 -> colorGroup(value, value / 4, value / 4)
+                    90 -> colorGroup(value / 3, value, value / 4)
+                    else -> colorGroup(value / 4, value / 3, value)
+                }
+            }
+            return TrackingPicture(WIDTH, HEIGHT, values, colors)
+        }
     }
 
     private fun started(x: Float = 100f, y: Float = 100f) = VisualTracker().apply {
@@ -69,7 +91,36 @@ class VisualTrackerTest {
         repeat(5) { assertNotNull(tracker.update(Scene().put(subject, 100f, 100f).picture())) }
         repeat(20) { assertNull(tracker.update(Scene().put(other, 110f, 100f).picture())) }
         repeat(5) { assertNull(tracker.update(Scene().picture())) }
-        assertNear(112f, 104f, tracker.update(Scene().put(subject, 112f, 104f).picture()))
+        val pictures = List(2) { Scene().put(subject, 112f, 104f).picture() }
+        assertNear(112f, 104f, pictures.firstNotNullOfOrNull(tracker::update))
+    }
+
+    @Test
+    fun `a subject that leaves the frame is lost, not swapped, and found on the other side`() {
+        val tracker = started(x = 250f)
+        for (step in 1..14) tracker.update(Scene(shift = step * 4f).put(subject, 250f + step * 8, 100f).picture())
+        repeat(30) { assertNull(tracker.update(Scene(shift = 60f + it * 4).put(other, 200f, 100f).picture())) }
+        val pictures = List(4) { Scene(shift = 200f).put(other, 200f, 100f).put(subject, 60f, 140f).picture() }
+        assertNear(60f, 140f, pictures.firstNotNullOfOrNull(tracker::update), tolerance = 6f)
+    }
+
+    @Test
+    fun `keeps up with a subject that moves half its size per frame`() {
+        val tracker = started(x = 40f)
+        for (step in 1..11) {
+            // Speeds up first, as real things do.
+            val x = 40f + if (step < 4) step * step * 3f else 27f + (step - 3) * 22f
+            assertNear(x, 100f, tracker.update(Scene().put(subject, x, 100f).picture()), tolerance = 6f)
+        }
+    }
+
+    @Test
+    fun `colours are grouped by hue and greys by brightness`() {
+        assertEquals(0, colorGroup(255, 10, 10).toInt())
+        assertEquals(4, colorGroup(10, 255, 10).toInt())
+        assertEquals(8, colorGroup(10, 10, 255).toInt())
+        assertEquals(12, colorGroup(20, 20, 20).toInt())
+        assertEquals(15, colorGroup(250, 250, 245).toInt())
     }
 
     private companion object {

@@ -21,12 +21,13 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.Framing
-import io.github.jobersi10.cameracompanion.core.GreyPicture
+import io.github.jobersi10.cameracompanion.core.TrackingPicture
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
 import io.github.jobersi10.cameracompanion.core.VisualTracker
+import io.github.jobersi10.cameracompanion.core.colorGroup
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -177,6 +178,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val mutableTracking = MutableStateFlow(TrackingState())
     val tracking = mutableTracking.asStateFlow()
     private var touchFunctionBefore: SettingOption? = null
+    private var liveQualityBefore: SettingOption? = null
 
     fun connectGimbal() = gimbal.connect()
     fun centerGimbal() = gimbal.center()
@@ -215,6 +217,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         forgetSubject()
         gimbal.move(0f, 0f)
         mutableTracking.update { it.copy(isOn = isOn) }
+        // A lighter picture arrives sooner, and tracking does not need the detail.
+        status.value.settings.firstOrNull { it.kind == SettingKind.LiveViewQuality }?.let { quality ->
+            val wanted = if (isOn) quality.options.firstOrNull { it.label == "Low" } else liveQualityBefore
+            liveQualityBefore = quality.current.takeIf { isOn }
+            if (wanted != null && wanted.value != quality.current.value) change(SettingKind.LiveViewQuality, wanted)
+        }
         val touch = status.value.settings.firstOrNull { it.kind == SettingKind.TouchFunction } ?: return
         val wanted = if (isOn) touch.options.firstOrNull { it.label.startsWith("Tracking") } else touchFunctionBefore
         touchFunctionBefore = touch.current.takeIf { isOn }
@@ -246,30 +254,36 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         val choice = newChoice
         if (choice == null && !visualTracker.isActive) return null
-        val grey = picture.toGrey()
-        if (choice == null) return visualTracker.update(grey)
+        val small = picture.forTracking()
+        if (choice == null) return visualTracker.update(small)
         newChoice = null
         // A face or subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
             .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }
             .minByOrNull { it.width * it.height }
         if (outline != null) {
-            visualTracker.start(grey, outline.centerX, outline.centerY, outline.width, outline.height)
+            visualTracker.start(small, outline.centerX, outline.centerY, outline.width, outline.height)
         } else {
-            visualTracker.start(grey, choice.x, choice.y, DEFAULT_SUBJECT * grey.height / grey.width, DEFAULT_SUBJECT)
+            visualTracker.start(small, choice.x, choice.y, DEFAULT_SUBJECT * small.height / small.width, DEFAULT_SUBJECT)
         }
-        return visualTracker.update(grey)
+        return visualTracker.update(small)
     }
 
     /** Small enough to track within a few milliseconds. */
-    private fun Bitmap.toGrey(): GreyPicture {
+    private fun Bitmap.forTracking(): TrackingPicture {
         val small = Bitmap.createScaledBitmap(this, 320, (320f * height / width).roundToInt(), true)
-        val colors = IntArray(small.width * small.height)
-        small.getPixels(colors, 0, small.width, 0, 0, small.width, small.height)
-        return GreyPicture(small.width, small.height, FloatArray(colors.size) {
-            val color = colors[it]
-            (color shr 16 and 0xff) * 0.21f + (color shr 8 and 0xff) * 0.72f + (color and 0xff) * 0.07f
-        })
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        val light = FloatArray(pixels.size)
+        val colors = ByteArray(pixels.size)
+        for (i in pixels.indices) {
+            val red = pixels[i] shr 16 and 0xff
+            val green = pixels[i] shr 8 and 0xff
+            val blue = pixels[i] and 0xff
+            light[i] = red * 0.21f + green * 0.72f + blue * 0.07f
+            colors[i] = colorGroup(red, green, blue)
+        }
+        return TrackingPicture(small.width, small.height, light, colors)
     }
 
     private var automaticTurn = Turn(0)

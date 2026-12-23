@@ -1,0 +1,106 @@
+package io.github.jobersi10.cameracompanion.sony
+
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.util.Log
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.core.CameraSetup
+import io.github.jobersi10.cameracompanion.core.SetupResult
+import io.github.jobersi10.cameracompanion.core.WifiBand
+import io.github.jobersi10.cameracompanion.core.WifiBands
+import io.github.jobersi10.cameracompanion.sony.protocol.BAND_SETTING
+import io.github.jobersi10.cameracompanion.sony.protocol.CLOCK_SETTING
+import io.github.jobersi10.cameracompanion.sony.protocol.bandMessage
+import io.github.jobersi10.cameracompanion.sony.protocol.clockMessage
+import io.github.jobersi10.cameracompanion.sony.protocol.isAnswerTo
+import io.github.jobersi10.cameracompanion.sony.protocol.networkField
+import io.github.jobersi10.cameracompanion.sony.protocol.parseBands
+import io.github.jobersi10.cameracompanion.sony.protocol.parseNetworkAnswer
+import io.github.jobersi10.cameracompanion.sony.protocol.parseSettingAnswer
+import java.time.ZonedDateTime
+
+private const val TAG = "SonySetup"
+
+private object SetupCharacteristic {
+    const val RESULT = 0xcc0e
+    const val CLOCK = 0xcc13
+    const val BANDS = 0xccab
+    const val SET_BAND = 0xccac
+    const val NETWORK_RESULT = 0xcc71
+    const val NETWORK_START = 0xcc72
+    const val NETWORK_NAME = 0xcc73
+    const val NETWORK_PASSWORD = 0xcc74
+    const val NETWORK_SECURITY = 0xcc75
+    const val NETWORK_ADDRESSING = 0xcc76
+    const val NETWORK_PRIORITY = 0xcc77
+}
+
+internal suspend fun GattClient.setClock(): SetupResult =
+    set(SetupCharacteristic.CLOCK, CLOCK_SETTING, clockMessage(ZonedDateTime.now()))
+
+private suspend fun GattClient.set(characteristic: Int, setting: Int, message: ByteArray): SetupResult {
+    if (!has(characteristic) || !has(SetupCharacteristic.RESULT)) return SetupResult.Unsupported
+    return when (
+        val answer = ask(SetupCharacteristic.RESULT, 10_000, { isAnswerTo(setting, it) }) { write(characteristic, message) }
+    ) {
+        is GattClient.Answer.Received -> parseSettingAnswer(answer.value)
+        GattClient.Answer.NotSent -> SetupResult.Refused
+        GattClient.Answer.None -> SetupResult.NoAnswer
+    }
+}
+
+/** The link is encrypted because the camera is paired. Name and password are never logged or stored. */
+internal suspend fun GattClient.addNetwork(name: String, password: String): SetupResult {
+    if (!has(SetupCharacteristic.NETWORK_NAME) || !has(SetupCharacteristic.NETWORK_RESULT)) return SetupResult.Unsupported
+    val fields = buildList {
+        add(SetupCharacteristic.NETWORK_NAME to name.encodeToByteArray())
+        if (password.isNotEmpty()) add(SetupCharacteristic.NETWORK_PASSWORD to password.encodeToByteArray())
+        // Zero lets the camera work out the kind of security and get its address from the router.
+        add(SetupCharacteristic.NETWORK_SECURITY to byteArrayOf(0))
+        add(SetupCharacteristic.NETWORK_ADDRESSING to byteArrayOf(0))
+        add(SetupCharacteristic.NETWORK_PRIORITY to byteArrayOf(1))
+    }
+    val answer = ask(SetupCharacteristic.NETWORK_RESULT, 60_000) {
+        fields.all { (id, content) -> write(id, networkField(content)) } &&
+            write(SetupCharacteristic.NETWORK_START, byteArrayOf(3, 0, 0, 0))
+    }
+    return when (answer) {
+        is GattClient.Answer.Received -> parseNetworkAnswer(answer.value)
+        GattClient.Answer.NotSent -> SetupResult.Refused
+        GattClient.Answer.None -> SetupResult.NoAnswer
+    }
+}
+
+class SonyCameraSetup(private val context: Context) : CameraSetup {
+    override suspend fun setClock(deviceId: String) = run(deviceId, "Clock") { it.setClock() }
+    override suspend fun addNetwork(deviceId: String, name: String, password: String) =
+        run(deviceId, "Network") { it.addNetwork(name, password) }
+
+    override suspend fun setWifiBand(deviceId: String, band: WifiBand) =
+        run(deviceId, "Wi-Fi band") { it.set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(band)) }
+
+    override suspend fun wifiBands(deviceId: String): WifiBands? {
+        var bands: WifiBands? = null
+        run(deviceId, "Reading Wi-Fi bands") { gatt ->
+            bands = gatt.read(SetupCharacteristic.BANDS)?.let(::parseBands)
+            if (bands == null) SetupResult.Unsupported else SetupResult.Done
+        }
+        return bands
+    }
+
+    private suspend fun run(deviceId: String, what: String, block: suspend (GattClient) -> SetupResult): SetupResult {
+        val result = try {
+            context.requireBluetoothPermissions()
+            val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
+                ?: return SetupResult.Unreachable
+            GattClient(context, adapter.getRemoteDevice(deviceId)).use { gatt ->
+                gatt.connect()
+                block(gatt)
+            }
+        } catch (_: CameraException) {
+            SetupResult.Unreachable
+        }
+        Log.i(TAG, "$what: $result")
+        return result
+    }
+}

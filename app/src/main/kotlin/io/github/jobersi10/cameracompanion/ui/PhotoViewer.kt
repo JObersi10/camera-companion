@@ -8,6 +8,8 @@ import android.net.Uri
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -16,10 +18,10 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,14 +75,17 @@ import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.SavedPhoto
 import io.github.jobersi10.cameracompanion.exportJpeg
-import io.github.jobersi10.cameracompanion.saveJpegForEditing
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDetails
 import io.github.jobersi10.cameracompanion.media.readPhotoDetails
+import io.github.jobersi10.cameracompanion.saveJpegCopy
+import io.github.jobersi10.cameracompanion.saveJpegForEditing
+import io.github.jobersi10.cameracompanion.saveJpegTo
+import io.github.jobersi10.cameracompanion.saveOriginalTo
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /** [saved] is set for photos this app imported, which are the only ones it can delete. */
 data class ViewerItem(val uri: Uri, val isVideo: Boolean = false, val saved: SavedPhoto? = null)
@@ -128,6 +133,7 @@ fun PhotoViewer(
                 if (!current.isVideo) {
                     EditButton(current) { isEditing = true }
                 }
+                SaveButton(current)
                 ShareButton(current)
                 if (!current.isVideo) {
                     IconButton({ showsDetails = true }) {
@@ -294,6 +300,56 @@ private fun DetailsSheet(item: ViewerItem, onClose: () -> Unit) {
             if (item.saved?.name?.endsWith(".ARW", ignoreCase = true) == true) {
                 Text(stringResource(R.string.photo_raw_note), style = MaterialTheme.typography.bodySmall)
             }
+        }
+    }
+}
+
+/** Photos from the camera are already on the phone, so for those saving means another format or place. */
+@Composable
+private fun SaveButton(item: ViewerItem) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isMenuOpen by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    val type = remember(item) { item.saved?.mimeType ?: context.contentResolver.getType(item.uri) ?: "application/octet-stream" }
+    val name = item.saved?.name ?: "photo"
+
+    fun save(done: Int, write: suspend () -> Boolean) {
+        isSaving = true
+        scope.launch {
+            val isSaved = write()
+            isSaving = false
+            Toast.makeText(context, if (isSaved) done else R.string.edit_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+    val jpegPicker = rememberLauncherForActivityResult(CreateDocument("image/jpeg")) { target ->
+        if (target != null) save(R.string.saved_there) { saveJpegTo(context, item.uri, target) }
+    }
+    val originalPicker = rememberLauncherForActivityResult(CreateDocument(type)) { target ->
+        if (target != null) save(R.string.saved_there) { saveOriginalTo(context, item.uri, target) }
+    }
+    Box {
+        IconButton({ isMenuOpen = true }, enabled = !isSaving) {
+            if (isSaving) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+            else Icon(painterResource(R.drawable.ic_save), stringResource(R.string.save), tint = Color.White)
+        }
+        DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+            if (!item.isVideo && !(item.saved != null && type == "image/jpeg")) {
+                DropdownMenuItem({ Text(stringResource(R.string.save_jpeg)) }, {
+                    isMenuOpen = false
+                    save(R.string.saved_gallery) { saveJpegCopy(context, item.uri, item.saved?.name) }
+                })
+            }
+            if (!item.isVideo) {
+                DropdownMenuItem({ Text(stringResource(R.string.save_jpeg_as)) }, {
+                    isMenuOpen = false
+                    jpegPicker.launch(name.substringBeforeLast('.') + ".jpg")
+                })
+            }
+            DropdownMenuItem({ Text(stringResource(R.string.save_original_as)) }, {
+                isMenuOpen = false
+                originalPicker.launch(name)
+            })
         }
     }
 }

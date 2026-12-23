@@ -26,6 +26,18 @@ the editor, and the gimbal (RS 4 Mini) turning and following.
 
 ## Built, but not yet tried on real hardware
 
+New in 0.8.0 (**the full test run was not finished locally; check GitHub Actions**):
+
+1. Tracking with shape, colours and a memory of the chosen subject. It keeps
+   turning for up to 1.5 seconds after a subject walks out of the picture. Live
+   view drops to low quality while following.
+2. Setup page: clock, camera Wi-Fi band, Wi-Fi networks, LUTs. All message
+   formats come from reading Sony's app and were never sent to a real camera.
+3. Notifications for imports.
+4. Editor with light, colour, detail and crop pages, automatic light and colour,
+   and automatic levelling.
+5. Save and Save as. Editing elsewhere reuses the earlier JPEG copy.
+
 New in 0.7.0:
 
 1. Automatic picture rotation. The tilt sensor's `x` is roll: 0 level, about -92
@@ -54,11 +66,30 @@ shows what happens. The logs hold no names, addresses or passwords.
 
 ## Next steps
 
-1. **Phone as the tracker.** An alternative to the Sony picture: the phone's own
+Requested by the project owner, in a sensible order:
+
+1. **Shutter behaviour setting:** capture on click, focus while held and capture
+   on release, or burst while held.
+2. **Accessories button** on the shooting screen, with the DJI Ronin inside, and
+   a list of found gimbals to pick from instead of taking the first.
+3. **Monitor tools:** false colour, waveform, RGB histogram, vectorscope,
+   desqueeze, mirror and flip, LUT preview, image overlay, chroma key, timecode,
+   screen lock, recording the live view on the phone, choice of refresh rate.
+4. **Import size:** a small JPEG preview or the full file.
+5. Picture profile settings, better touch functions, focus puller, volume keys.
+6. A checklist of what the connected camera supports, in Settings.
+7. Ronin: follow mode and speed, deadband, push mode, panorama, time lapse, track
+   with key points, game controller, balance check, status.
+8. USB connection and card access, QR code pairing, other gimbals, DJI Mic.
+
+Trackers considered: OpenCV's VitTrack (Apache-2.0). The model is 0.7 MB, the
+library a 123 MB download. The owner has not decided yet.
+
+9. **Phone as the tracker.** An alternative to the Sony picture: the phone's own
    camera finds the subject and steers the gimbal. `VisualTracker` can do the
    recognising; it needs pictures from the phone camera.
-2. The project owner may send examples for the look of the camera controls.
-3. Later: full RAW development (LibRaw), USB-C, tablets, translations.
+10. The project owner may send examples for the look of the camera controls.
+11. Later: full RAW development (LibRaw), USB-C, tablets, translations.
 
 ## Decisions to keep
 
@@ -72,7 +103,8 @@ shows what happens. The logs hold no names, addresses or passwords.
 - **Icons are drawn for this project.** The owner asked for the ones in Sony's
   app, but those are Sony's property and this repository is public.
 - **The gimbal gets speeds, not positions**, and stops by itself when anything
-  goes quiet. It never searches for a lost subject.
+  goes quiet. After losing a subject at the edge it turns on for 1.5 seconds at
+  most, as the owner asked, and never searches beyond that.
 - **Live view and card access never overlap.** Sony's app keeps them apart too.
 - Licence is GPL-3.0-only. Sony's code may be studied but never copied; see
   `CONTRIBUTING.md`. `rs4-mini-kit` has no licence, so none of its code either.

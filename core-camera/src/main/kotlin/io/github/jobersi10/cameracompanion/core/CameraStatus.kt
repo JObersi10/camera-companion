@@ -66,4 +66,5 @@ data class CameraStatus(
     val canTouchFocus: Boolean = false,
     /** Null when the camera does not say. */
     val isCardReady: Boolean? = null,
+    val luts: LutStatus? = null,
 )

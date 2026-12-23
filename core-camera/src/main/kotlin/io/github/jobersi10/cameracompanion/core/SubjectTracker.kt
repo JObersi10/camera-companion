@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion.core
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 
 /** Gimbal speeds from -1 to 1, where right and up are positive. */
 data class GimbalSpeed(val pan: Float, val tilt: Float) {
@@ -31,6 +32,8 @@ class SubjectTracker {
     private var isChosen = false
     private var isWaiting = false
     private var speed = GimbalSpeed.Stop
+    private var velocityX = 0f
+    private var velocityY = 0f
     private var still: Framing? = null
         set(value) {
             field = value
@@ -58,6 +61,8 @@ class SubjectTracker {
         isWaiting = false
         lastSeenMillis = 0
         speed = GimbalSpeed.Stop
+        velocityX = 0f
+        velocityY = 0f
     }
 
     /** Follows one of the boxes that the camera reports. */
@@ -70,8 +75,11 @@ class SubjectTracker {
     fun follow(found: FocusBox?, nowMillis: Long): GimbalSpeed {
         if (found == null) {
             val missingMillis = nowMillis - lastSeenMillis
-            if (missingMillis > LOST_MILLIS) {
-                // Never search for a lost subject: turning blindly could swing the camera into something.
+            val pursuit = if (missingMillis <= PURSUE_MILLIS) pursuit() else null
+            if (pursuit != null) {
+                speed = pursuit
+            } else if (missingMillis > LOST_MILLIS) {
+                // Turning further without seeing anything could swing the camera into something.
                 subject = null
                 speed = GimbalSpeed.Stop
                 // Whatever turns up later is probably something else, so the user has to choose again.
@@ -79,14 +87,44 @@ class SubjectTracker {
             }
             return speed
         }
+        updateVelocity(found, nowMillis)
         subject = found
         position = Framing(found.centerX, found.centerY)
         lastSeenMillis = nowMillis
+        // Aiming at where the subject will be makes up for the delay of the picture.
         speed = GimbalSpeed(
-            pan = approach(speed.pan, speedFor(found.centerX - framing.x)),
-            tilt = approach(speed.tilt, speedFor(framing.y - found.centerY)),
+            pan = approach(speed.pan, speedFor(found.centerX - framing.x, velocityX)),
+            tilt = approach(speed.tilt, speedFor(framing.y - found.centerY, -velocityY)),
         )
         return speed
+    }
+
+    private fun updateVelocity(found: FocusBox, nowMillis: Long) {
+        val last = subject
+        val seconds = (nowMillis - lastSeenMillis) / 1000f
+        if (last == null || seconds !in 0.01f..0.5f) {
+            velocityX = 0f
+            velocityY = 0f
+            return
+        }
+        velocityX = velocityX * 0.6f + (found.centerX - last.centerX) / seconds * 0.4f
+        velocityY = velocityY * 0.6f + (found.centerY - last.centerY) / seconds * 0.4f
+    }
+
+    /** A subject that left over the edge is probably just outside, so keep turning that way for a moment. */
+    private fun pursuit(): GimbalSpeed? {
+        val last = subject ?: return null
+        fun direction(center: Float, size: Float, velocity: Float) = when {
+            center + size / 2 > 1 - EDGE && velocity > -SLOW -> 1f
+            center - size / 2 < EDGE && velocity < SLOW -> -1f
+            else -> 0f
+        }
+        val pan = direction(last.centerX, last.width, velocityX)
+        val tilt = -direction(last.centerY, last.height, velocityY)
+        // A subject that fills the picture touches the edge without leaving.
+        if (last.width > 0.7f || last.height > 0.8f && pan == 0f || pan == 0f && tilt == 0f) return null
+        val pace = min(maxSpeed, PURSUIT_SPEED)
+        return GimbalSpeed(pan * pace, if (last.height > 0.8f) 0f else tilt * pace)
     }
 
     /** What the camera tracks itself is the most reliable, then faces, then where it found focus. */
@@ -144,7 +182,8 @@ class SubjectTracker {
         abs(box.centerX - point.x) <= box.width / 2 && abs(box.centerY - point.y) <= box.height / 2
 
     /** Small errors are ignored, because constant tiny corrections look worse than a slight offset. */
-    private fun speedFor(error: Float): Float {
+    private fun speedFor(distance: Float, velocity: Float): Float {
+        val error = if (abs(distance) <= DEAD_ZONE && abs(velocity) < SLOW) 0f else distance + velocity * LOOK_AHEAD_SECONDS
         val beyond = abs(error) - DEAD_ZONE
         if (beyond <= 0) return 0f
         return (beyond * GAIN).coerceAtMost(maxSpeed) * if (error > 0) 1 else -1
@@ -158,10 +197,15 @@ class SubjectTracker {
 
     private companion object {
         const val DEAD_ZONE = 0.04f
-        const val GAIN = 1.8f
-        const val MAX_STEP = 0.12f
+        const val GAIN = 2.2f
+        const val MAX_STEP = 0.2f
+        const val LOOK_AHEAD_SECONDS = 0.15f
+        const val SLOW = 0.1f
+        const val EDGE = 0.06f
+        const val PURSUE_MILLIS = 1_500L
+        const val PURSUIT_SPEED = 0.5f
         const val MAX_JUMP = 0.25f
-        const val LOST_MILLIS = 700L
+        const val LOST_MILLIS = 500L
         const val GIVE_UP_MILLIS = 3_000L
 
         /** Focus spread over this much of the picture is not on one subject. */

@@ -91,4 +91,8 @@ interface CameraClient : CameraLibrary {
     suspend fun focusAt(x: Float, y: Float): Boolean
     suspend fun cancelFocus()
     suspend fun setRecording(isRecording: Boolean): Boolean
+
+    /** Stores a .cube file in user slot [index], replacing what was there. */
+    suspend fun importLut(index: Int, fileName: String, content: ByteArray): LutResult = LutResult.Refused
+    suspend fun selectLut(slot: LutSlot): Boolean = false
 }

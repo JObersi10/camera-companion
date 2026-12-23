@@ -9,18 +9,54 @@ import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.copyPhotoDetails
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Saves an edited JPEG next to the imported photos. The original is never changed. */
 suspend fun saveEditedCopy(context: Context, photo: Uri, name: String?, edits: PhotoEdits): Boolean =
     saveCopy(context, photo, baseName(name) + "-edited", edits) != null
 
+suspend fun saveJpegCopy(context: Context, photo: Uri, name: String?): Boolean =
+    saveCopy(context, photo, baseName(name), PhotoEdits()) != null
+
 /** Other editors cannot open HIF and RAW, and can only save next to photos that are in the phone's gallery. */
-suspend fun saveJpegForEditing(context: Context, photo: Uri, name: String?): Uri? =
-    saveCopy(context, photo, baseName(name) + "-edit", PhotoEdits())
+suspend fun saveJpegForEditing(context: Context, photo: Uri, name: String?): Uri? {
+    val copyName = baseName(name) + "-edit"
+    // Editing the same photo again continues with the earlier copy instead of filling the gallery with more.
+    val earlier = if (name == null) null else PhotoStore(context).find("$copyName.jpg")
+    return earlier ?: saveCopy(context, photo, copyName, PhotoEdits())
+}
+
+/** Writes a JPEG to a place that the user picked. */
+suspend fun saveJpegTo(context: Context, photo: Uri, target: Uri, edits: PhotoEdits = PhotoEdits()): Boolean {
+    val copy = writeJpeg(context, photo, "save-as", edits) ?: return false
+    return try {
+        copyTo(context, target) { copy.inputStream() }
+    } finally {
+        copy.delete()
+    }
+}
+
+/** Copies the file as it is, whatever its format. */
+suspend fun saveOriginalTo(context: Context, photo: Uri, target: Uri): Boolean =
+    copyTo(context, target) { context.contentResolver.openInputStream(photo) ?: throw IOException("Cannot read the photo") }
+
+private suspend fun copyTo(context: Context, target: Uri, open: () -> InputStream): Boolean = withContext(Dispatchers.IO) {
+    try {
+        val output = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException("Cannot write there")
+        output.use { out -> open().use { it.copyTo(out) } }
+        true
+    } catch (error: IOException) {
+        Log.w(TAG, "Not saved to the chosen place", error)
+        false
+    } catch (error: SecurityException) {
+        Log.w(TAG, "Not allowed to save to the chosen place", error)
+        false
+    }
+}
 
 private fun baseName(name: String?) = name?.substringBeforeLast('.') ?: "photo"
 

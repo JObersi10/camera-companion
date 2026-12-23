@@ -9,30 +9,42 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
 import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
+import io.github.jobersi10.cameracompanion.sony.SonyCameraSetup
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
+import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.security.SecureRandom
 
 private val Context.dataStore by preferencesDataStore("cameras")
 
 /** Owns the camera connection for the whole process, so it outlives any screen. */
-class CameraRepository(private val context: Context, testClient: CameraClient? = null, testGimbal: Gimbal? = null) {
+class CameraRepository(
+    private val context: Context,
+    testClient: CameraClient? = null,
+    testGimbal: Gimbal? = null,
+    testSetup: CameraSetup? = null,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val client: CameraClient =
-        testClient ?: SonyCameraClient(context, scope, clientName = "Camera Companion", clientId = ::clientId)
     val preferences = AppPreferences(context.dataStore)
+    val client: CameraClient = testClient ?: SonyCameraClient(
+        context, scope, clientName = "Camera Companion", clientId = ::clientId,
+        shouldSetClock = { preferences.isClockSyncOn.first() },
+    )
+    val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
+    val luts = LutStore(context)
     val photos = PhotoStore(context)
     val importer = Importer(scope, photos)
     val gimbal: Gimbal = testGimbal ?: DjiGimbal(context, scope)
@@ -54,6 +66,7 @@ class CameraRepository(private val context: Context, testClient: CameraClient? =
 
     init {
         scope.launch { autoImporter.run() }
+        scope.launch { TransferNotifier(context).run(importer.state) }
         scope.launch {
             client.state.filterIsInstance<ConnectionState.Connected>().collect { connected ->
                 context.dataStore.edit {

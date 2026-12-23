@@ -67,11 +67,14 @@ fun CompanionApp(
     camera: CameraViewModel,
     import: ImportViewModel,
     library: LibraryViewModel,
+    setup: SetupViewModel,
     openedPhotos: List<Uri>,
     isDark: Boolean = isSystemInDarkTheme(),
     onCloseOpened: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
+    var isSetupOpen by rememberSaveable { mutableStateOf(false) }
+    val shouldOfferSetup by setup.shouldOfferSetup.collectAsStateWithLifecycle()
     val states = rememberSaveableStateHolder()
     val connection by camera.connection.collectAsStateWithLifecycle()
 
@@ -87,7 +90,8 @@ fun CompanionApp(
     }
 
     CompanionTheme(showsDark) { Surface(Modifier.fillMaxSize()) {
-        BoxWithConstraints {
+        // Nothing runs behind the setup page, so live view stops while it is open.
+        if (isSetupOpen) SetupScreen(setup) { isSetupOpen = false } else BoxWithConstraints {
             val isWide = maxWidth > maxHeight
             // In landscape the live view gets the whole screen.
             val showsNavigation = !(isWide && tab == Tab.Remote && connection is ConnectionState.Connected)
@@ -98,7 +102,7 @@ fun CompanionApp(
                         Tab.Remote -> RemoteTab(camera, connection)
                         Tab.Import -> ImportScreen(import)
                         Tab.Library -> LibraryScreen(library)
-                        Tab.Settings -> SettingsScreen(library)
+                        Tab.Settings -> SettingsScreen(library) { isSetupOpen = true }
                     }
                 }
             }
@@ -133,6 +137,15 @@ fun CompanionApp(
                     }
                 }
             }
+        }
+        if (shouldOfferSetup) {
+            SetupOffer(
+                onOpen = {
+                    setup.dismissOffer()
+                    isSetupOpen = true
+                },
+                onDismiss = setup::dismissOffer,
+            )
         }
         if (openedPhotos.isNotEmpty()) {
             PhotoViewer(openedPhotos.map { ViewerItem(it) }, startIndex = 0, onClose = onCloseOpened)

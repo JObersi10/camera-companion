@@ -70,6 +70,11 @@ class PhotoStore(private val context: Context) {
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate().map { query() }.flowOn(Dispatchers.IO)
 
+    /** A photo of this app with exactly this name. */
+    suspend fun find(name: String): Uri? = withContext(Dispatchers.IO) {
+        query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI).firstOrNull { it.name == name }?.uri
+    }
+
     suspend fun delete(photo: SavedPhoto): Boolean = withContext(Dispatchers.IO) {
         try {
             resolver.delete(photo.uri, null, null) > 0

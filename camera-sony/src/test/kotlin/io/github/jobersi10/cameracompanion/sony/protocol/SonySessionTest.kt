@@ -3,9 +3,12 @@ package io.github.jobersi10.cameracompanion.sony.protocol
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CaptureResult
+import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -23,8 +26,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.TimeUnit
 
 class SonySessionTest {
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -178,7 +179,7 @@ class SonySessionTest {
             assertTrue(session.change(SettingKind.Iso, SettingOption(800, "800")))
             assertFalse(session.change(SettingKind.Aperture, SettingOption(999, "f/10")))
             assertFalse(session.change(SettingKind.FocusMode, SettingOption(1, "MF")))
-            assertEquals(listOf("9205(5007,1):9001", "9205(d21e,1):20030000"), fake.log.toList())
+            assertEquals(listOf("9205(5007,1):9001", "9205(d21e,1):20030000"), fake.log.filter { it.startsWith("9205") })
         }
     }
 
@@ -262,5 +263,38 @@ class SonySessionTest {
         fake.log.clear()
         session.close(turnOffWifi = false)
         assertEquals(listOf("9205(d25a,1):00", "1003()"), fake.log.toList())
+    }
+
+    @Test
+    fun `LUT slots are named, and an import sends the file before choosing the slot`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        session.withStatus {
+            val luts = session.status.first { it.luts?.slots?.any { slot -> slot.name != null } == true }.luts!!
+            assertTrue(luts.canImport && luts.canSelect)
+            assertEquals(17, luts.slots.size)
+            assertEquals("s709", luts.slots.first { !it.isUser }.name)
+            assertEquals("Min", luts.slots.first { it.isUser && it.index == 2 }.name)
+            fake.log.clear()
+            assertEquals(LutResult.Done, session.importLut(3, "a.cube", byteArrayOf(9, 8)))
+            assertEquals(
+                listOf(
+                    "921a(20001):64000000" + "14000000" + "06000000" + "1a000000" + "02000000" + "612e63756265" + "0908",
+                    "921b(20000):640000000300",
+                ),
+                fake.log.take(2),
+            )
+            assertEquals(LutResult.TooLarge, session.importLut(3, "a.cube", ByteArray(1_000_000)))
+            fake.log.clear()
+            assertTrue(session.selectLut(luts.slots.first { it.index == 2 && it.isUser }))
+            assertEquals("9205(d03c,1):0201", fake.log.first())
+            assertFalse(session.selectLut(luts.slots.first { it.index == 5 }))
+        }
+    }
+
+    @Test
+    fun `a LUT the camera rejects is reported`() = test {
+        val session = open(FakeCamera(lutResult = 3))
+        session.withStatus { assertEquals(LutResult.BadName, session.importLut(1, "a.cube", byteArrayOf(1))) }
     }
 }

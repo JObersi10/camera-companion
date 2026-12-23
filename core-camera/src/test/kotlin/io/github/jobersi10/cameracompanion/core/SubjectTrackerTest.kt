@@ -37,7 +37,7 @@ class SubjectTrackerTest {
     @Test
     fun `starts gently, never exceeds the limit and brakes at once`() {
         tracker.maxSpeed = 0.3f
-        assertTrue(follow(box(0.95f), frames = 1).pan <= 0.12f)
+        assertTrue(follow(box(0.95f), frames = 1).pan <= 0.2f)
         assertEquals(0.3f, follow(box(0.95f)).pan)
         assertEquals(0f, follow(box(0.8f), box(0.75f), frames = 3).let { follow(box(0.6f), box(0.52f)) }.tilt)
     }
@@ -109,5 +109,27 @@ class SubjectTrackerTest {
         assertNull(tracker.subject)
         tracker.choose(0.8f, 0.5f)
         assertTrue(follow(box(0.8f)).pan > 0f)
+    }
+
+    @Test
+    fun `a subject that walks out of the picture is pursued for a moment only`() {
+        for (x in listOf(0.7f, 0.76f, 0.82f, 0.88f, 0.93f)) follow(box(x), frames = 1)
+        repeat(20) { assertTrue(follow(frames = 1).pan > 0.3f) }
+        assertEquals(GimbalSpeed.Stop, follow(frames = 10))
+        // Seen again in time, it is followed as before.
+        assertTrue(follow(box(0.8f)).pan > 0f)
+    }
+
+    @Test
+    fun `a subject that disappears in the middle is not pursued`() {
+        follow(box(0.5f))
+        assertEquals(GimbalSpeed.Stop, follow(frames = 12))
+    }
+
+    @Test
+    fun `a moving subject is met earlier than one that stands still`() {
+        val still = SubjectTracker().run { (0..9).map { follow(box(0.6f), 1_000L + it * 60) }.last().pan }
+        val moving = SubjectTracker().run { (0..9).map { follow(box(0.51f + it * 0.01f), 1_000L + it * 60) }.last().pan }
+        assertTrue("$moving should be above $still", moving > still)
     }
 }

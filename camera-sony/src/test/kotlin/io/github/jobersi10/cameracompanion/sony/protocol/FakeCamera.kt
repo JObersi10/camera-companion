@@ -22,6 +22,7 @@ internal class FakeCamera(
     private val dropOnFullPress: Boolean = false,
     private val hasCard: Boolean = true,
     private val shots: List<FakeShot> = emptyList(),
+    private val lutResult: Int = 1,
 ) : Closeable {
     private val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
     private lateinit var commandSocket: Socket
@@ -96,8 +97,16 @@ internal class FakeCamera(
             0x923d -> sendData(id, content.copyOfRange(parameters[2], parameters[2] + parameters[4]))
             0x923e -> sendData(id, byteArrayOf(1, 2, 3))
             0x9216 -> return respond(id, OK, vendorVersion)
+            0x9215 -> sendData(id, littleEndian(24) {
+                putInt(3); putShort(4); putShort(2)
+                putShort(0x0001); putShort(5); put("s709\u0000".toByteArray())
+                putShort(0x0102); putShort(3); put("Mine".toByteArray(), 0, 3)
+            })
         }
         respond(id, OK)
+        if (code == 0x921b) {
+            eventSocket.send(PacketType.EVENT, littleEndian(14) { putShort(0xc214.toShort()); putInt(0); putInt(lutResult); putInt(0x20000) })
+        }
         if (photoEvent && code == 0x9207 && parameters[0] == 0xd2c2 && entry.endsWith("0200")) {
             eventSocket.send(PacketType.EVENT, littleEndian(6) { putShort(0xc206.toShort()); putInt(0) })
         }
@@ -131,7 +140,7 @@ internal class FakeCamera(
     private fun deviceInfo() = ByteArray(8) + byteArrayOf(2, 65, 0, 0, 0) + ByteArray(2) +
         codes(
             0x1001, 0x1002, 0x9201, 0x9202, 0x9205, 0x9207, 0x9209, 0x9210, 0x9216,
-            0x923a, 0x923b, 0x923c, 0x923d, 0x923e,
+            0x923a, 0x923b, 0x923c, 0x923d, 0x923e, 0x9215, 0x921a, 0x921b,
         ) + ByteArray(5)
 
     private fun description() = "<root><av:X_ScalarWebAPI_LiveView_URL xmlns:av=\"a\">$LIVE_VIEW_URL</av:X_ScalarWebAPI_LiveView_URL></root>".toByteArray()
@@ -149,6 +158,9 @@ internal class FakeCamera(
             property(0xd284, 1, 1),
             property(0xd213, 1, 2),
             property(0x500a, 3, 2),
+            property(0xd03c, 3, 0x0001, isSettable = true, options = listOf(0x0001, 0x0102)),
+            property(0xd059, 5, 100),
+            property(0xd0c1, 5, 1_000_000),
             property(0x500e, 5, 0x00020003),
             property(0xd25a, 1, 0, isSettable = true, options = listOf(0, 1)),
             property(0xd218, 1, 64),

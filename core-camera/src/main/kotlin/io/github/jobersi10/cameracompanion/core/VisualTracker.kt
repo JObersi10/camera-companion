@@ -7,8 +7,11 @@ import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A small grey picture. Brightness runs from 0 to 255, row by row. */
-class GreyPicture(val width: Int, val height: Int, val pixels: FloatArray) {
+/**
+ * A small picture for tracking. Brightness runs from 0 to 255, row by row. [colors] holds the colour
+ * group of every pixel, see [colorGroup].
+ */
+class TrackingPicture(val width: Int, val height: Int, val pixels: FloatArray, val colors: ByteArray) {
     /** Blends the four nearest pixels. Beyond the edge, the edge repeats. */
     fun at(x: Float, y: Float): Float {
         val safeX = x.coerceIn(0f, width - 1.001f)
@@ -24,19 +27,53 @@ class GreyPicture(val width: Int, val height: Int, val pixels: FloatArray) {
     }
 }
 
+const val COLOR_GROUPS = 16
+
+/** Twelve hues for colourful pixels, and four brightness levels for the rest. */
+fun colorGroup(red: Int, green: Int, blue: Int): Byte {
+    val high = maxOf(red, green, blue)
+    val spread = high - minOf(red, green, blue)
+    if (high < 40 || spread * 5 < high) return (12 + high / 64).toByte()
+    val sixth = when (high) {
+        red -> (green - blue).toFloat() / spread
+        green -> 2 + (blue - red).toFloat() / spread
+        else -> 4 + (red - green).toFloat() / spread
+    }
+    return ((sixth * 2 + 12).toInt() % 12).toByte()
+}
+
 /**
  * Follows whatever the user chose by how it looks, without help from the camera's autofocus.
  *
- * This is the correlation filter from "Visual Object Tracking using Adaptive Correlation Filters"
- * (Bolme and others, 2010), extended with a search over size. It learns the subject a little more with
- * every frame, but only while it is sure, so that it never slowly learns the background instead.
+ * It combines three things: a correlation filter for the shape, from "Visual Object Tracking using
+ * Adaptive Correlation Filters" (Bolme and others, 2010); the mix of colours; and the direction the
+ * subject was moving. A second filter that hardly changes remembers what the user chose. After the
+ * subject was gone, only something that matches this memory and its colours is followed again.
  */
 class VisualTracker {
     private class Target(var x: Float, var y: Float, var width: Float, var height: Float)
 
+    private class Filter {
+        val top = Spectrum()
+        val bottom = FloatArray(AREA)
+
+        fun clear() {
+            top.real.fill(0f)
+            top.imaginary.fill(0f)
+            bottom.fill(0f)
+        }
+    }
+
     private var target: Target? = null
-    private val top = Spectrum()
-    private val bottom = FloatArray(AREA)
+    private val recent = Filter()
+    private val memory = Filter()
+    private var chosenColors = FloatArray(COLOR_GROUPS)
+    private var usualColorMatch = 1f
+    private var speedX = 0f
+    private var speedY = 0f
+    private var isLost = false
+    private var scanStep = 0
+
     private val wanted = Spectrum().also { goal ->
         for (row in 0 until SIDE) for (column in 0 until SIDE) {
             val x = column - SIDE / 2f
@@ -53,61 +90,147 @@ class VisualTracker {
     }
 
     /** Position and size run from 0 to 1 across the picture. */
-    fun start(picture: GreyPicture, x: Float, y: Float, width: Float, height: Float) {
+    fun start(picture: TrackingPicture, x: Float, y: Float, width: Float, height: Float) {
         val chosen = Target(
             x * picture.width, y * picture.height,
             (width * picture.width).coerceAtLeast(MIN_SIZE), (height * picture.height).coerceAtLeast(MIN_SIZE),
         )
         target = chosen
-        top.real.fill(0f)
-        top.imaginary.fill(0f)
-        bottom.fill(0f)
-        // Slightly different views of the same thing teach the filter what may change.
+        isLost = false
+        speedX = 0f
+        speedY = 0f
+        recent.clear()
+        memory.clear()
+        // Slightly different views of the same thing teach the filters what may change.
         for (angle in listOf(0f, -0.1f, 0.1f, -0.05f, 0.05f)) for (scale in listOf(1f, 0.95f, 1.05f)) {
-            learn(look(picture, chosen, scale, angle), 1f, keep = 1f)
+            val view = look(picture, chosen, scale, angle)
+            learn(recent, view, 1f, keep = 1f)
+            learn(memory, view, 1f, keep = 1f)
         }
+        chosenColors = colorsOf(picture, chosen)
+        usualColorMatch = 1f
     }
 
-    /** Null while the subject cannot be recognised. It is found again if it reappears close by. */
-    fun update(picture: GreyPicture): FocusBox? {
+    /** Null while the subject cannot be recognised. It is found again wherever it reappears. */
+    fun update(picture: TrackingPicture): FocusBox? {
         val current = target ?: return null
-        var best = match(picture, current, 1f)
-        for (scale in SCALES) {
-            val other = match(picture, current, scale)
-            if (other.certainty > best.certainty * 1.03f) best = other
-        }
-        if (best.certainty < SURE) {
-            // It may have jumped further than one view shows, so look around it before giving up.
-            for (row in -1..1) for (column in -1..1) if (row != 0 || column != 0) {
-                val around = Target(
-                    current.x + column * current.width, current.y + row * current.height, current.width, current.height,
-                )
-                val other = match(picture, around, 1f)
-                if (other.certainty > maxOf(best.certainty, VERY_SURE)) best = other
-            }
-        }
-        val isInside = best.x in 0f..picture.width.toFloat() && best.y in 0f..picture.height.toFloat()
-        if (best.certainty < SURE || !isInside) return null
+        val found = (if (isLost) searchEverywhere(picture, current) else follow(picture, current))
+        val wasLost = isLost
+        isLost = found == null
+        if (found == null) return null
 
-        current.x = best.x
-        current.y = best.y
-        if (current.height * best.scale in MIN_SIZE..picture.height * 0.95f) {
+        val movedX = found.x - current.x
+        val movedY = found.y - current.y
+        speedX = if (wasLost) 0f else speedX * 0.5f + movedX * 0.5f
+        speedY = if (wasLost) 0f else speedY * 0.5f + movedY * 0.5f
+        current.x = found.x
+        current.y = found.y
+        if (current.height * found.scale in MIN_SIZE..picture.height * 0.95f) {
             // Half steps keep the size from pumping.
-            val step = 1 + (best.scale - 1) * 0.5f
+            val step = 1 + (found.scale - 1) * 0.5f
             current.width *= step
             current.height *= step
         }
-        learn(look(picture, current, 1f, 0f), LEARNING, keep = 1 - LEARNING)
+        // At the edge, part of the view is not the subject, and learning that would lead astray.
+        if (visibleShare(picture, current) > 0.85f) {
+            val view = look(picture, current, 1f, 0f)
+            learn(recent, view, LEARNING, keep = 1 - LEARNING)
+            if (found.certainty > VERY_SURE) {
+                learn(memory, view, SLOW_LEARNING, keep = 1 - SLOW_LEARNING)
+                usualColorMatch = usualColorMatch * 0.95f + colorMatch(picture, current) * 0.05f
+            }
+        }
         return FocusBox(
             BoxKind.Tracking, true, current.x / picture.width, current.y / picture.height,
             current.width / picture.width, current.height / picture.height,
         )
     }
 
+    /** Starts where the subject should be by now, so that quick movements stay in view. */
+    private fun follow(picture: TrackingPicture, current: Target): Match? {
+        val expected = Target(current.x + speedX, current.y + speedY, current.width, current.height)
+        var best = match(recent, picture, expected, 1f)
+        for (scale in SCALES) {
+            val other = match(recent, picture, expected, scale)
+            if (other.certainty > best.certainty * 1.03f) best = other
+        }
+        if (best.certainty < SURE) {
+            // It may have jumped further than one view shows, so look around before giving up.
+            for (row in -1..1) for (column in -1..1) if (row != 0 || column != 0) {
+                val around = Target(
+                    current.x + column * current.width, current.y + row * current.height, current.width, current.height,
+                )
+                val other = match(recent, picture, around, 1f)
+                if (other.certainty > maxOf(best.certainty, VERY_SURE)) best = other
+            }
+        }
+        if (best.certainty < SURE) return null
+        val place = Target(best.x, best.y, current.width, current.height)
+        if (visibleShare(picture, place) < 0.5f) return null
+        // Something else took its place if the colours changed at the same time as the shape.
+        val hasOtherColors = colorMatch(picture, place) < usualColorMatch * 0.6f
+        return best.takeUnless { hasOtherColors && best.certainty < VERY_SURE }
+    }
+
+    /** Colours rule out most places cheaply. Half of the picture is searched per frame to keep up with the camera. */
+    private fun searchEverywhere(picture: TrackingPicture, current: Target): Match? {
+        val columns = (picture.width / (current.width * 0.6f)).toInt().coerceIn(1, 14)
+        val rows = (picture.height / (current.height * 0.6f)).toInt().coerceIn(1, 10)
+        scanStep = 1 - scanStep
+        var best: Match? = null
+        for (row in 0 until rows) for (column in 0 until columns) {
+            if ((row + column) % 2 != scanStep) continue
+            val place = Target(
+                (column + 0.5f) * picture.width / columns, (row + 0.5f) * picture.height / rows, current.width, current.height,
+            )
+            if (colorMatch(picture, place) < usualColorMatch * 0.5f) continue
+            val found = match(memory, picture, place, 1f)
+            if (found.certainty > (best?.certainty ?: SURE_AGAIN)) best = found
+        }
+        val found = best ?: return null
+        val place = Target(found.x, found.y, current.width, current.height)
+        val isAlike = colorMatch(picture, place) > usualColorMatch * 0.75f && visibleShare(picture, place) > 0.6f
+        return found.takeIf { isAlike }
+    }
+
+    private fun visibleShare(picture: TrackingPicture, place: Target): Float {
+        val across = minOf(place.x + place.width / 2, picture.width.toFloat()) - maxOf(place.x - place.width / 2, 0f)
+        val down = minOf(place.y + place.height / 2, picture.height.toFloat()) - maxOf(place.y - place.height / 2, 0f)
+        return if (across <= 0 || down <= 0) 0f else across * down / (place.width * place.height)
+    }
+
+    /** The share of every colour group. The corners are left out, because subjects are rarely square. */
+    private fun colorsOf(picture: TrackingPicture, place: Target): FloatArray {
+        val counts = FloatArray(COLOR_GROUPS)
+        var total = 0
+        for (row in 0 until COLOR_SAMPLES) for (column in 0 until COLOR_SAMPLES) {
+            val x = (column + 0.5f) / COLOR_SAMPLES - 0.5f
+            val y = (row + 0.5f) / COLOR_SAMPLES - 0.5f
+            if (x * x + y * y > 0.2f) continue
+            val pixelX = (place.x + x * place.width).toInt()
+            val pixelY = (place.y + y * place.height).toInt()
+            if (pixelX !in 0 until picture.width || pixelY !in 0 until picture.height) continue
+            counts[picture.colors[pixelY * picture.width + pixelX].toInt()]++
+            total++
+        }
+        if (total > 0) for (i in counts.indices) counts[i] /= total
+        return counts
+    }
+
+    /** 1 for the same mix of colours as the chosen subject, 0 for nothing in common. */
+    private fun colorMatch(picture: TrackingPicture, place: Target): Float {
+        val colors = colorsOf(picture, place)
+        var match = 0f
+        for (i in colors.indices) match += sqrt(colors[i] * chosenColors[i])
+        return match
+    }
+
     private class Match(val x: Float, val y: Float, val scale: Float, val certainty: Float)
 
     /** The peak shows where the subject went. How far it stands out shows whether it is the subject at all. */
-    private fun match(picture: GreyPicture, around: Target, scale: Float): Match {
+    private fun match(filter: Filter, picture: TrackingPicture, around: Target, scale: Float): Match {
+        val top = filter.top
+        val bottom = filter.bottom
         val view = look(picture, around, scale, 0f)
         for (i in 0 until AREA) {
             val real = (top.real[i] * view.real[i] - top.imaginary[i] * view.imaginary[i]) / (bottom[i] + CALM)
@@ -138,7 +261,9 @@ class VisualTracker {
         )
     }
 
-    private fun learn(view: Spectrum, share: Float, keep: Float) {
+    private fun learn(filter: Filter, view: Spectrum, share: Float, keep: Float) {
+        val top = filter.top
+        val bottom = filter.bottom
         for (i in 0 until AREA) {
             val real = wanted.real[i] * view.real[i] + wanted.imaginary[i] * view.imaginary[i]
             val imaginary = wanted.imaginary[i] * view.real[i] - wanted.real[i] * view.imaginary[i]
@@ -149,7 +274,7 @@ class VisualTracker {
     }
 
     /** Cuts out the subject with some surroundings, evens out the light and fades towards the edges. */
-    private fun look(picture: GreyPicture, around: Target, scale: Float, angle: Float): Spectrum {
+    private fun look(picture: TrackingPicture, around: Target, scale: Float, angle: Float): Spectrum {
         val view = Spectrum()
         val stepX = around.width * VIEW * scale / SIDE
         val stepY = around.height * VIEW * scale / SIDE
@@ -237,9 +362,14 @@ class VisualTracker {
         const val VIEW = 2f
         const val MIN_SIZE = 12f
         const val LEARNING = 0.05f
+        const val SLOW_LEARNING = 0.005f
+        const val COLOR_SAMPLES = 24
         const val CALM = 0.1f
         const val SURE = 7f
         const val VERY_SURE = 9f
+
+        /** Following something wrong is worse than waiting, so finding it again needs more proof. */
+        const val SURE_AGAIN = 8f
         val SCALES = floatArrayOf(0.95f, 1.05f)
         val FADE = FloatArray(SIDE) { (0.5 - 0.5 * cos(2 * PI * it / (SIDE - 1))).toFloat() }
         val COSINES = FloatArray(SIDE / 2) { cos(2 * PI * it / SIDE).toFloat() }

@@ -1,5 +1,7 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +12,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -26,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -38,7 +42,7 @@ import io.github.jobersi10.cameracompanion.Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: LibraryViewModel) {
+fun SettingsScreen(viewModel: LibraryViewModel, onOpenSetup: () -> Unit) {
     val choice by viewModel.importChoice.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -47,6 +51,20 @@ fun SettingsScreen(viewModel: LibraryViewModel) {
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_settings)) }) }) { insets ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets)) {
+            SectionHeading(R.string.setup_title)
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenSetup).padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_camera), null)
+                Column {
+                    Text(stringResource(R.string.setup_open), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.setup_summary),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             SectionHeading(R.string.settings_theme)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Theme.entries.forEachIndexed { index, option ->

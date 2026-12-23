@@ -67,6 +67,19 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         store.edit { it[AUTO_IMPORT] = isOn }
     }
 
+    val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
+
+    suspend fun setClockSync(isOn: Boolean) {
+        store.edit { it[CLOCK_SYNC] = isOn }
+    }
+
+    /** Whether the user was already pointed to the setup page. */
+    val hasSeenSetup: Flow<Boolean> = store.data.map { it[SETUP_SEEN] == true }
+
+    suspend fun setSetupSeen() {
+        store.edit { it[SETUP_SEEN] = true }
+    }
+
     val theme: Flow<Theme> = store.data.map { saved ->
         Theme.entries.firstOrNull { it.name == saved[THEME] } ?: Theme.System
     }
@@ -100,6 +113,8 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val BOXES = booleanPreferencesKey("monitor_boxes")
         val AUTO_IMPORT = booleanPreferencesKey("auto_import")
         val GUIDE = stringPreferencesKey("monitor_guide")
+        val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
+        val SETUP_SEEN = booleanPreferencesKey("setup_seen")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val THEME = stringPreferencesKey("theme")
