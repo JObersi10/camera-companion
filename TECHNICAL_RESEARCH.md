@@ -483,6 +483,10 @@ event connection. The camera may send probes, which must be answered. Order:
   `0x9209 (1)` only those that changed, which event `0xC203` announces.
 - **Video (S):** control `0xD2C8` is the record button; property `0xD21D`
   reads 1 while recording.
+- **GPS tagging (S and A):** over Bluetooth, independent of Wi-Fi. Write 1 to
+  `DD30` and `DD31`, read `DD21` (bit 1 of byte 4 asks for the time zone), then
+  write the position to `DD11` every few seconds. Write 0 to both when done.
+  The message is 91 bytes, or 95 with the time zone, and is big-endian.
 - **File import (S and A):** `0x923B (slot)` lists capture dates in local time.
   `0x923C (time low, time high, count, slot, 1)` lists shots from a time on.
   `0x923D (ID low, ID high, offset low, offset high, length)` returns original

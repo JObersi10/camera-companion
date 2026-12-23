@@ -22,6 +22,6 @@ interface CameraLibrary {
     /** Encoded image bytes, or null if the camera has none. */
     suspend fun thumbnail(file: CameraFile): ByteArray?
 
-    /** Delivers the original file in order, piece by piece. */
-    suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit)
+    /** Delivers the original file in order, piece by piece, starting at byte [offset]. */
+    suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit)
 }

@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -95,9 +96,12 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState) {
         }
     }
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val window = LocalWindowInfo.current.containerSize
+    // In landscape the picture needs the height, so the controls hold what the bar would show.
+    val hasTopBar = window.height >= window.width || state !is ConnectionState.Connected
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (hasTopBar) TopAppBar(
                 title = { Text(state.deviceName, maxLines = 1) },
                 actions = {
                     if (state is ConnectionState.Connected) StatusText(status)
@@ -191,6 +195,7 @@ fun CenteredMessage(content: @Composable () -> Unit) = Column(
     horizontalAlignment = Alignment.CenterHorizontally,
 ) { content() }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus) {
     val view = LocalView.current
@@ -210,8 +215,19 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusText(status)
+                        IconButton(viewModel::disconnect) {
+                            Icon(Icons.Default.Close, stringResource(R.string.disconnect))
+                        }
+                    }
                     ShutterRow(viewModel, state, status) { isMonitorOpen = true }
-                    status.settings.forEach { SettingChip(it) { openSetting = it.kind } }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        status.settings.forEach { SettingChip(it) { openSetting = it.kind } }
+                    }
                 }
             }
         } else {

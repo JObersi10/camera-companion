@@ -75,11 +75,14 @@ put `sdk.dir` in `local.properties`.
 ./gradlew :app:assembleRelease
 ```
 
+The app tests also draw every screen into `app/build/screens/`, so the interface
+can be checked without a phone.
+
 The APK lands in `app/build/outputs/apk/release/`. It is optimised but signed
 with your local debug key, so it is for testing, not publishing.
 
 ```bash
-./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :media:testReleaseUnitTest :app:testReleaseUnitTest :app:lintRelease
+./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :media:testReleaseUnitTest :app:testDebugUnitTest :app:lintRelease
 ```
 
 ## Installation instructions

@@ -70,12 +70,13 @@ internal class GattClient(private val context: Context, private val device: Blue
 
     private val Reply?.succeeded get() = this?.status == BluetoothGatt.GATT_SUCCESS
 
-    suspend fun connect() {
+    /** With [waitForDevice], Android waits quietly for the camera for as long as it takes. */
+    suspend fun connect(waitForDevice: Boolean = false) {
         // The first attempt often fails with a transient radio error, so try again before giving up.
         repeat(CONNECT_ATTEMPTS) {
             close()
-            val connected = perform(CONNECT_TIMEOUT_MILLIS) {
-                gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+            val connected = perform(if (waitForDevice) Long.MAX_VALUE else CONNECT_TIMEOUT_MILLIS) {
+                gatt = device.connectGatt(context, waitForDevice, callback, BluetoothDevice.TRANSPORT_LE)
                 gatt != null
             }
             if (connected.succeeded) {
@@ -87,7 +88,7 @@ internal class GattClient(private val context: Context, private val device: Blue
     }
 
     private fun find(shortId: Int): BluetoothGattCharacteristic? =
-        gatt?.getService(CONTROL_SERVICE)?.characteristics?.firstOrNull {
+        gatt?.services.orEmpty().filter { it.uuid in SONY_SERVICES }.flatMap { it.characteristics }.firstOrNull {
             it.uuid.mostSignificantBits ushr 32 == shortId.toLong()
         }
 
@@ -123,7 +124,11 @@ internal class GattClient(private val context: Context, private val device: Blue
     }
 
     private companion object {
-        val CONTROL_SERVICE: UUID = UUID.fromString("8000cc00-cc00-ffff-ffff-ffffffffffff")
+        /** Camera control, and location. */
+        val SONY_SERVICES: Set<UUID> = setOf(
+            UUID.fromString("8000cc00-cc00-ffff-ffff-ffffffffffff"),
+            UUID.fromString("8000dd00-dd00-ffff-ffff-ffffffffffff"),
+        )
         const val DISCONNECTED = -1
         const val MTU = 158
         const val CONNECT_ATTEMPTS = 3

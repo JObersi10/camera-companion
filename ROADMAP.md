@@ -54,7 +54,8 @@ documented.
 ## Phase 2 — Media viewer — 🔄 built
 
 - ✅ HIF and ARW opened on a real phone, using real camera files.
-- 🔄 JPEG, zoom, photo details, sharing, opening files from other apps.
+- 🔄 JPEG, zoom, photo details, opening files from other apps, sharing as the
+  original or as JPEG.
 - 🔄 Video plays in the phone's own player.
 - ⬜ Full RAW decode. The ARW shows the camera's full-size JPEG for now.
 
@@ -62,7 +63,8 @@ documented.
 
 - 🔄 Browse by day with thumbnails, select, import to the gallery, progress,
   retry after failure, skip photos already imported.
-- ⬜ Continue a large file from where it stopped. It starts over for now.
+- 🔄 If the connection drops, an import waits for the camera and continues from
+  the same byte.
 
 ## Phase 4 — Monitoring and remote control — 🔄 built, not tested on a camera
 
@@ -75,6 +77,7 @@ documented.
 
 - 🔄 Remote, Import, Library and Settings tabs in Material 3, for portrait and
   landscape.
+- ✅ Every main screen is drawn and tapped through by automated tests.
 - ⬜ Onboarding, tablet layout, accessibility pass, translations.
 
 ## Phase 6 — Advanced features — ⬜ planned
@@ -83,6 +86,8 @@ USB-C connectivity, additional Sony camera models (testing the
 camera-compatibility-layer abstraction with a second body), lightweight
 photo editing, automatic correction, additional monitoring tools, advanced
 video playback. Must not compromise core-app stability.
+
+- 🔄 GPS tagging over Bluetooth, off by default. Built, not tested on a camera.
 
 ## Phase 7 — Testing and release — ⬜ planned
 

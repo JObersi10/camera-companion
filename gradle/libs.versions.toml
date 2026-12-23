@@ -8,6 +8,7 @@ activityCompose = "1.12.4"
 lifecycle = "2.10.0"
 datastore = "1.2.0"
 exifinterface = "1.4.2"
+robolectric = "4.18.1"
 junit = "4.13.2"
 
 [libraries]
@@ -21,10 +22,13 @@ androidx-lifecycle-compose = { module = "androidx.lifecycle:lifecycle-runtime-co
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-datastore = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-icons = { module = "androidx.compose.material:material-icons-core", version = "1.7.8" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

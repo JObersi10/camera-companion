@@ -30,7 +30,7 @@ jobs:
           :core-camera:test
           :camera-sony:testReleaseUnitTest
           :media:testReleaseUnitTest
-          :app:testReleaseUnitTest
+          :app:testDebugUnitTest
       - name: Check and build
         run: ./gradlew :app:lintRelease :app:assembleRelease
       - name: Keep the APK

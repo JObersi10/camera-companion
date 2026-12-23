@@ -226,9 +226,12 @@ class SonySessionTest {
         val file = session.shots().toList().last().single().files.single()
         assertEquals(MediaKind.Heif, file.kind)
         val received = ByteArrayOutputStream()
-        session.download(file) { received.write(it) }
+        session.download(file, 0) { received.write(it) }
         assertArrayEquals(FakeCamera.content, received.toByteArray())
         assertEquals("923d(1,1000003,0,0,200000)", fake.log.first { it.startsWith("923d") })
+        received.reset()
+        session.download(file, 4_999_990) { received.write(it) }
+        assertArrayEquals(FakeCamera.content.takeLast(10).toByteArray(), received.toByteArray())
     }
 
     @Test

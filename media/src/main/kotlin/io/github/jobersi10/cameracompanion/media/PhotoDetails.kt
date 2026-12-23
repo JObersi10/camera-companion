@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -33,6 +34,26 @@ suspend fun readPhotoDetails(context: Context, uri: Uri): PhotoDetails? = withCo
         null
     }
 }
+
+/** Copies when, where and how a photo was taken into a new JPEG. */
+fun copyPhotoDetails(context: Context, from: Uri, to: File) {
+    context.contentResolver.openFileDescriptor(from, "r")?.use { descriptor ->
+        val source = ExifInterface(descriptor.fileDescriptor)
+        val target = ExifInterface(to)
+        COPIED_TAGS.forEach { tag -> source.getAttribute(tag)?.let { target.setAttribute(tag, it) } }
+        target.saveAttributes()
+    }
+}
+
+/** Orientation is left out on purpose, because converted pictures are already upright. */
+private val COPIED_TAGS = listOf(
+    ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_LENS_MODEL,
+    ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+    ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+    ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_EXPOSURE_BIAS_VALUE,
+    ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+    ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+)
 
 private fun ExifInterface.text(tag: String) = getAttribute(tag)?.trim()?.takeIf { it.isNotEmpty() }
 

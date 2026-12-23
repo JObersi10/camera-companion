@@ -50,17 +50,17 @@ internal class SonyLibrary(
         return reply.data?.takeIf { reply.isOk && it.isNotEmpty() }
     }
 
-    override suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit) {
-        var offset = 0L
-        while (offset < file.size) {
-            val length = minOf(CHUNK_BYTES, file.size - offset).toInt()
+    override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {
+        var position = offset
+        while (position < file.size) {
+            val length = minOf(CHUNK_BYTES, file.size - position).toInt()
             val bytes = data(
                 Operation.GET_CONTENT_DATA,
-                file.id.toInt(), (file.id ushr 32).toInt(), offset.toInt(), (offset ushr 32).toInt(), length,
+                file.id.toInt(), (file.id ushr 32).toInt(), position.toInt(), (position ushr 32).toInt(), length,
             )
             if (bytes.size != length) throw IOException("Camera sent ${bytes.size} of $length bytes")
             write(bytes)
-            offset += length
+            position += length
         }
     }
 

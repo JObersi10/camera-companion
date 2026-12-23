@@ -1,0 +1,251 @@
+package io.github.jobersi10.cameracompanion
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import io.github.jobersi10.cameracompanion.core.CameraCapabilities
+import io.github.jobersi10.cameracompanion.core.CameraClient
+import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CameraFile
+import io.github.jobersi10.cameracompanion.core.CameraSetting
+import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.CameraStatus
+import io.github.jobersi10.cameracompanion.core.CaptureResult
+import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.FocusState
+import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.ui.CameraViewModel
+import io.github.jobersi10.cameracompanion.ui.CompanionApp
+import io.github.jobersi10.cameracompanion.ui.CompanionTheme
+import io.github.jobersi10.cameracompanion.ui.ImportViewModel
+import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** Draws the real screens on the computer. Pictures land in build/screens for a person to look at. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+class ScreensTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val device = CameraDevice("id", "Test camera", isPaired = true)
+    private val client = ScriptedClient()
+
+    private fun show() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val repository = CameraRepository(application, client)
+        val camera = CameraViewModel(repository)
+        val import = ImportViewModel(repository)
+        val library = LibraryViewModel(application)
+        compose.setContent { CompanionTheme { CompanionApp(camera, import, library, emptyList()) { } } }
+    }
+
+    private fun connect() {
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true))
+    }
+
+    private fun waitFor(text: String) =
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun openTab(name: String) = compose.onAllNodes(hasText(name) and isSelectable()).onFirst().performClick()
+
+    /** Draws every window, so that open sheets appear on top of the screen behind them. */
+    private fun save(name: String) {
+        compose.waitForIdle()
+        val windows = compose.onAllNodes(isRoot()).fetchSemanticsNodes().map { (it.root as ViewRootForTest).view.rootView }
+        val picture = Bitmap.createBitmap(windows.first().width, windows.first().height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { windows.forEach { it.draw(Canvas(picture)) } }
+        val folder = File("build/screens").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun waitForPicture() = compose.waitUntil(10_000) {
+        compose.onAllNodes(hasContentDescription("Live view from the camera")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun `start screen asks for permission`() {
+        show()
+        compose.onNodeWithText("Allow nearby devices").assertExists()
+        save("start")
+    }
+
+    @Test
+    fun `remote screen shows settings and sends taps to the camera`() {
+        connect()
+        show()
+        waitForPicture()
+        waitFor("f/2.8")
+        compose.onNodeWithContentDescription("Live view from the camera").performTouchInput { click(center) }
+        compose.waitForIdle()
+        save("remote")
+        val (x, y) = client.focused.single()
+        assertEquals(0.5f, x, 0.01f)
+        assertEquals(0.5f, y, 0.01f)
+        compose.onNodeWithContentDescription("Take photo").performClick()
+        waitFor("no usable memory card")
+    }
+
+    @Test
+    fun `picking a setting sends it`() {
+        connect()
+        show()
+        waitFor("f/2.8")
+        compose.onNodeWithText("f/2.8", useUnmergedTree = true).performClick()
+        waitFor("f/5.6")
+        save("setting")
+        compose.onNodeWithText("f/5.6").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SettingKind.Aperture to 560L), client.changes)
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun `remote screen fits in landscape`() {
+        connect()
+        show()
+        waitForPicture()
+        compose.onNodeWithContentDescription("Take photo").assertExists()
+        save("remote-landscape")
+    }
+
+    @Test
+    fun `monitoring tools open`() {
+        connect()
+        show()
+        compose.onNodeWithContentDescription("Monitoring tools").performClick()
+        waitFor("Focus peaking")
+        compose.onNodeWithText("Grid").performClick()
+        compose.onNodeWithText("Histogram").performClick()
+        save("monitor")
+    }
+
+    @Test
+    fun `import lists shots by day and counts the selection`() {
+        connect()
+        show()
+        openTab("Import")
+        waitFor("HIF+RAW")
+        compose.onNodeWithText("Select new").performClick()
+        waitFor("12 selected")
+        waitFor("MB)")
+        save("import")
+    }
+
+    @Test
+    fun `failure explains itself`() {
+        client.state.value = ConnectionState.Failed(device, CameraFailure.CameraNotFound)
+        show()
+        compose.onNodeWithText("Try again").assertExists()
+        save("failed")
+    }
+
+    @Test
+    fun `library and settings open`() {
+        show()
+        openTab("Library")
+        waitFor("Open photos")
+        save("library")
+        openTab("Settings")
+        waitFor("GPS tagging")
+        compose.onNodeWithText("Photos only").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("Photos only") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        save("settings")
+    }
+}
+
+private class ScriptedClient : CameraClient {
+    override val state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+    val focused = mutableListOf<Pair<Float, Float>>()
+    val changes = mutableListOf<Pair<SettingKind, Long>>()
+
+    private fun setting(kind: SettingKind, vararg options: Pair<Long, String>) =
+        options.map { SettingOption(it.first, it.second) }.let { CameraSetting(kind, it.first(), it) }
+
+    override val status = MutableStateFlow(
+        CameraStatus(
+            settings = listOf(
+                setting(SettingKind.ExposureMode, 1L to "M"),
+                setting(SettingKind.ShutterSpeed, 1L to "1/250", 2L to "1/500"),
+                setting(SettingKind.Aperture, 280L to "f/2.8", 400L to "f/4", 560L to "f/5.6"),
+                setting(SettingKind.Iso, 1L to "Auto", 100L to "100"),
+                setting(SettingKind.ExposureCompensation, 0L to "0"),
+                setting(SettingKind.WhiteBalance, 2L to "Auto"),
+                setting(SettingKind.FocusMode, 2L to "AF-S"),
+                setting(SettingKind.DriveMode, 1L to "Single"),
+            ),
+            batteryPercent = 64, photosLeft = 812, focus = FocusState.Focused, canTouchFocus = true, isCardReady = true,
+        ),
+    )
+
+    private fun picture(color: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(640, 424, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).apply {
+            drawColor(color)
+            drawCircle(400f, 212f, 90f, Paint().apply { this.color = Color.WHITE })
+        }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    override fun liveView(): Flow<LiveViewFrame> = flow {
+        emit(LiveViewFrame(picture(Color.rgb(60, 90, 120))))
+        awaitCancellation()
+    }
+
+    override fun shots(): Flow<List<CameraShot>> = flowOf(
+        List(12) { index ->
+            CameraShot(
+                index.toLong(), 1_766_400_000_000L - index * 20_000_000L,
+                listOf(
+                    CameraFile(index * 2L, "DSC$index.HIF", MediaKind.Heif, 6_000_000),
+                    CameraFile(index * 2L + 1, "DSC$index.ARW", MediaKind.Raw, 34_000_000),
+                ),
+            )
+        },
+    )
+
+    override suspend fun thumbnail(file: CameraFile) = picture(Color.HSVToColor(floatArrayOf(file.id * 15f % 360, 0.4f, 0.7f)))
+    override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) = Unit
+    override fun connect(device: CameraDevice) = Unit
+    override fun disconnect() = Unit
+    override suspend fun capture() = CaptureResult.NotSaved
+    override suspend fun change(kind: SettingKind, option: SettingOption) = changes.add(kind to option.value)
+    override suspend fun focusAt(x: Float, y: Float) = focused.add(x to y)
+    override suspend fun cancelFocus() = Unit
+    override suspend fun setRecording(isRecording: Boolean) = true
+}

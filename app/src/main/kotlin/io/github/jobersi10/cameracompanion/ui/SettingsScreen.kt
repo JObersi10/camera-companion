@@ -68,6 +68,8 @@ fun SettingsScreen(viewModel: LibraryViewModel) {
                     }
                 }
             }
+            SectionHeading(R.string.settings_gps)
+            GpsSetting()
             SectionHeading(R.string.settings_about)
             listOf(
                 stringResource(R.string.version, version),

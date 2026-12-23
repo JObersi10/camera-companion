@@ -1,0 +1,141 @@
+package io.github.jobersi10.cameracompanion
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+enum class GpsState { Off, WaitingForCamera, WaitingForPosition, Sending }
+
+/** Tags photos with the phone's position for as long as the user leaves it on. */
+class GpsTaggingService : LifecycleService() {
+    private val position = MutableStateFlow<Location?>(null)
+    private val isLinked = MutableStateFlow(false)
+    private var job: Job? = null
+    private val listener = LocationListener { position.value = it }
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.settings_gps), NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        if (intent?.action == ACTION_STOP || !hasPermissions(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        show(GpsState.WaitingForCamera)
+        if (job == null) job = lifecycleScope.launch { run() }
+        return START_NOT_STICKY
+    }
+
+    /** The permission was checked when the service started. */
+    @SuppressLint("MissingPermission")
+    private suspend fun run() {
+        val repository = (application as CompanionApplication).cameras
+        val camera = repository.lastCamera.first() ?: return stopSelf()
+        getSystemService(LocationManager::class.java).requestLocationUpdates(
+            LocationManager.FUSED_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
+        )
+        lifecycleScope.launch {
+            combine(position, isLinked) { fix, linked ->
+                when {
+                    fix == null -> GpsState.WaitingForPosition
+                    linked -> GpsState.Sending
+                    else -> GpsState.WaitingForCamera
+                }
+            }.collect(::show)
+        }
+        repository.gpsLink.run(camera.id, position) { isLinked.value = it }
+    }
+
+    override fun onDestroy() {
+        getSystemService(LocationManager::class.java).removeUpdates(listener)
+        mutableState.value = GpsState.Off
+        super.onDestroy()
+    }
+
+    private fun show(state: GpsState) {
+        mutableState.value = state
+        ServiceCompat.startForeground(
+            this, NOTIFICATION_ID, notification(state),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+        )
+    }
+
+    private fun notification(state: GpsState): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getService(
+            this, 0, Intent(this, GpsTaggingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_camera)
+            .setContentTitle(getString(R.string.settings_gps))
+            .setContentText(getString(state.text))
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(0, getString(R.string.gps_stop), stop)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL = "gps"
+        private const val NOTIFICATION_ID = 2
+        private const val ACTION_STOP = "stop"
+        private const val INTERVAL_MILLIS = 5_000L
+
+        private val mutableState = MutableStateFlow(GpsState.Off)
+        val state = mutableState.asStateFlow()
+
+        val permissions = arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+
+        fun hasPermissions(context: Context) =
+            permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+        fun start(context: Context) =
+            ContextCompat.startForegroundService(context, Intent(context, GpsTaggingService::class.java))
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, GpsTaggingService::class.java))
+        }
+    }
+}
+
+val GpsState.text
+    get() = when (this) {
+        GpsState.Off -> R.string.gps_title
+        GpsState.WaitingForCamera -> R.string.gps_waiting
+        GpsState.WaitingForPosition -> R.string.gps_searching
+        GpsState.Sending -> R.string.gps_active
+    }

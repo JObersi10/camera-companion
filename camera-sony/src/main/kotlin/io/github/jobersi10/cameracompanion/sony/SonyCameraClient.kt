@@ -100,8 +100,8 @@ class SonyCameraClient(
 
     override fun shots(): Flow<List<CameraShot>> = flow { emitAll(requireSession().shots()) }
     override suspend fun thumbnail(file: CameraFile) = requireSession().thumbnail(file)
-    override suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit) =
-        requireSession().download(file, write)
+    override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =
+        requireSession().download(file, offset, write)
 
     private fun requireSession() = session ?: throw IOException("Not connected")
 

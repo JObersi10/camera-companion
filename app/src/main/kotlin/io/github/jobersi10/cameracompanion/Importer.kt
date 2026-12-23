@@ -1,8 +1,9 @@
 package io.github.jobersi10.cameracompanion
 
 import android.util.Log
+import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraFile
-import io.github.jobersi10.cameracompanion.core.CameraLibrary
+import io.github.jobersi10.cameracompanion.core.downloadResuming
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,23 +29,23 @@ class Importer(private val scope: CoroutineScope, private val store: PhotoStore)
     val state = mutableState.asStateFlow()
     private var job: Job? = null
 
-    fun start(library: CameraLibrary, files: List<CameraFile>) {
+    fun start(client: CameraClient, files: List<CameraFile>) {
         if (state.value.isRunning || files.isEmpty()) return
         mutableState.value = ImportState(total = files.size, current = files.first())
         job = scope.launch {
             try {
-                files.forEach { copy(library, it) }
+                files.forEach { copy(client, it) }
             } finally {
                 mutableState.update { it.copy(current = null) }
             }
         }
     }
 
-    private suspend fun copy(library: CameraLibrary, file: CameraFile) {
+    private suspend fun copy(client: CameraClient, file: CameraFile) {
         mutableState.update { it.copy(current = file, currentBytes = 0) }
         try {
             store.save(file) { write ->
-                library.download(file) { bytes ->
+                client.downloadResuming(file) { bytes ->
                     write(bytes)
                     mutableState.update { it.copy(currentBytes = it.currentBytes + bytes.size) }
                 }

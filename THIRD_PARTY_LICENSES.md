@@ -16,6 +16,7 @@ compatibility before adding anything here as an actual dependency.
 | Kotlin standard library, kotlinx.coroutines | Apache-2.0 | all modules |
 | Gradle wrapper | Apache-2.0 | build only |
 | JUnit 4 | EPL-1.0 | tests only, not shipped |
+| Robolectric | MIT | tests only, not shipped |
 
 Versions are in `gradle/libs.versions.toml` and, for the native libraries, in
 `media/src/main/cpp/CMakeLists.txt`, which downloads the official releases and

@@ -192,9 +192,9 @@ internal class SonySession private constructor(
         return library.thumbnail(file)
     }
 
-    suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit) {
+    suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {
         awaitLiveViewEnd()
-        library.download(file, write)
+        library.download(file, offset, write)
     }
 
     private suspend fun awaitLiveViewEnd() = liveViewLock.withLock { }

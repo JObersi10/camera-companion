@@ -1,0 +1,87 @@
+package io.github.jobersi10.cameracompanion.sony
+
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.location.Location
+import android.util.Log
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.sony.protocol.locationPacket
+import io.github.jobersi10.cameracompanion.sony.protocol.wantsTimeZone
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Sends the phone's position to a paired camera over Bluetooth, so that the camera writes it into
+ * its photos. Independent of the Wi-Fi connection used for remote control.
+ */
+class SonyLocationLink(private val context: Context) {
+    /** Runs until cancelled, waiting for the camera whenever it is off or out of range. */
+    suspend fun run(deviceId: String, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
+        while (true) {
+            try {
+                context.requireBluetoothPermissions()
+                val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, onLinked)
+            } catch (error: CameraException) {
+                Log.w(TAG, "Location link ended: ${error.failure}")
+            } finally {
+                onLinked(false)
+            }
+            delay(RETRY_MILLIS)
+        }
+    }
+
+    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
+        GattClient(context, device).use { gatt ->
+            gatt.connect(waitForDevice = true)
+            // Older cameras lack these two switches and accept positions straight away.
+            gatt.write(LOCK, ENABLE)
+            gatt.write(TRANSFER, ENABLE)
+            try {
+                val includeZone = wantsTimeZone(gatt.read(FEATURES))
+                var failures = 0
+                while (failures < MAX_FAILURES) {
+                    val fix = position.filterNotNull().first()
+                    val packet =
+                        locationPacket(fix.latitude, fix.longitude, Instant.now(), ZoneId.systemDefault(), includeZone)
+                    if (gatt.write(LOCATION, packet)) {
+                        failures = 0
+                        onLinked(true)
+                    } else {
+                        failures++
+                    }
+                    delay(INTERVAL_MILLIS)
+                }
+            } finally {
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(RELEASE_TIMEOUT_MILLIS) {
+                        gatt.write(TRANSFER, DISABLE)
+                        gatt.write(LOCK, DISABLE)
+                    }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "SonyLocation"
+        const val LOCATION = 0xdd11
+        const val FEATURES = 0xdd21
+        const val LOCK = 0xdd30
+        const val TRANSFER = 0xdd31
+        val ENABLE = byteArrayOf(1)
+        val DISABLE = byteArrayOf(0)
+        const val MAX_FAILURES = 3
+        const val INTERVAL_MILLIS = 5_000L
+        const val RETRY_MILLIS = 10_000L
+        const val RELEASE_TIMEOUT_MILLIS = 3_000L
+    }
+}
