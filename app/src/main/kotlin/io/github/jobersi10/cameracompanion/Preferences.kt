@@ -133,7 +133,12 @@ class AppPreferences(private val store: DataStore<Preferences>) {
 
     /** Version 0.11.0 only knew one switch for all cameras. */
     suspend fun adoptOldLocationSwitch(cameraId: String) {
-        store.edit { if (it.remove(LOCATION) == true) it[LOCATION_CAMERAS] = it[LOCATION_CAMERAS].orEmpty() + cameraId }
+        store.edit {
+            // Removing a value that was never stored would throw.
+            if (it[LOCATION] == null) return@edit
+            if (it[LOCATION] == true) it[LOCATION_CAMERAS] = it[LOCATION_CAMERAS].orEmpty() + cameraId
+            it -= LOCATION
+        }
     }
 
     val theme: Flow<Theme> = store.data.map { saved ->
