@@ -96,6 +96,7 @@ internal class SonySession private constructor(
     private val descriptionLiveViewUrl: String?,
     private val openStream: (url: String) -> InputStream,
     private val halfPressMillis: Long,
+    private val model: String?,
 ) {
     private val captureLock = Mutex()
 
@@ -134,6 +135,7 @@ internal class SonySession private constructor(
             listOf(Operation.GET_CAPTURE_DATES, Operation.GET_CONTENTS_LIST, Operation.GET_CONTENT_DATA),
         ),
         canDelete = Operation.DELETE_OBJECT in operations,
+        model = model,
     )
 
     private fun supportsControl(code: Int) = Operation.CONTROL_DEVICE in operations && code in extended.controls
@@ -517,6 +519,7 @@ internal class SonySession private constructor(
         ): SonySession {
             val deviceInfo = connection.require(Operation.GET_DEVICE_INFO)
             val operations = parseSupportedOperations(deviceInfo.requireData())
+            val model = parseModel(deviceInfo.requireData())
             if (Operation.SDIO_CONNECT !in operations || Operation.GET_EXTENDED_DEVICE_INFO !in operations) {
                 throw CameraException(CameraFailure.Unsupported, "Not a Sony remote-control camera")
             }
@@ -553,7 +556,7 @@ internal class SonySession private constructor(
 
             return SonySession(
                 connection, cameraHost, operations, parseExtendedDeviceInfo(extended.requireData()),
-                vendorVersion, isCombined, liveViewUrl, openStream, halfPressMillis,
+                vendorVersion, isCombined, liveViewUrl, openStream, halfPressMillis, model,
             )
         }
 

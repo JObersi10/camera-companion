@@ -19,6 +19,8 @@ data class CameraCapabilities(
     val canImport: Boolean = false,
     /** Whether the camera lists a command for deleting. The app does not use it yet. */
     val canDelete: Boolean = false,
+    /** What the maker calls it, such as ILCE-6700. The name of a camera can be changed by its owner, but not this. */
+    val model: String? = null,
 )
 
 sealed interface ConnectionState {

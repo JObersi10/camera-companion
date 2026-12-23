@@ -97,6 +97,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     val connection = client.state
     val status = client.status
     val lastCamera = repository.lastCamera.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val models = repository.models.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     /** Takes effect before it is stored, so that quick taps build on each other. */
     private val changedMonitor = MutableStateFlow<MonitorOptions?>(null)
     val monitor = combine(repository.preferences.monitor, changedMonitor) { stored, changed -> changed ?: stored }

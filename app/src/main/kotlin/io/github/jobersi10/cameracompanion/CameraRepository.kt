@@ -98,6 +98,11 @@ class CameraRepository(
         knownCameras(stored[KNOWN].orEmpty(), stored[LAST_ID], stored[LAST_NAME])
     }
 
+    /** The model of every camera that said so, by its ID. */
+    val models: Flow<Map<String, String>> = context.dataStore.data.map { stored ->
+        stored[MODELS].orEmpty().associate { it.substringBefore('|') to it.substringAfter('|') }
+    }
+
     init {
         scope.launch { autoImporter.run() }
         scope.launch { TransferNotifier(context).run(importer.state) }
@@ -107,6 +112,10 @@ class CameraRepository(
                     it[LAST_ID] = connected.device.id
                     it[LAST_NAME] = connected.device.name
                     val others = it[KNOWN].orEmpty().filterNot { entry -> entry.substringBefore('|') == connected.device.id }
+                    connected.capabilities.model?.let { model ->
+                        val rest = it[MODELS].orEmpty().filterNot { entry -> entry.substringBefore('|') == connected.device.id }
+                        it[MODELS] = rest.toSet() + "${connected.device.id}|$model"
+                    }
                     it[KNOWN] = others.toSet() + "${connected.device.id}|${connected.device.name}"
                 }
             }
@@ -158,6 +167,7 @@ class CameraRepository(
         /** Larger than any preview a camera sends. */
         const val PREVIEW_SIZE = 4096
         val KNOWN = stringSetPreferencesKey("known_cameras")
+        val MODELS = stringSetPreferencesKey("camera_models")
         val LAST_ID = stringPreferencesKey("last_id")
         val LAST_NAME = stringPreferencesKey("last_name")
         val CLIENT_ID = stringPreferencesKey("client_id")

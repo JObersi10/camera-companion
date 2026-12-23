@@ -45,6 +45,21 @@ internal fun parseSupportedOperations(data: ByteArray): Set<Int> = parse(data) {
     codeSet()
 }
 
+/** The model behind the lists of the standard PTP DeviceInfo. Null when a camera leaves it out. */
+internal fun parseModel(data: ByteArray): String? = try {
+    parse(data) {
+        skip(8)
+        skip(uint8() * 2)
+        skip(2)
+        // Operations, events, properties and two lists of formats.
+        repeat(5) { codeSet() }
+        ptpString()
+        ptpString().trim().takeIf { it.isNotEmpty() }
+    }
+} catch (_: IOException) {
+    null
+}
+
 internal fun parseExtendedDeviceInfo(data: ByteArray): ExtendedDeviceInfo = parse(data) {
     skip(2)
     ExtendedDeviceInfo(properties = codeSet(), controls = codeSet())

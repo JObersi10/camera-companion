@@ -131,6 +131,7 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
         is ConnectionState.Reconnecting -> connection.device
         else -> null
     }
+    val models by viewModel.models.collectAsStateWithLifecycle()
     val main = active ?: last
     val nearby = search.cameras.filter { it.id != main?.id }
 
@@ -145,7 +146,7 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
             item { SectionTitle(stringResource(if (active == null) R.string.last_camera else R.string.your_camera)) }
             item(key = device.id) {
                 MainCamera(
-                    device, presence,
+                    device, presence, models[device.id] ?: device.name,
                     onConnect = { viewModel.connect(device) }, onDisconnect = viewModel::disconnect, onOpen = onOpen,
                 )
             }
@@ -191,7 +192,7 @@ private fun SectionTitle(text: String) = Text(
 
 @Composable
 private fun MainCamera(
-    device: CameraDevice, presence: CameraPresence, onConnect: () -> Unit, onDisconnect: () -> Unit, onOpen: () -> Unit,
+    device: CameraDevice, presence: CameraPresence, model: String, onConnect: () -> Unit, onDisconnect: () -> Unit, onOpen: () -> Unit,
 ) {
     val isActive = presence == CameraPresence.Connected || presence == CameraPresence.Reconnecting
     Card(
@@ -200,7 +201,7 @@ private fun MainCamera(
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CameraPicture(device)
+                CameraPicture(device, model)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(device.name, style = MaterialTheme.typography.headlineSmall)
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
@@ -237,14 +238,14 @@ private fun LocationLine(cameraId: String) {
 
 /** A photo that the user picked, else the picture of this model, else a drawing of a camera. */
 @Composable
-private fun CameraPicture(device: CameraDevice) {
+private fun CameraPicture(device: CameraDevice, model: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val file = remember(device.id) { File(context.filesDir, "camera-${device.id.filter(Char::isLetterOrDigit)}.png") }
     var changes by remember { mutableIntStateOf(0) }
     var isMenuOpen by remember { mutableStateOf(false) }
-    val photo by produceState<Bitmap?>(null, file, changes) {
-        val shown = file.takeIf { it.exists() } ?: modelPicture(context, device.name)
+    val photo by produceState<Bitmap?>(null, file, model, changes) {
+        val shown = file.takeIf { it.exists() } ?: modelPicture(context, model)
         value = shown?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path) } }
     }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->

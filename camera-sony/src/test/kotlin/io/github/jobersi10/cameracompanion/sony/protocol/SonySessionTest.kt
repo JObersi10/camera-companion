@@ -151,6 +151,15 @@ class SonySessionTest {
     }
 
     @Test
+    fun `the model is read behind the lists of the device information`() {
+        fun text(value: String) = byteArrayOf((value.length + 1).toByte()) + "$value\u0000".toByteArray(Charsets.UTF_16LE)
+        fun list(vararg codes: Int) = littleEndian(4 + codes.size * 2) { putInt(codes.size); codes.forEach { putShort(it.toShort()) } }
+        val start = ByteArray(8) + text("sony.com") + ByteArray(2) + list(0x1001, 0x9201) + list(0x4002) + list() + list(0x3801)
+        assertEquals("ILCE-6700", parseModel(start + list(0x3801, 0xb101) + text("Sony") + text("ILCE-6700") + text("1.0")))
+        assertNull(parseModel(start))
+    }
+
+    @Test
     fun `missing card is reported instead of waiting for a photo`() = test {
         val session = open(FakeCamera(photoEvent = false, hasCard = false))
         session.withStatus { assertEquals(CaptureResult.NotSaved, session.capture()) }
