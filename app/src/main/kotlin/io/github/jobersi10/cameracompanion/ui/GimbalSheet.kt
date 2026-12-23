@@ -34,10 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -46,8 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalState
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val GimbalState.text
     get() = when (this) {
@@ -56,22 +59,75 @@ private val GimbalState.text
         GimbalState.Connecting -> R.string.gimbal_connecting
         GimbalState.Ready -> R.string.gimbal_ready
         GimbalState.NotFound -> R.string.gimbal_not_found
+        GimbalState.Unreachable -> R.string.gimbal_unreachable
+        GimbalState.Unsupported -> R.string.gimbal_unsupported
+        GimbalState.MissingPermission -> R.string.failure_permission
         GimbalState.PairingFailed -> R.string.gimbal_pairing_failed
         GimbalState.BluetoothOff -> R.string.failure_bluetooth_off
         GimbalState.Lost -> R.string.gimbal_lost
     }
 
+private val GimbalState.isProblem
+    get() = when (this) {
+        GimbalState.Off, GimbalState.Searching, GimbalState.Connecting, GimbalState.Ready -> false
+        else -> true
+    }
+
+/** Tells over the picture why the gimbal does not follow, because the gimbal's own sheet is closed by then. */
+@Composable
+fun GimbalNotice(viewModel: CameraViewModel, tracking: TrackingState, modifier: Modifier) {
+    val state by viewModel.gimbalState.collectAsStateWithLifecycle()
+    val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
+    val (text, isProblem) = when {
+        state == GimbalState.Lost -> R.string.gimbal_lost_short to true
+        state != GimbalState.Ready -> return
+        report.isStuck -> R.string.gimbal_stuck_short to true
+        !tracking.isOn -> return
+        tracking.subject == null -> R.string.gimbal_no_subject to false
+        else -> R.string.gimbal_following to false
+    }
+    val colors = MaterialTheme.colorScheme
+    Text(
+        stringResource(text),
+        modifier.background(if (isProblem) colors.errorContainer else Color.Black.copy(alpha = 0.6f), CircleShape)
+            .padding(horizontal = 12.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = if (isProblem) colors.onErrorContainer else Color.White,
+        style = MaterialTheme.typography.labelMedium,
+    )
+}
+
+@Composable
+private fun Problem(text: Int) = Text(
+    stringResource(text),
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.medium).padding(12.dp),
+    color = MaterialTheme.colorScheme.onErrorContainer,
+    style = MaterialTheme.typography.bodyMedium,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: () -> Unit) {
     val state by viewModel.gimbalState.collectAsStateWithLifecycle()
+    val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.gimbal), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(state.text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when {
+                state.isProblem -> Problem(state.text)
+                state == GimbalState.Ready -> StatusLine(
+                    listOfNotNull(
+                        stringResource(state.text),
+                        report.angles?.let { stringResource(R.string.gimbal_angles, it.pan.roundToInt(), it.tilt.roundToInt()) },
+                    ).joinToString(" · "),
+                    isGood = true,
+                )
+                else -> Text(stringResource(state.text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (state == GimbalState.Ready && report.isStuck) Problem(R.string.gimbal_stuck)
+            if (state == GimbalState.Ready && report.refusedCenter) Problem(R.string.gimbal_center_refused)
             when (state) {
                 GimbalState.Ready -> ReadyControls(viewModel, tracking)
                 GimbalState.Searching, GimbalState.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -92,6 +148,17 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
             Text(stringResource(R.string.gimbal_track_body), style = MaterialTheme.typography.bodySmall)
         }
         Switch(tracking.isOn, onCheckedChange = null)
+    }
+    Column {
+        Text(stringResource(R.string.tracking_source), style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TrackingSource.entries.forEach { source ->
+                val title = if (source == TrackingSource.Phone) R.string.tracking_phone else R.string.tracking_camera
+                FilterChip(tracking.source == source, { viewModel.setTrackingSource(source) }, { Text(stringResource(title)) })
+            }
+        }
+        val body = if (tracking.source == TrackingSource.Phone) R.string.tracking_phone_body else R.string.tracking_camera_body
+        Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

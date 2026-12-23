@@ -11,6 +11,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,6 +30,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DjiGimbal(private val context: Context, private val scope: CoroutineScope) : Gimbal {
     private val mutableState = MutableStateFlow(GimbalState.Off)
     override val state = mutableState.asStateFlow()
+    private val mutableReport = MutableStateFlow(GimbalReport())
+    override val report = mutableReport.asStateFlow()
+    private val movementCheck = MovementCheck()
     private var job: Job? = null
     private var sequence = 0x100
 
@@ -47,7 +52,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
                 run()
             } catch (error: SecurityException) {
                 Log.w(TAG, "Bluetooth permission is missing", error)
-                GimbalState.BluetoothOff
+                GimbalState.MissingPermission
             }
         }
     }
@@ -70,10 +75,13 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
             ?: return GimbalState.BluetoothOff
         val device = find(adapter) ?: return GimbalState.NotFound
         mutableState.value = GimbalState.Connecting
-        val link = GimbalLink(context, device)
+        mutableReport.value = GimbalReport()
+        val reader = DumlReader()
+        val link = GimbalLink(context, device) { packet -> reader.add(packet).forEach(::onMessage) }
         try {
             when (link.open()) {
-                GimbalLink.Result.Unreachable -> return GimbalState.NotFound
+                GimbalLink.Result.Unreachable -> return GimbalState.Unreachable
+                GimbalLink.Result.Unsupported -> return GimbalState.Unsupported
                 GimbalLink.Result.NotPaired -> return GimbalState.PairingFailed
                 GimbalLink.Result.Open -> Unit
             }
@@ -102,11 +110,25 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
             val now = movement
             val isFresh = SystemClock.elapsedRealtime() - now.atMillis < STALE_MILLIS
             val shouldMove = isFresh && (now.pan != 0f || now.tilt != 0f)
-            if (shouldMove) link.write(GimbalCommands.sticks(next(), now.pan, now.tilt))
-            else if (isMoving) link.write(GimbalCommands.sticks(next(), 0f, 0f))
+            if (shouldMove) {
+                link.write(GimbalCommands.sticks(next(), now.pan, now.tilt))
+                synchronized(movementCheck) { movementCheck.onSent(now.pan, now.tilt) }
+            } else if (isMoving) link.write(GimbalCommands.sticks(next(), 0f, 0f))
             isMoving = shouldMove
             delay(INTERVAL_MILLIS)
         }
+    }
+
+    /** Called on a Bluetooth thread. */
+    private fun onMessage(message: DumlMessage) {
+        message.isCenterRefused()?.let { isRefused ->
+            Log.i(TAG, "Centring ${if (isRefused) "refused with ${message.payload[0]}" else "accepted"}")
+            mutableReport.update { it.copy(refusedCenter = isRefused) }
+        }
+        val angles = message.angles() ?: return
+        val isStuck = synchronized(movementCheck) { movementCheck.onAngles(angles) }
+        if (isStuck == true && !mutableReport.value.isStuck) Log.w(TAG, "Told to turn, but it stays at $angles")
+        mutableReport.update { it.copy(angles = angles, isStuck = isStuck ?: it.isStuck) }
     }
 
     private fun next(): Int {

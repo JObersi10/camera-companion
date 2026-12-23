@@ -37,7 +37,20 @@ enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false) {
     LiveViewQuality(SettingGroup.Remote),
 }
 
-data class SettingOption(val value: Long, val label: String)
+/** What an option shows at a glance. The app draws a picture for each. */
+enum class OptionSymbol {
+    Single, Burst, Timer, Bracket,
+    AutoWhite, Daylight, Shade, Cloudy, Bulb, Fluorescent, Flash, Underwater, Kelvin, Custom,
+    Movie, SlowMotion, Interval, Scene,
+}
+
+/** [short] fits on a small button, next to [symbol] if there is one. */
+data class SettingOption(
+    val value: Long,
+    val label: String,
+    val short: String = label,
+    val symbol: OptionSymbol? = null,
+)
 
 /** [options] is empty when the camera does not allow a change right now. */
 data class CameraSetting(val kind: SettingKind, val current: SettingOption, val options: List<SettingOption>)

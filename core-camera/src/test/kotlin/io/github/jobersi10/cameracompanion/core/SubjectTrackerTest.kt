@@ -64,4 +64,50 @@ class SubjectTrackerTest {
         assertEquals(GimbalSpeed.Stop, follow(box(0.1f), frames = 12))
         assertNull(tracker.subject)
     }
+
+    private fun point(x: Float, isFocused: Boolean = true) = FocusBox(BoxKind.FocusPoint, isFocused, x, 0.5f, 0.05f, 0.05f)
+
+    @Test
+    fun `a focus point that is fixed in the picture cannot keep the gimbal turning`() {
+        val tracker = SubjectTracker().apply { choose(0.8f, 0.5f) }
+        val speeds = (0..60).map { tracker.update(listOf(point(0.8f)), 1_000L + it * 60) }
+        assertTrue(speeds[5].pan > 0f)
+        assertTrue(speeds.drop(35).all { it == GimbalSpeed.Stop })
+        assertEquals(null, tracker.subject)
+    }
+
+    @Test
+    fun `a focus point on a subject is followed for as long as it moves`() {
+        val tracker = SubjectTracker().apply { choose(0.8f, 0.5f) }
+        val speeds = (0..60).map { tracker.update(listOf(point(0.8f - (it % 10) * 0.01f)), 1_000L + it * 60) }
+        assertTrue(speeds.last().pan > 0f)
+    }
+
+    @Test
+    fun `many focus points on one subject count as one and tracking wins over them`() {
+        val tracker = SubjectTracker().apply { choose(0.7f, 0.5f) }
+        tracker.update(listOf(point(0.6f), point(0.7f), point(0.8f), point(0.1f, isFocused = false)), 1_000)
+        assertEquals(0.7f, tracker.subject!!.centerX, 0.001f)
+        val tracked = FocusBox(BoxKind.Tracking, false, 0.75f, 0.5f, 0.2f, 0.2f)
+        tracker.update(listOf(point(0.7f), tracked), 1_060)
+        assertEquals(tracked, tracker.subject)
+    }
+
+    @Test
+    fun `focus alone never moves the gimbal unless the user pointed there`() {
+        assertEquals(GimbalSpeed.Stop, follow(point(0.8f)))
+        tracker.choose(0.5f, 0.5f)
+        // Focus spread over the whole picture is not a subject.
+        assertEquals(GimbalSpeed.Stop, follow(point(0.3f), point(0.5f), point(0.74f), point(0.72f)))
+    }
+
+    @Test
+    fun `after losing the subject for long, only a tap starts again`() {
+        follow(box(0.8f))
+        follow(frames = 60)
+        assertEquals(GimbalSpeed.Stop, follow(box(0.8f)))
+        assertNull(tracker.subject)
+        tracker.choose(0.8f, 0.5f)
+        assertTrue(follow(box(0.8f)).pan > 0f)
+    }
 }

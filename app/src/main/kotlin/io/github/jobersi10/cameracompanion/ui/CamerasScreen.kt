@@ -99,11 +99,11 @@ private fun CameraList(viewModel: CameraViewModel, insets: PaddingValues) {
     CenteredList(insets) {
         last?.let { device ->
             item { SectionTitle(stringResource(R.string.last_camera)) }
-            item(key = device.id) { CameraCard(device, isProminent = true) { viewModel.connect(device) } }
+            item(key = device.id) { CameraCard(device, isProminent = true, isNearby = search.cameras.any { it.id == device.id }) { viewModel.connect(device) } }
         }
         item { SectionTitle(stringResource(R.string.nearby)) }
         items(nearby, key = { it.id }) { device ->
-            CameraCard(device, isProminent = false) { viewModel.connect(device) }
+            CameraCard(device, isProminent = false, isNearby = true) { viewModel.connect(device) }
         }
         item {
             val failure = search.failure
@@ -140,7 +140,7 @@ private fun SectionTitle(text: String) = Text(
 )
 
 @Composable
-private fun CameraCard(device: CameraDevice, isProminent: Boolean, onConnect: () -> Unit) {
+private fun CameraCard(device: CameraDevice, isProminent: Boolean, isNearby: Boolean, onConnect: () -> Unit) {
     val canConnect = device.isPaired || device.isReadyToPair
     val colors = if (isProminent) {
         CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -156,12 +156,12 @@ private fun CameraCard(device: CameraDevice, isProminent: Boolean, onConnect: ()
             Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
             Column(Modifier.weight(1f)) {
                 Text(device.name, style = MaterialTheme.typography.titleMedium)
-                val status = when {
-                    device.isPaired -> R.string.paired
-                    device.isReadyToPair -> R.string.ready_to_pair
-                    else -> R.string.not_ready_to_pair
+                val status = if (device.isReadyToPair) R.string.ready_to_pair else R.string.not_ready_to_pair
+                if (device.isPaired) {
+                    StatusLine(stringResource(if (isNearby) R.string.status_nearby else R.string.status_not_seen), isNearby)
+                } else {
+                    Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
             }
             if (isProminent) {
                 Button(onConnect) { Text(stringResource(R.string.connect)) }

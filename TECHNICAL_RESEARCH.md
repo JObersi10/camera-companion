@@ -565,8 +565,9 @@ Each live view frame carries what the camera draws on its own screen. After a
 version and focus lock header come the tilt sensor (status, then degrees for
 three axes), the focus range, and lists of focus, face and tracking boxes. A
 list starts with the size of its grid. A box has a type, a status (2 is
-focused), and its centre, height and width on that grid. Which tilt axis is
-which is not known yet; the app logs them under `CameraTilt`.
+focused), and its centre, height and width on that grid. Of the tilt axes,
+`x` is roll: near 0 when level, -92 held upright and 180 upside down on a real
+camera. `y` or `z` reads 32767 when it does not apply.
 
 ## 12. DJI RS 4 Mini over Bluetooth
 
@@ -575,16 +576,24 @@ that tested it on an RS 4 Mini:
 [rs4-remote](https://github.com/jonaskroedel/rs4-remote) (GPL-3.0) and
 [rs4-mini-kit](https://github.com/dimpy123/rs4-mini-kit) (no licence, so only
 its published facts were used). The code here was written for this project.
-**It has not been tested on a gimbal by this project.**
+**Confirmed on an RS 4 Mini by this project:** connecting, turning, and following
+what the camera focuses on.
 
-- Service `FFF0`: write to `FFF5`, subscribe to `FFF4`. The gimbal must be
-  paired and accepts one app at a time.
+- Service `FFF0`: write to `FFF5`, subscribe to `FFF4`. The gimbal accepts one
+  app at a time. The other projects had to pair it first. On Android it accepted
+  the subscription and moved without pairing.
 - Messages use DJI's DUML format: `55`, length, a checksum, source, target,
   sequence, type, command set, command, payload, and a second checksum.
 - Moving: target `04`, command `04/01`, about 15 times a second. The payload is
   tilt, roll and pan as 16-bit stick positions from 364 to 1684, with 1024 as
   the middle, followed by `00 00 02`. Full speed is about 32 degrees a second.
-- Centring: command `04/4C` with `FE 01`.
+- Centring: command `04/4C` with `FE 01`. The reply is `00` when accepted.
+- Angles: `04/05` about once a second, starting with three 16-bit numbers in
+  tenths of a degree: 1800 minus tilt, roll, pan. The app uses them to notice
+  when the gimbal is told to turn but stays still.
+- A focus point can be fixed in the picture. Turning never brings it closer, so
+  following it would turn forever. The app stops when a point has not moved at
+  all during a second of turning.
 
 The app steers with speeds, not positions, so an error can only cause a slow
 turn. It stops within half a second if live view, the subject or the app stops

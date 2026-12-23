@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -16,8 +17,12 @@ import java.util.UUID
 /** The Bluetooth connection to the gimbal. */
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION")
-internal class GimbalLink(private val context: Context, private val device: BluetoothDevice) : AutoCloseable {
-    enum class Result { Open, Unreachable, NotPaired }
+internal class GimbalLink(
+    private val context: Context,
+    private val device: BluetoothDevice,
+    private val onPacket: (ByteArray) -> Unit,
+) : AutoCloseable {
+    enum class Result { Open, Unreachable, Unsupported, NotPaired }
 
     @Volatile
     var isClosed = false
@@ -30,11 +35,20 @@ internal class GimbalLink(private val context: Context, private val device: Blue
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-            if (newState == BluetoothProfile.STATE_DISCONNECTED) isClosed = true
+            if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                Log.i(TAG, "Disconnected with status $status")
+                isClosed = true
+            }
             reply(newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS)
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = reply(status == BluetoothGatt.GATT_SUCCESS)
+
+        @Deprecated("Newer Android versions still call this one")
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            characteristic.value?.let(onPacket)
+        }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) =
             reply(status == BluetoothGatt.GATT_SUCCESS)
@@ -56,10 +70,10 @@ internal class GimbalLink(private val context: Context, private val device: Blue
             gatt != null
         }
         if (!isConnected || !perform { gatt?.discoverServices() == true }) return Result.Unreachable
-        val service = gatt?.getService(SERVICE) ?: return Result.Unreachable
-        output = service.getCharacteristic(OUTPUT) ?: return Result.Unreachable
-        val input = service.getCharacteristic(INPUT) ?: return Result.Unreachable
-        // The gimbal only listens to apps that have subscribed, and only paired apps may subscribe.
+        val service = gatt?.getService(SERVICE) ?: return Result.Unsupported
+        output = service.getCharacteristic(OUTPUT) ?: return Result.Unsupported
+        val input = service.getCharacteristic(INPUT) ?: return Result.Unsupported
+        // An RS 4 Mini accepted this and moved without pairing. Pairing stays as the way out if one refuses.
         if (subscribe(input)) return Result.Open
         return if (pair() && subscribe(input)) Result.Open else Result.NotPaired
     }
@@ -97,6 +111,7 @@ internal class GimbalLink(private val context: Context, private val device: Blue
     }
 
     private companion object {
+        const val TAG = "DjiGimbal"
         val SERVICE: UUID = UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb")
         val INPUT: UUID = UUID.fromString("0000fff4-0000-1000-8000-00805f9b34fb")
         val OUTPUT: UUID = UUID.fromString("0000fff5-0000-1000-8000-00805f9b34fb")

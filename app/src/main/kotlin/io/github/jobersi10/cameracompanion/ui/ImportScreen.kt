@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion.ui
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
@@ -273,13 +275,25 @@ private fun ShotCell(
         }
         Label(shot.typeLabel, Modifier.align(Alignment.BottomStart))
         if (isImported) Label(stringResource(R.string.imported), Modifier.align(Alignment.TopStart))
+        SelectCircle(isSelected, shot.files.first().name, Modifier.align(Alignment.TopEnd)) { viewModel.toggle(shot) }
+    }
+}
+
+/** The touch area is much larger than the circle, so that it is easy to hit without opening the photo. */
+@Composable
+private fun SelectCircle(isSelected: Boolean, name: String, modifier: Modifier, onToggle: () -> Unit) {
+    val description = stringResource(R.string.select_photo, name)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.size(48.dp).toggleable(isSelected, role = Role.Checkbox) { onToggle() }
+            .semantics { contentDescription = description },
+        Alignment.TopEnd,
+    ) {
+        val circle = Modifier.padding(6.dp).size(26.dp)
         if (isSelected) {
-            Icon(
-                Icons.Default.Check, null,
-                Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape).padding(3.dp),
-                tint = MaterialTheme.colorScheme.onPrimary,
-            )
+            Icon(Icons.Default.Check, null, circle.background(colors.primary, CircleShape).padding(4.dp), tint = colors.onPrimary)
+        } else {
+            Box(circle.background(Color.Black.copy(alpha = 0.35f), CircleShape).border(2.dp, Color.White, CircleShape))
         }
     }
 }

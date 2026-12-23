@@ -97,8 +97,9 @@ video playback. Must not compromise core-app stability.
 - ✅ GPS tagging over Bluetooth, off by default. Confirmed on a real camera.
 
 - 🔄 DJI RS 4 Mini over Bluetooth: follow the subject the camera is tracking,
-  choose it with a tap and where it sits in the frame, or move by hand. Built,
-  not tested on a gimbal. Protocol in `TECHNICAL_RESEARCH.md` §12.
+  choose it with a tap and where it sits in the frame, or move by hand. Turning
+  and following confirmed on a real gimbal. Since 0.7.0 the phone can recognise
+  the subject itself, which is not tested on a gimbal yet. Protocol in `TECHNICAL_RESEARCH.md` §12.
 - ⬜ Phone as the tracker: an alternative that finds the subject with the
   phone's own camera instead of the Sony picture.
 - ⬜ Other DJI gimbals. The RS 3 Pro, RS 4, RS 4 Pro and RS 5 are documented by

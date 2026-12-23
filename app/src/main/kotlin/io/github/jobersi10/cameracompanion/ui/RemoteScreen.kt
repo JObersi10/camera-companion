@@ -83,10 +83,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.FrameGuide
 import io.github.jobersi10.cameracompanion.MonitorOptions
+import io.github.jobersi10.cameracompanion.PictureRotation
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraSetting
@@ -116,7 +118,12 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState) {
     Scaffold(
         topBar = {
             if (hasTopBar) TopAppBar(
-                title = { Text(state.deviceName, maxLines = 1) },
+                title = {
+                    Column {
+                        Text(state.deviceName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (state is ConnectionState.Connected) StatusLine(stringResource(R.string.connected), isGood = true)
+                    }
+                },
                 actions = {
                     if (state is ConnectionState.Connected) StatusText(status)
                     IconButton(viewModel::disconnect) {
@@ -145,6 +152,15 @@ private val ConnectionState.deviceName
         is ConnectionState.Reconnecting -> device.name
         is ConnectionState.Failed -> device.name
     }
+
+/** A coloured dot and a word, so that the state never depends on colour alone. */
+@Composable
+fun StatusLine(text: String, isGood: Boolean) = Row(
+    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(8.dp).background(if (isGood) Color(0xff34a853) else MaterialTheme.colorScheme.outline, CircleShape))
+    Text(text, style = MaterialTheme.typography.bodyMedium)
+}
 
 @Composable
 private fun StatusText(status: CameraStatus) = Row(
@@ -232,7 +248,6 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val panel = @Composable {
         SettingsPanel(status, selected, onSelect = { selected = it }, onChange = viewModel::change)
         ToolRow(
-            onRotate = viewModel::turnPicture,
             onOpenMonitor = { isMonitorOpen = true },
             onOpenAll = { areAllSettingsOpen = true },
         )
@@ -304,10 +319,10 @@ private fun LiveView(
         }
         return
     }
-    Box {
+    Box(contentAlignment = Alignment.Center) {
         MonitorView(
             current, options, tracking, focusPoint, status.focus,
-            onTap = if (!status.canTouchFocus) null else { point ->
+            onTap = if (!status.canTouchFocus && !tracking.isOn) null else { point ->
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 focusPoint = point
                 hasTapped = true
@@ -331,6 +346,7 @@ private fun LiveView(
                 style = MaterialTheme.typography.labelMedium,
             )
         }
+        GimbalNotice(viewModel, tracking, Modifier.align(Alignment.TopCenter).padding(8.dp))
         if (status.isRecording) {
             Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(14.dp).background(RecordRed, CircleShape))
         }
@@ -405,10 +421,9 @@ private fun Shutter(isCapturing: Boolean, onCapture: () -> Unit) {
 }
 
 @Composable
-private fun ToolRow(onRotate: () -> Unit, onOpenMonitor: () -> Unit, onOpenAll: () -> Unit) =
+private fun ToolRow(onOpenMonitor: () -> Unit, onOpenAll: () -> Unit) =
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         Tool(R.drawable.ic_monitor, R.string.monitor, onOpenMonitor)
-        Tool(R.drawable.ic_rotate, R.string.rotate_picture, onRotate)
         Tool(R.drawable.ic_more, R.string.all_settings, onOpenAll)
     }
 
@@ -426,16 +441,8 @@ private fun Tool(icon: Int, title: Int, onClick: () -> Unit) =
 private fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-            Text(stringResource(setting.kind.title), style = MaterialTheme.typography.titleLarge)
-            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                setting.options.forEach { option ->
-                    FilterChip(
-                        selected = option.value == setting.current.value,
-                        onClick = { onPick(option) },
-                        label = { Text(option.label) },
-                    )
-                }
-            }
+            Text(stringResource(setting.kind.title), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+            OptionGrid(setting, onPick = onPick)
         }
     }
 }
@@ -466,14 +473,39 @@ private fun AllSettingsSheet(settings: List<CameraSetting>, onOpen: (SettingKind
                     Row(
                         Modifier.fillMaxWidth().clickable(enabled = canOpen) { onOpen(setting.kind) }
                             .padding(horizontal = 24.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val color = if (canOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                        val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canOpen) 1f else 0.38f)
                         Text(stringResource(setting.kind.title), Modifier.weight(1f), color = color)
+                        setting.current.symbol?.let { Icon(painterResource(it.icon), null, Modifier.size(20.dp), tint = color) }
                         Text(setting.current.label, color = color, fontWeight = FontWeight.Medium)
+                        if (!canOpen) Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.unavailable), Modifier.size(16.dp), tint = color)
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RotationPicker(options: MonitorOptions, onChange: (MonitorOptions) -> Unit) {
+    Text(stringResource(R.string.picture_rotation), style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PictureRotation.entries.forEach { rotation ->
+            val quarters = rotation.quarters
+            FilterChip(
+                options.rotation == rotation, { onChange(options.copy(rotation = rotation)) },
+                { Text(if (quarters == null) stringResource(R.string.rotation_auto) else stringResource(R.string.rotation_degrees, quarters * 90)) },
+                leadingIcon = if (quarters != null) null else { { Icon(painterResource(R.drawable.ic_rotate), null, Modifier.size(18.dp)) } },
+            )
+        }
+        if (options.rotation == PictureRotation.Auto) {
+            FilterChip(
+                options.isRotationFlipped, { onChange(options.copy(isRotationFlipped = !options.isRotationFlipped)) },
+                { Text(stringResource(R.string.rotation_flip)) },
+            )
         }
     }
 }
@@ -497,6 +529,7 @@ private fun MonitorSheet(options: MonitorOptions, onChange: (MonitorOptions) -> 
                 toggle(options.boxes, R.string.monitor_boxes, options.copy(boxes = !options.boxes))
                 toggle(options.histogram, R.string.monitor_histogram, options.copy(histogram = !options.histogram))
             }
+            RotationPicker(options, onChange)
             Text(stringResource(R.string.monitor_guide), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(

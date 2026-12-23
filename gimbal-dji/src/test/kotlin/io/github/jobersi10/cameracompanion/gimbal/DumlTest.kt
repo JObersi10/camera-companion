@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion.gimbal
 
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -24,5 +25,33 @@ class DumlTest {
         assertEquals(listOf(1024, 1024, 1024), values(0f, 0f))
         assertEquals(listOf(364, 1024, 1684), values(pan = 5f, tilt = -5f))
         assertEquals(listOf(1024, 1024, 1354), values(pan = 0.5f, tilt = 0f))
+    }
+
+    private fun attitude(tilt: Int, pan: Int): ByteArray {
+        val words = listOf(1800 - tilt, 0, pan).flatMap { listOf(it.toByte(), (it shr 8).toByte()) }
+        return DumlMessage(0x04, 0x02, 1, 0x00, 0x04, 0x05, words.toByteArray()).encode()
+    }
+
+    @Test
+    fun `angles are read from packets that split and join messages`() {
+        val reader = DumlReader()
+        val bytes = byteArrayOf(0x55, 1, 2) + attitude(tilt = -302, pan = 1079) + attitude(tilt = 50, pan = -1275)
+        val found = bytes.toList().chunked(20).flatMap { reader.add(it.toByteArray()) }.mapNotNull { it.angles() }
+        assertEquals(listOf(GimbalAngles(107.9f, -30.2f), GimbalAngles(-127.5f, 5f)), found)
+    }
+
+    @Test
+    fun `a gimbal that ignores commands is noticed and one that moves is not`() {
+        val check = MovementCheck()
+        fun second(pan: Float, speed: Float): Boolean? {
+            repeat(15) { check.onSent(speed, 0f) }
+            return check.onAngles(GimbalAngles(pan, 0f))
+        }
+        second(0f, 0f)
+        assertEquals(null, second(0f, 0f))
+        assertEquals(null, second(0f, 0.6f))
+        assertEquals(true, second(0f, 0.6f))
+        assertEquals(false, second(5f, 0.6f))
+        assertEquals(null, second(5f, 0.05f))
     }
 }

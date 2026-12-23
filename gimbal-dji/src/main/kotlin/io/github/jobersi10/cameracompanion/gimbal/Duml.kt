@@ -1,5 +1,8 @@
 package io.github.jobersi10.cameracompanion.gimbal
 
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
+import kotlin.math.abs
+
 /** DJI's message format. [target] and the command numbers select what a message is for. */
 internal class DumlMessage(
     val source: Int,
@@ -32,6 +35,97 @@ internal class DumlMessage(
             repeat(8) { value = if (value and 1 != 0) value shr 1 xor polynomial else value shr 1 }
             value
         }
+
+        /** The size a message starts with, or null if [bytes] does not start with one. */
+        fun sizeOf(bytes: ByteArray): Int? {
+            if (checksum(bytes.copyOf(3), 0x77, 0x8c) != bytes[3].toInt() and 0xff) return null
+            return ((bytes[1].toInt() and 0xff) or ((bytes[2].toInt() and 0x03) shl 8)).takeIf { it >= OVERHEAD }
+        }
+
+        /** Null unless [bytes] is exactly one intact message. */
+        fun decode(bytes: ByteArray): DumlMessage? {
+            if (bytes.size < OVERHEAD || bytes[0] != MAGIC) return null
+            fun at(index: Int) = bytes[index].toInt() and 0xff
+            val isIntact = checksum(bytes.copyOf(3), 0x77, 0x8c) == at(3) &&
+                checksum(bytes.copyOf(bytes.size - 2), 0x3692, 0x8408) == at(bytes.size - 2) + (at(bytes.size - 1) shl 8)
+            if (!isIntact) return null
+            return DumlMessage(
+                at(4), at(5), at(6) + (at(7) shl 8), at(8), at(9), at(10), bytes.copyOfRange(11, bytes.size - 2),
+            )
+        }
+    }
+}
+
+/** Finds messages in what the gimbal sends, where one packet may hold several messages or part of one. */
+internal class DumlReader {
+    private var waiting = ByteArray(0)
+
+    fun add(packet: ByteArray): List<DumlMessage> {
+        waiting += packet
+        val messages = mutableListOf<DumlMessage>()
+        while (true) {
+            val start = waiting.indexOf(DumlMessage.MAGIC)
+            if (start < 0) {
+                waiting = ByteArray(0)
+                return messages
+            }
+            waiting = waiting.copyOfRange(start, waiting.size)
+            if (waiting.size < 4) return messages
+            val size = DumlMessage.sizeOf(waiting)
+            if (size != null && waiting.size < size) return messages
+            val message = size?.let { DumlMessage.decode(waiting.copyOf(it)) }
+            if (message != null) messages += message
+            // A start byte inside other data is not a message, so look on right after it.
+            waiting = waiting.copyOfRange(if (message != null) size else 1, waiting.size)
+        }
+    }
+}
+
+/** The gimbal reports its angles about once a second, in tenths of a degree. */
+internal fun DumlMessage.angles(): GimbalAngles? {
+    if (commandSet != 0x04 || command != 0x05 || payload.size < 6) return null
+    fun word(index: Int) = (payload[index * 2].toInt() and 0xff) or (payload[index * 2 + 1].toInt() shl 8)
+    return GimbalAngles(pan = word(2) / 10f, tilt = ((1800 - word(0) + 1800).mod(3600) - 1800) / 10f)
+}
+
+/** Null for anything but the answer to centring, which is zero when accepted. */
+internal fun DumlMessage.isCenterRefused(): Boolean? =
+    if (commandSet == 0x04 && command == 0x4c && payload.isNotEmpty()) payload[0] != 0.toByte() else null
+
+/** Notices when the gimbal stays where it is although it keeps being told to turn. */
+internal class MovementCheck {
+    private var last: GimbalAngles? = null
+    private var pushes = 0
+    private var stillReports = 0
+
+    fun onSent(pan: Float, tilt: Float) {
+        if (maxOf(abs(pan), abs(tilt)) >= CLEAR_SPEED) pushes++
+    }
+
+    /** Returns whether the gimbal is stuck, or null when this report does not tell. */
+    fun onAngles(now: GimbalAngles): Boolean? {
+        val before = last
+        val wasPushed = pushes >= ENOUGH_PUSHES
+        last = now
+        pushes = 0
+        if (before == null) return null
+        // Panning past 180 degrees jumps to -180, which counts as movement too.
+        if (abs(now.pan - before.pan) > MOVED || abs(now.tilt - before.tilt) > MOVED) {
+            stillReports = 0
+            return false
+        }
+        if (!wasPushed) {
+            stillReports = 0
+            return null
+        }
+        stillReports++
+        return if (stillReports >= 2) true else null
+    }
+
+    private companion object {
+        const val CLEAR_SPEED = 0.15f
+        const val ENOUGH_PUSHES = 8
+        const val MOVED = 0.5f
     }
 }
 

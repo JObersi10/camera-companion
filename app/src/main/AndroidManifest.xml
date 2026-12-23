@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- Lets the app offer Samsung's gallery for editing when it is installed. -->
+    <queries>
+        <package android:name="com.sec.android.gallery3d" />
+    </queries>
+
     <!-- Cameras serve their preview over plain HTTP on their own Wi-Fi. The app contacts nothing else. -->
     <application
         android:name=".CompanionApplication"

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.SavedPhoto
 import io.github.jobersi10.cameracompanion.exportJpeg
+import io.github.jobersi10.cameracompanion.saveJpegForEditing
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDetails
 import io.github.jobersi10.cameracompanion.media.readPhotoDetails
@@ -125,7 +126,7 @@ fun PhotoViewer(
                 IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
                 Box(Modifier.weight(1f))
                 if (!current.isVideo) {
-                    TextButton({ isEditing = true }) { Text(stringResource(R.string.edit), color = Color.White) }
+                    EditButton(current) { isEditing = true }
                 }
                 ShareButton(current)
                 if (!current.isVideo) {
@@ -293,6 +294,65 @@ private fun DetailsSheet(item: ViewerItem, onClose: () -> Unit) {
             if (item.saved?.name?.endsWith(".ARW", ignoreCase = true) == true) {
                 Text(stringResource(R.string.photo_raw_note), style = MaterialTheme.typography.bodySmall)
             }
+        }
+    }
+}
+
+private const val SAMSUNG_GALLERY = "com.sec.android.gallery3d"
+
+/** Samsung's editor cannot be opened directly, but its gallery can, one tap away from auto adjust. */
+@Composable
+private fun EditButton(item: ViewerItem, onEditHere: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isMenuOpen by remember { mutableStateOf(false) }
+    var isPreparing by remember { mutableStateOf(false) }
+    val hasSamsungGallery = remember { context.packageManager.getLaunchIntentForPackage(SAMSUNG_GALLERY) != null }
+
+    fun editElsewhere(createIntent: (Uri) -> Intent, hint: Int?) {
+        isMenuOpen = false
+        isPreparing = true
+        scope.launch {
+            // An imported JPEG can be handed over as it is. Everything else needs a copy that others can read.
+            val photo = if (item.saved?.mimeType == "image/jpeg") item.uri
+            else saveJpegForEditing(context, item.uri, item.saved?.name)
+            isPreparing = false
+            if (photo == null) {
+                Toast.makeText(context, R.string.share_jpeg_failed, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            try {
+                context.startActivity(createIntent(photo).addFlags(access))
+                if (hint != null) Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.no_app, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    Box {
+        TextButton({ isMenuOpen = true }, enabled = !isPreparing) {
+            if (isPreparing) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+            else Text(stringResource(R.string.edit), color = Color.White)
+        }
+        DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+            DropdownMenuItem({ Text(stringResource(R.string.edit_here)) }, {
+                isMenuOpen = false
+                onEditHere()
+            })
+            if (hasSamsungGallery) {
+                DropdownMenuItem({ Text(stringResource(R.string.edit_samsung)) }, {
+                    editElsewhere(
+                        { Intent(Intent.ACTION_VIEW).setDataAndType(it, "image/jpeg").setPackage(SAMSUNG_GALLERY) },
+                        R.string.edit_samsung_hint,
+                    )
+                })
+            }
+            DropdownMenuItem({ Text(stringResource(R.string.edit_other)) }, {
+                editElsewhere({ Intent.createChooser(Intent(Intent.ACTION_EDIT).setDataAndType(it, "image/jpeg")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION), null) }, null)
+            })
         }
     }
 }

@@ -5,6 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,9 +20,11 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import io.github.jobersi10.cameracompanion.core.BoxKind
@@ -30,14 +36,18 @@ import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.CameraStatus
+import io.github.jobersi10.cameracompanion.core.CameraTilt
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
+import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
@@ -47,6 +57,8 @@ import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
 import io.github.jobersi10.cameracompanion.ui.PhotoViewer
 import io.github.jobersi10.cameracompanion.ui.ViewerItem
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -61,8 +73,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
-import java.io.File
 
 /** Draws the real screens on the computer. Pictures land in build/screens for a person to look at. */
 @RunWith(RobolectricTestRunner::class)
@@ -195,6 +205,60 @@ class ScreensTest {
         save("monitor")
     }
 
+    @Test
+    fun `picture turns with the camera and can be turned by hand`() {
+        client.tilt = CameraTilt(-92, 32767, 4)
+        connect()
+        show()
+        waitForPicture()
+        fun isUpright() = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().size
+            .let { it.height > it.width }
+        compose.waitUntil(10_000) { isUpright() }
+        save("upright")
+        compose.onNodeWithText("Monitor").performClick()
+        compose.onNodeWithText("0°").performScrollTo().performClick()
+        save("rotation")
+        compose.waitUntil(10_000) { !isUpright() }
+        // The choice is stored, and other tests expect the default.
+        compose.onAllNodes(hasText("Auto")).onLast().performClick()
+        compose.waitUntil(10_000) { isUpright() }
+    }
+
+    @Test
+    fun `drive modes show symbols and send the full choice`() {
+        connect()
+        show()
+        waitFor("f/2.8")
+        compose.onNodeWithContentDescription("Drive").performClick()
+        waitFor("10 s")
+        save("drive")
+        compose.onNodeWithText("10 s").performClick()
+        compose.waitUntil(10_000) { client.changes.isNotEmpty() }
+        assertEquals(listOf(SettingKind.DriveMode to 229380L), client.changes)
+    }
+
+    @Test
+    fun `gimbal says when it does not move`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        gimbal.report.value = GimbalReport(GimbalAngles(12f, -3f), isStuck = true)
+        waitFor("Gimbal is not moving")
+        compose.onNodeWithContentDescription("DJI gimbal").performClick()
+        waitFor("motors are on")
+        save("gimbal-stuck")
+    }
+
+    @Test
+    fun `circle selects without opening the photo`() {
+        openImport()
+        compose.onNodeWithContentDescription("Select DSC1.HIF").performClick()
+        compose.onNodeWithContentDescription("Select DSC3.HIF").performClick()
+        waitFor("2 selected")
+        save("circles")
+        compose.onNodeWithText("Import this photo").assertDoesNotExist()
+    }
+
     private fun openImport() {
         connect()
         show()
@@ -237,6 +301,7 @@ class ScreensTest {
         val file = File(application.cacheDir, "photo.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
         compose.setContent { CompanionTheme { PhotoViewer(listOf(ViewerItem(Uri.fromFile(file)))) { } } }
         compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithText("Edit here").performClick()
         waitFor("Exposure")
         compose.onNodeWithText("Auto").performClick()
         compose.onNodeWithText("Rotate").performClick()
@@ -255,6 +320,7 @@ class ScreensTest {
         compose.onNodeWithText("Connect").performClick()
         waitFor("Follow the subject")
         compose.onNodeWithContentDescription("Row 2, column 1").performClick()
+        compose.onNodeWithText("Camera focus").performClick()
         compose.onNodeWithText("Follow the subject").performClick()
         // The scripted camera tracks something right of the middle, so the gimbal has to turn right.
         compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
@@ -263,6 +329,28 @@ class ScreensTest {
         compose.onNodeWithText("Follow the subject").performClick()
         compose.waitForIdle()
         assertEquals(0f to 0f, gimbal.moves.last())
+    }
+
+    @Test
+    fun `phone follows what was tapped without the camera's help`() {
+        client.boxes = emptyList()
+        gimbal.state.value = GimbalState.Ready
+        connect()
+        show()
+        waitForPicture()
+        compose.onNodeWithContentDescription("DJI gimbal").performClick()
+        compose.onNodeWithText("Follow the subject").performClick()
+        save("gimbal-phone")
+        compose.waitForIdle()
+        assertTrue(gimbal.moves.all { it == 0f to 0f })
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        waitFor("Tap a subject")
+        // The white circle sits right of the middle.
+        compose.onNodeWithContentDescription("Live view from the camera")
+            .performTouchInput { click(Offset(width * 0.72f, height * 0.5f)) }
+        waitFor("Following")
+        compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
+        save("following")
     }
 
     @Test
@@ -294,6 +382,7 @@ class ScreensTest {
 
 private class ScriptedGimbal : Gimbal {
     override val state = MutableStateFlow(GimbalState.Off)
+    override val report = MutableStateFlow(GimbalReport(GimbalAngles(12f, -3f)))
     val moves = java.util.concurrent.CopyOnWriteArrayList<Pair<Float, Float>>()
     override fun connect() {
         state.value = GimbalState.Ready
@@ -310,6 +399,7 @@ private class ScriptedGimbal : Gimbal {
 private class ScriptedClient : CameraClient {
     override val state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val cardChanges = MutableSharedFlow<Unit>()
+    var tilt: CameraTilt? = null
     val focused = mutableListOf<Pair<Float, Float>>()
     val changes = mutableListOf<Pair<SettingKind, Long>>()
 
@@ -330,12 +420,18 @@ private class ScriptedClient : CameraClient {
                 setting(SettingKind.Aperture, 280L to "f/2.8", 400L to "f/4", 560L to "f/5.6"),
                 setting(SettingKind.Iso, 1L to "Auto", 100L to "100"),
                 setting(SettingKind.ExposureCompensation, 0L to "0"),
-                setting(SettingKind.WhiteBalance, 2L to "Auto"),
+                CameraSetting(SettingKind.WhiteBalance, SettingOption(4, "Daylight", "Sun", OptionSymbol.Daylight), emptyList()),
                 setting(SettingKind.FocusMode, 2L to "AF-S"),
-                setting(SettingKind.DriveMode, 1L to "Single"),
+                CameraSetting(SettingKind.DriveMode, drives[1], drives),
             ),
             batteryPercent = 64, photosLeft = 812, focus = FocusState.Focused, canTouchFocus = true, isCardReady = true,
         ),
+    )
+
+    private val drives get() = listOf(
+        SettingOption(1, "Single", "Single", OptionSymbol.Single), SettingOption(98320, "Continuous high+", "Hi+", OptionSymbol.Burst),
+        SettingOption(229380, "Timer 10 s", "10 s", OptionSymbol.Timer),
+        SettingOption(295735, "Bracket 0.3 EV, 3 shots", "3×0.3", OptionSymbol.Bracket),
     )
 
     fun picture(color: Int): ByteArray {
@@ -347,12 +443,13 @@ private class ScriptedClient : CameraClient {
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     }
 
+    var boxes = listOf(
+        FocusBox(BoxKind.FocusPoint, true, 0.5f, 0.5f, 0.1f, 0.15f),
+        FocusBox(BoxKind.Tracking, false, 0.62f, 0.5f, 0.32f, 0.46f),
+    )
+
     override fun liveView(): Flow<LiveViewFrame> = flow {
-        val boxes = listOf(
-            FocusBox(BoxKind.FocusPoint, true, 0.5f, 0.5f, 0.1f, 0.15f),
-            FocusBox(BoxKind.Tracking, false, 0.62f, 0.5f, 0.32f, 0.46f),
-        )
-        val frame = LiveViewFrame(picture(Color.rgb(60, 90, 120)), boxes)
+        val frame = LiveViewFrame(picture(Color.rgb(60, 90, 120)), boxes, tilt)
         while (true) {
             emit(frame)
             delay(60)

@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.core
 
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 
 /** Gimbal speeds from -1 to 1, where right and up are positive. */
 data class GimbalSpeed(val pan: Float, val tilt: Float) {
@@ -25,7 +26,18 @@ class SubjectTracker {
 
     private var position: Framing? = null
     private var lastSeenMillis = 0L
+
+    /** Whether the user picked the subject, and whether they have to do so before anything moves again. */
+    private var isChosen = false
+    private var isWaiting = false
     private var speed = GimbalSpeed.Stop
+    private var still: Framing? = null
+        set(value) {
+            field = value
+            isStillPlaceFixed = false
+        }
+    private var stillSinceMillis = 0L
+    private var isStillPlaceFixed = false
 
     /** The box being followed, for showing it to the user. */
     var subject: FocusBox? = null
@@ -33,33 +45,43 @@ class SubjectTracker {
 
     /** Follows whatever is at this place, instead of what the camera prefers. */
     fun choose(x: Float, y: Float) {
+        reset()
         position = Framing(x, y)
-        subject = null
-        lastSeenMillis = 0
+        isChosen = true
     }
 
     fun reset() {
         position = null
         subject = null
+        still = null
+        isChosen = false
+        isWaiting = false
         lastSeenMillis = 0
         speed = GimbalSpeed.Stop
     }
 
+    /** Follows one of the boxes that the camera reports. */
     fun update(boxes: List<FocusBox>, nowMillis: Long): GimbalSpeed {
-        val found = pick(boxes)
-        if (found != null) {
-            subject = found
-            position = Framing(found.centerX, found.centerY)
-            lastSeenMillis = nowMillis
-        } else if (nowMillis - lastSeenMillis > LOST_MILLIS) {
-            // Never search for a lost subject: turning blindly could swing the camera into something.
-            subject = null
-            if (lastSeenMillis != 0L) position = null
-            speed = GimbalSpeed.Stop
-            return speed
-        } else {
+        if (isWaiting) return GimbalSpeed.Stop
+        return follow(pick(boxes)?.takeUnless { isFixed(it, nowMillis) }, nowMillis)
+    }
+
+    /** Follows a subject found by other means. Null means that it is not visible at the moment. */
+    fun follow(found: FocusBox?, nowMillis: Long): GimbalSpeed {
+        if (found == null) {
+            val missingMillis = nowMillis - lastSeenMillis
+            if (missingMillis > LOST_MILLIS) {
+                // Never search for a lost subject: turning blindly could swing the camera into something.
+                subject = null
+                speed = GimbalSpeed.Stop
+                // Whatever turns up later is probably something else, so the user has to choose again.
+                if (lastSeenMillis != 0L && missingMillis > GIVE_UP_MILLIS) isWaiting = true
+            }
             return speed
         }
+        subject = found
+        position = Framing(found.centerX, found.centerY)
+        lastSeenMillis = nowMillis
         speed = GimbalSpeed(
             pan = approach(speed.pan, speedFor(found.centerX - framing.x)),
             tilt = approach(speed.tilt, speedFor(framing.y - found.centerY)),
@@ -67,18 +89,53 @@ class SubjectTracker {
         return speed
     }
 
+    /** What the camera tracks itself is the most reliable, then faces, then where it found focus. */
     private fun pick(boxes: List<FocusBox>): FocusBox? {
-        val last = position ?: return boxes.minByOrNull { preference(it) }
-        // A box around the last place wins. Otherwise the subject may have moved a little.
-        return boxes.filter { distance(it, last) < MAX_JUMP || contains(it, last) }
-            .minByOrNull { distance(it, last) + preference(it) * 0.05f }
+        val last = position
+        // A box around the last place counts. Otherwise the subject may have moved a little.
+        val near = if (last == null) boxes else boxes.filter { distance(it, last) < MAX_JUMP || contains(it, last) }
+        fun closest(kind: BoxKind) = near.filter { it.kind == kind }
+            .minByOrNull { (if (last == null) 0f else distance(it, last)) + if (it.isFocused) 0f else 0.05f }
+        // Where the camera happens to focus says nothing about a subject, unless the user pointed at it.
+        return closest(BoxKind.Tracking) ?: closest(BoxKind.Face)
+            ?: if (isChosen) around(near.filter { it.kind == BoxKind.FocusPoint && it.isFocused }) else null
     }
 
-    /** What the camera tracks itself is the most reliable, then faces, then plain focus points. */
-    private fun preference(box: FocusBox): Int = when (box.kind) {
-        BoxKind.Tracking -> 0
-        BoxKind.Face -> if (box.isFocused) 1 else 2
-        BoxKind.FocusPoint -> if (box.isFocused) 3 else 4
+    /** Cameras often report many small points on one subject. Following them all is steadier than hopping between them. */
+    private fun around(points: List<FocusBox>): FocusBox? {
+        if (points.isEmpty()) return null
+        val left = points.minOf { it.centerX - it.width / 2 }
+        val right = points.maxOf { it.centerX + it.width / 2 }
+        val top = points.minOf { it.centerY - it.height / 2 }
+        val bottom = points.maxOf { it.centerY + it.height / 2 }
+        if (right - left > BROAD || bottom - top > BROAD) return null
+        return FocusBox(
+            BoxKind.FocusPoint, true,
+            points.map { it.centerX }.average().toFloat(), points.map { it.centerY }.average().toFloat(),
+            right - left, bottom - top,
+        )
+    }
+
+    /**
+     * A focus point may belong to the picture instead of the subject. Turning never brings such a point
+     * closer, so the gimbal would turn forever. It gives itself away by not moving at all meanwhile.
+     */
+    private fun isFixed(box: FocusBox, nowMillis: Long): Boolean {
+        if (box.kind != BoxKind.FocusPoint) {
+            still = null
+            return false
+        }
+        val start = still
+        val isTurning = max(abs(speed.pan), abs(speed.tilt)) >= CLEAR_SPEED
+        if (start == null || distance(box, start) > SAME_PLACE) {
+            still = Framing(box.centerX, box.centerY)
+            stillSinceMillis = nowMillis
+            return false
+        }
+        if (isStillPlaceFixed) return true
+        if (!isTurning) stillSinceMillis = nowMillis
+        isStillPlaceFixed = nowMillis - stillSinceMillis > FIXED_MILLIS
+        return isStillPlaceFixed
     }
 
     private fun distance(box: FocusBox, to: Framing) = hypot(box.centerX - to.x, box.centerY - to.y)
@@ -105,5 +162,12 @@ class SubjectTracker {
         const val MAX_STEP = 0.12f
         const val MAX_JUMP = 0.25f
         const val LOST_MILLIS = 700L
+        const val GIVE_UP_MILLIS = 3_000L
+
+        /** Focus spread over this much of the picture is not on one subject. */
+        const val BROAD = 0.45f
+        const val CLEAR_SPEED = 0.1f
+        const val SAME_PLACE = 0.004f
+        const val FIXED_MILLIS = 1_000L
     }
 }

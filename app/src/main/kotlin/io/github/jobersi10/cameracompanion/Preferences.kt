@@ -15,6 +15,9 @@ enum class FrameGuide(val label: String, val ratio: Float) {
     Square("1:1", 1f), Portrait("4:5", 4f / 5), Story("9:16", 9f / 16), Wide("16:9", 16f / 9), Cinema("2.35:1", 2.35f)
 }
 
+/** How the live picture is turned. [quarters] is null when the camera's own tilt decides. */
+enum class PictureRotation(val quarters: Int?) { Auto(null), None(0), Right(1), Over(2), Left(3) }
+
 data class MonitorOptions(
     val grid: Boolean = false,
     val zebra: Boolean = false,
@@ -22,6 +25,9 @@ data class MonitorOptions(
     val histogram: Boolean = false,
     val boxes: Boolean = true,
     val guide: FrameGuide? = null,
+    val rotation: PictureRotation = PictureRotation.Auto,
+    /** Set by the user if automatic rotation shows upright shots the wrong way round. */
+    val isRotationFlipped: Boolean = false,
 )
 
 enum class ImportChoice {
@@ -46,6 +52,8 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             histogram = saved[HISTOGRAM] == true,
             boxes = saved[BOXES] != false,
             guide = FrameGuide.entries.firstOrNull { it.name == saved[GUIDE] },
+            rotation = PictureRotation.entries.firstOrNull { it.name == saved[ROTATION] } ?: PictureRotation.Auto,
+            isRotationFlipped = saved[ROTATION_FLIPPED] == true,
         )
     }
 
@@ -75,6 +83,8 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             it[HISTOGRAM] = options.histogram
             it[BOXES] = options.boxes
             it[GUIDE] = options.guide?.name.orEmpty()
+            it[ROTATION] = options.rotation.name
+            it[ROTATION_FLIPPED] = options.isRotationFlipped
         }
     }
 
@@ -90,6 +100,8 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val BOXES = booleanPreferencesKey("monitor_boxes")
         val AUTO_IMPORT = booleanPreferencesKey("auto_import")
         val GUIDE = stringPreferencesKey("monitor_guide")
+        val ROTATION = stringPreferencesKey("monitor_rotation")
+        val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")
     }

@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -32,6 +32,8 @@ import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Quarter turns clockwise. Converts between the picture as the camera sends it and as it is shown. */
 @JvmInline
@@ -61,6 +63,16 @@ value class Turn(val quarters: Int) {
         3 -> Offset(1 - shown.y, shown.x)
         else -> shown
     }
+}
+
+/**
+ * Turns the picture upright from the camera's [roll] in degrees: near 0 when level, near -90 or 90 when
+ * held upright. Only changes well past the halfway point, so that a slanted camera does not flicker.
+ */
+fun Turn.following(roll: Int?): Turn {
+    if (roll == null || roll !in -180..180) return this
+    val away = (roll - quarters * 90 + 180).mod(360) - 180
+    return if (abs(away) <= 60) this else Turn((roll / 90f).roundToInt().mod(4))
 }
 
 /** The live picture with its overlays. [focusPoint] and the tap position run from 0 to 1 in the camera's picture. */

@@ -21,35 +21,44 @@ Build and test commands are in `README.md`.
 ## Confirmed on a real camera and phone
 
 Connecting, live view, shutter, GPS tagging, zebra, histogram, frame guides,
-and opening HIF and ARW files.
+opening HIF and ARW files, focus boxes, battery, the import list with previews,
+the editor, and the gimbal (RS 4 Mini) turning and following.
 
 ## Built, but not yet tried on real hardware
 
-In the order worth testing:
+New in 0.7.0:
 
-1. A saved photo being reported (needs a memory card).
-2. Touch focus, and the camera's focus, face and tracking boxes on the picture.
-3. Setting wheels, taking over the mode dial and handing it back.
-4. Import: tap to preview, hold and drag to select, then automatic import.
-5. Starting and stopping video.
-6. The gimbal: move by hand first, then follow a subject at slow speed.
-7. Reconnecting after the camera is switched off and on.
+1. Automatic picture rotation. The tilt sensor's `x` is roll: 0 level, about -92
+   upright, 180 upside down. **Which way is up when upright is a guess**; the
+   user can turn it over under Monitor. If they had to, change the sign in
+   `Turn.following`.
+2. Following without autofocus, now the default: `VisualTracker` recognises what
+   the user tapped by its looks in the live view. "Camera focus" is the other
+   choice, and only follows faces, tracked subjects, or a point the user tapped.
+   Neither jumps to something else: after three seconds without the subject,
+   camera following waits for a new tap. Phone following resumes only if it
+   recognises the subject again.
+3. Gimbal messages: angles, "not moving", and why connecting failed.
+4. The mode menu, and symbols for drive modes and white balance.
+5. Handing a photo to Samsung Gallery or another editor.
+
+From before:
+
+1. A saved photo being reported (needs a memory card), and automatic import.
+2. Taking over the mode dial and handing it back.
+3. Starting and stopping video.
+4. Reconnecting after the camera is switched off and on.
 
 `adb logcat -s SonyCamera Importer AutoImporter HeifDecoder SonyLocation DjiGimbal CameraTilt`
 shows what happens. The logs hold no names, addresses or passwords.
 
 ## Next steps
 
-1. **Turn the picture automatically when the camera is turned.** The camera
-   reports tilt on three axes, but which one is roll is unknown. Connect, turn
-   the camera to portrait, and read `CameraTilt` in the log. Then set
-   `TrackingState.turn` from that axis in `CameraViewModel`. A Rotate button does
-   the job until then.
-2. **Phone as the tracker.** An alternative to the Sony picture: the phone's own
-   camera finds the subject and steers the gimbal. `SubjectTracker` only needs
-   boxes, so a new source of boxes is the main work.
-3. The project owner may send examples for the look of the camera controls.
-4. Later: full RAW development (LibRaw), USB-C, tablets, translations.
+1. **Phone as the tracker.** An alternative to the Sony picture: the phone's own
+   camera finds the subject and steers the gimbal. `VisualTracker` can do the
+   recognising; it needs pictures from the phone camera.
+2. The project owner may send examples for the look of the camera controls.
+3. Later: full RAW development (LibRaw), USB-C, tablets, translations.
 
 ## Decisions to keep
 
@@ -58,7 +67,10 @@ shows what happens. The logs hold no names, addresses or passwords.
 - **The app's name is open.** "Camera Companion" is a placeholder. Candidates:
   AlphaBridge, Framewright, ShutterLink, LumaLink.
 - **Shooting is always dark.** Other screens follow the chosen theme.
-- **Nothing may cover the live view** when changing common settings.
+- **Nothing may cover the live view** when changing common settings. The mode
+  menu is the exception the project owner asked for.
+- **Icons are drawn for this project.** The owner asked for the ones in Sony's
+  app, but those are Sony's property and this repository is public.
 - **The gimbal gets speeds, not positions**, and stops by itself when anything
   goes quiet. It never searches for a lost subject.
 - **Live view and card access never overlap.** Sony's app keeps them apart too.
@@ -68,6 +80,7 @@ shows what happens. The logs hold no names, addresses or passwords.
 
 ## Traps already found
 
+- Samsung's photo editor cannot be opened by other apps. Its gallery can.
 - Android cannot decode Sony's HIF files, even on new phones. Do not replace
   libheif with `ImageDecoder`.
 - Sony pads the small pictures inside a HIF but declares the unpadded size.

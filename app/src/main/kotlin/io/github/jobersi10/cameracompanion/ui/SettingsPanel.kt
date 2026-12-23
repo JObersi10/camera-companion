@@ -1,12 +1,15 @@
 package io.github.jobersi10.cameracompanion.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,19 +21,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,14 +62,17 @@ import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlin.math.abs
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 private const val COLUMNS = 4
 
-/** The settings photographers change between shots, with a wheel for the selected one. Nothing covers the picture. */
+/**
+ * The settings photographers change between shots, with a wheel for the selected one. Nothing covers the
+ * picture, except for the shooting mode, which has its own menu.
+ */
 @Composable
 fun SettingsPanel(
     status: CameraStatus,
@@ -68,75 +82,135 @@ fun SettingsPanel(
 ) {
     val quick = status.settings.filter { it.kind.isQuick }
     if (quick.isEmpty()) return
-    val current = quick.firstOrNull { it.kind == selected } ?: quick.first()
+    var isModeOpen by remember { mutableStateOf(false) }
+    val modeControl = status.settings.firstOrNull { it.kind == SettingKind.ModeControl }
+    val adjustable = quick.filter { it.kind != SettingKind.ExposureMode }
+    val current = adjustable.firstOrNull { it.kind == selected } ?: adjustable.firstOrNull()
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(60.dp), Alignment.Center) {
-            Adjuster(current, status.settings.firstOrNull { it.kind == SettingKind.ModeControl }, onChange)
+        Box(Modifier.fillMaxWidth().height(64.dp), Alignment.Center) {
+            if (current != null) Adjuster(current, onChange)
         }
         quick.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { setting ->
-                    SettingTile(setting, setting.kind == current.kind, Modifier.weight(1f)) { onSelect(setting.kind) }
+                    val isMode = setting.kind == SettingKind.ExposureMode
+                    val canChange = setting.options.isNotEmpty() || (isMode && modeControl?.options.orEmpty().isNotEmpty())
+                    SettingTile(setting, setting.kind == current?.kind, canChange, Modifier.weight(1f)) {
+                        if (isMode) isModeOpen = true else onSelect(setting.kind)
+                    }
                 }
                 repeat(COLUMNS - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
+    val mode = quick.firstOrNull { it.kind == SettingKind.ExposureMode }
+    if (isModeOpen && mode != null) ModeSheet(mode, modeControl, onChange) { isModeOpen = false }
 }
 
 @Composable
-private fun SettingTile(setting: CameraSetting, isSelected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val background = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh
+    val shape = MaterialTheme.shapes.medium
     val content = when {
+        !canChange -> colors.onSurface.copy(alpha = 0.38f)
         isSelected -> colors.onPrimaryContainer
-        setting.options.isEmpty() -> colors.outline
         else -> colors.onSurface
     }
+    // What cannot be changed loses its filled background, so it no longer looks like a button.
+    val look = when {
+        !canChange -> Modifier.border(1.dp, if (isSelected) colors.outline else colors.outlineVariant.copy(alpha = 0.5f), shape)
+        isSelected -> Modifier.background(colors.primaryContainer)
+        else -> Modifier.background(colors.surfaceContainerHigh)
+    }
     val title = stringResource(setting.kind.title)
-    Column(
-        modifier.clip(MaterialTheme.shapes.medium).background(background)
-            .clickable(role = Role.Tab, onClick = onClick)
+    val state = setting.current.label + if (canChange) "" else ", " + stringResource(R.string.unavailable)
+    Box(
+        modifier.clip(shape).then(look).clickable(role = Role.Tab, onClick = onClick)
             .semantics {
                 contentDescription = title
+                stateDescription = state
                 this.selected = isSelected
-            }
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            },
     ) {
-        setting.kind.icon?.let { Icon(painterResource(it), null, Modifier.size(20.dp), tint = content) }
-        Text(
-            setting.current.label, color = content, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
-        )
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val icon = setting.current.symbol?.icon ?: setting.kind.icon
+            icon?.let { Icon(painterResource(it), null, Modifier.size(22.dp), tint = content) }
+            Text(
+                setting.current.short, color = content, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        if (!canChange) {
+            Icon(painterResource(R.drawable.ic_lock), null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp), tint = colors.outline)
+        }
     }
 }
 
 @Composable
-private fun Adjuster(setting: CameraSetting, modeControl: CameraSetting?, onChange: (SettingKind, SettingOption) -> Unit) {
-    val isMode = setting.kind == SettingKind.ExposureMode
-    val otherSide = modeControl?.options?.firstOrNull { it.value != modeControl.current.value }
-    when {
-        setting.options.isNotEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                // A fresh wheel per setting, so that one never scrolls to the position of another.
-                key(setting.kind) { Wheel(setting) { onChange(setting.kind, it) } }
-            }
-            if (isMode && otherSide != null) {
-                TextButton({ onChange(SettingKind.ModeControl, otherSide) }, Modifier.width(132.dp)) {
-                    Text(stringResource(R.string.mode_dial_give_back), style = MaterialTheme.typography.labelMedium)
-                }
-            }
+private fun Adjuster(setting: CameraSetting, onChange: (SettingKind, SettingOption) -> Unit) {
+    if (setting.options.isNotEmpty()) {
+        // A fresh wheel per setting, so that one never scrolls to the position of another.
+        key(setting.kind) { Wheel(setting) { onChange(setting.kind, it) } }
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(18.dp), tint = color)
+        Text(stringResource(R.string.setting_locked), color = color, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSheet(
+    mode: CameraSetting,
+    control: CameraSetting?,
+    onChange: (SettingKind, SettingOption) -> Unit,
+    onClose: () -> Unit,
+) = ModalBottomSheet(onDismissRequest = onClose) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.mode_menu), style = MaterialTheme.typography.titleLarge)
+        // While the dial decides, the camera offers nothing to pick, so only the current mode is shown.
+        OptionGrid(mode, mode.options.ifEmpty { listOf(mode.current) }) { onChange(mode.kind, it) }
+        val otherSide = control?.options?.firstOrNull { it.value != control.current.value }
+        val body = when {
+            mode.options.isNotEmpty() -> R.string.mode_by_phone
+            otherSide != null -> R.string.mode_by_dial
+            else -> R.string.mode_unavailable
         }
+        if (mode.options.isEmpty() || otherSide != null) {
+            Text(stringResource(body), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (otherSide != null) {
+            val change = { onChange(SettingKind.ModeControl, otherSide) }
+            if (mode.options.isEmpty()) Button(change) { Text(stringResource(R.string.mode_dial_take)) }
+            else OutlinedButton(change) { Text(stringResource(R.string.mode_dial_give_back)) }
+        }
+    }
+}
 
-        isMode && otherSide != null ->
-            Button({ onChange(SettingKind.ModeControl, otherSide) }) { Text(stringResource(R.string.mode_dial_take)) }
-
-        else -> Text(
-            stringResource(R.string.setting_locked),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-        )
+/** All choices at once, with their symbols and full names. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OptionGrid(setting: CameraSetting, options: List<SettingOption> = setting.options, onPick: (SettingOption) -> Unit) {
+    val canPick = setting.options.isNotEmpty()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            FilterChip(
+                selected = option.value == setting.current.value,
+                onClick = { onPick(option) },
+                enabled = canPick,
+                leadingIcon = option.symbol?.let { { Icon(painterResource(it.icon), null, Modifier.size(20.dp)) } },
+                label = { Text(option.label, Modifier.padding(vertical = 10.dp)) },
+            )
+        }
     }
 }
 
@@ -181,14 +255,22 @@ private fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = Box
             val isMiddle = index == middle
             Box(
                 Modifier.width(itemWidth).clip(MaterialTheme.shapes.small)
-                    .clickable { scope.launch { list.animateScrollToItem(index) } }.padding(vertical = 12.dp),
+                    .clickable(onClickLabel = option.label) { scope.launch { list.animateScrollToItem(index) } }
+                    .padding(vertical = if (option.symbol == null) 12.dp else 6.dp),
                 Alignment.Center,
             ) {
-                Text(
-                    option.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = if (isMiddle) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium,
-                    color = if (isMiddle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val color = if (isMiddle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    option.symbol?.let { Icon(painterResource(it.icon), null, Modifier.size(if (isMiddle) 28.dp else 22.dp), tint = color) }
+                    Text(
+                        option.short, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color,
+                        style = when {
+                            option.symbol != null -> MaterialTheme.typography.labelMedium
+                            isMiddle -> MaterialTheme.typography.titleLarge
+                            else -> MaterialTheme.typography.bodyMedium
+                        },
+                    )
+                }
             }
         }
     }

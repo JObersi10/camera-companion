@@ -80,9 +80,9 @@ internal fun Map<Int, SonyProperty>.toStatus() = CameraStatus(
         val value = property.number ?: return@mapNotNull null
         val label = label(kind, value) ?: return@mapNotNull null
         CameraSetting(
-            kind, SettingOption(value, label),
+            kind, settingOption(kind, value, label),
             options = if (!property.isWritable) emptyList() else property.options.mapNotNull { option ->
-                label(kind, option)?.let { SettingOption(option, it) }
+                label(kind, option)?.let { settingOption(kind, option, it) }
             },
         )
     },

@@ -7,6 +7,7 @@ import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.ConnectionStep
+import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
 
@@ -103,6 +104,29 @@ val SettingKind.icon
         SettingKind.FocusMode -> R.drawable.ic_focus
         SettingKind.DriveMode -> R.drawable.ic_drive
         else -> null
+    }
+
+@get:DrawableRes
+val OptionSymbol.icon
+    get() = when (this) {
+        OptionSymbol.Single -> R.drawable.ic_single
+        OptionSymbol.Burst -> R.drawable.ic_burst
+        OptionSymbol.Timer -> R.drawable.ic_timer
+        OptionSymbol.Bracket -> R.drawable.ic_bracket
+        OptionSymbol.AutoWhite -> R.drawable.ic_white_auto
+        OptionSymbol.Daylight -> R.drawable.ic_white_balance
+        OptionSymbol.Shade -> R.drawable.ic_shade
+        OptionSymbol.Cloudy -> R.drawable.ic_cloudy
+        OptionSymbol.Bulb -> R.drawable.ic_bulb
+        OptionSymbol.Fluorescent -> R.drawable.ic_fluorescent
+        OptionSymbol.Flash -> R.drawable.ic_flash
+        OptionSymbol.Underwater -> R.drawable.ic_underwater
+        OptionSymbol.Kelvin -> R.drawable.ic_kelvin
+        OptionSymbol.Custom -> R.drawable.ic_custom
+        OptionSymbol.Movie -> R.drawable.ic_video
+        OptionSymbol.SlowMotion -> R.drawable.ic_slow_motion
+        OptionSymbol.Interval -> R.drawable.ic_interval
+        OptionSymbol.Scene -> R.drawable.ic_scene
     }
 
 @get:DrawableRes

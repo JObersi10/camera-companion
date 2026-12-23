@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion
 
 import androidx.compose.ui.geometry.Offset
 import io.github.jobersi10.cameracompanion.ui.Turn
+import io.github.jobersi10.cameracompanion.ui.following
 import io.github.jobersi10.cameracompanion.ui.selectRange
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,5 +32,19 @@ class SelectionTest {
             assertEquals(point.x, back.x, 0.001f)
             assertEquals(point.y, back.y, 0.001f)
         }
+    }
+
+    @Test
+    fun `picture follows the camera without flickering in between`() {
+        // Readings from a real camera: level, held upright, then upside down.
+        assertEquals(Turn(0), Turn(0).following(-24))
+        assertEquals(Turn(3), Turn(0).following(-92))
+        assertEquals(Turn(0), Turn(0).following(-55))
+        assertEquals(Turn(3), Turn(3).following(-40))
+        assertEquals(Turn(2), Turn(3).following(-178))
+        assertEquals(Turn(2), Turn(2).following(179))
+        assertEquals(Turn(1), Turn(0).following(88))
+        assertEquals(Turn(3), Turn(3).following(32767))
+        assertEquals(Turn(3), Turn(3).following(null))
     }
 }

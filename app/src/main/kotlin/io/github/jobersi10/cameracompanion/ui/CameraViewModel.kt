@@ -3,7 +3,7 @@ package io.github.jobersi10.cameracompanion.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
-import android.util.Log
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
@@ -12,6 +12,7 @@ import io.github.jobersi10.cameracompanion.CameraRepository
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.analyzeFrame
+import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
@@ -20,10 +21,15 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.Framing
+import io.github.jobersi10.cameracompanion.core.GreyPicture
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
+import io.github.jobersi10.cameracompanion.core.VisualTracker
+import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -34,20 +40,18 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
-import kotlin.math.abs
 
 data class SearchState(val cameras: List<CameraDevice> = emptyList(), val failure: CameraFailure? = null)
 
@@ -58,6 +62,9 @@ class MonitorFrame(
     val boxes: List<FocusBox>,
 )
 
+/** Who finds the subject: this phone by its looks, or the camera with its autofocus. */
+enum class TrackingSource { Phone, Camera }
+
 enum class TrackingSpeed(val limit: Float) { Slow(0.3f), Normal(0.6f), Fast(1f) }
 
 /** [subject] is given the way the picture is shown. */
@@ -65,6 +72,7 @@ data class TrackingState(
     val isOn: Boolean = false,
     val framing: Framing = Framing(),
     val speed: TrackingSpeed = TrackingSpeed.Normal,
+    val source: TrackingSource = TrackingSource.Phone,
     val turn: Turn = Turn(0),
     val subject: FocusBox? = null,
 )
@@ -98,16 +106,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
         .distinctUntilChanged()
         .flatMapLatest { available -> if (available) client.liveView() else emptyFlow() }
-        .onEach { frame ->
-            logTilt(frame)
-            follow(frame.boxes)
-        }
+        // Frames that waited in a queue would delay the picture and the gimbal, so only the newest counts.
+        .conflate()
         .mapNotNull { process(it, monitor.value) }
         .retryWhen { error, _ ->
             delay(2_000)
             error is IOException
         }
         .flowOn(Dispatchers.Default)
+        .conflate()
 
     /** Set by the screen that draws the live view. Only used on the main thread. */
     var isLiveViewShown = false
@@ -144,7 +151,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun change(kind: SettingKind, option: SettingOption) = command { client.change(kind, option) }
     fun focusAt(x: Float, y: Float) {
         val state = mutableTracking.value
-        if (state.isOn) state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
+        if (state.isOn) {
+            state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
+            newChoice = Offset(x, y)
+        }
         command { client.focusAt(x, y) }
     }
     fun setRecording(isRecording: Boolean) = command { client.setRecording(isRecording) }
@@ -162,6 +172,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private val gimbal = repository.gimbal
     val gimbalState = gimbal.state
+    val gimbalReport = gimbal.report
     private val tracker = SubjectTracker()
     private val mutableTracking = MutableStateFlow(TrackingState())
     val tracking = mutableTracking.asStateFlow()
@@ -175,16 +186,35 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         gimbal.disconnect()
     }
 
-    fun turnPicture() = mutableTracking.update { it.copy(turn = it.turn.next()) }
     fun setFraming(framing: Framing) = mutableTracking.update { it.copy(framing = framing) }
     fun setTrackingSpeed(speed: TrackingSpeed) = mutableTracking.update { it.copy(speed = speed) }
+
+    fun setTrackingSource(source: TrackingSource) {
+        forgetSubject()
+        mutableTracking.update { it.copy(source = source) }
+    }
+
+    /** Where the user tapped in the camera's picture, until the next frame picks it up. */
+    @Volatile
+    private var newChoice: Offset? = null
+
+    @Volatile
+    private var mustStopLooking = false
+    private val visualTracker = VisualTracker()
+
+    private fun forgetSubject() {
+        newChoice = null
+        mustStopLooking = true
+        synchronized(tracker) { tracker.reset() }
+        mutableTracking.update { it.copy(subject = null) }
+    }
 
     /** While tracking, a tap should make the camera itself hold on to the subject. */
     fun setTracking(isOn: Boolean) {
         if (isOn == mutableTracking.value.isOn) return
-        synchronized(tracker) { tracker.reset() }
+        forgetSubject()
         gimbal.move(0f, 0f)
-        mutableTracking.update { it.copy(isOn = isOn, subject = null) }
+        mutableTracking.update { it.copy(isOn = isOn) }
         val touch = status.value.settings.firstOrNull { it.kind == SettingKind.TouchFunction } ?: return
         val wanted = if (isOn) touch.options.firstOrNull { it.label.startsWith("Tracking") } else touchFunctionBefore
         touchFunctionBefore = touch.current.takeIf { isOn }
@@ -192,32 +222,77 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     /** Runs for every live view frame, so it stops by itself when the picture does. */
-    private fun follow(boxes: List<FocusBox>) {
+    private fun follow(boxes: List<FocusBox>, picture: Bitmap) {
         val state = mutableTracking.value
         if (!state.isOn) return
-        val shown = boxes.map(state.turn::toShown)
+        val now = SystemClock.elapsedRealtime()
+        val seen = if (state.source == TrackingSource.Phone) look(boxes, picture)?.let(state.turn::toShown) else null
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
             tracker.maxSpeed = state.speed.limit
-            tracker.update(shown, SystemClock.elapsedRealtime()) to tracker.subject
+            val speed = if (state.source == TrackingSource.Phone) tracker.follow(seen, now)
+            else tracker.update(boxes.map(state.turn::toShown), now)
+            speed to tracker.subject
         }
         gimbal.move(speed.pan, speed.tilt)
         mutableTracking.update { it.copy(subject = subject) }
     }
 
-    private var lastTilt: CameraTilt? = null
+    /** Finds the chosen subject by its looks, in the picture as the camera sends it. */
+    private fun look(boxes: List<FocusBox>, picture: Bitmap): FocusBox? {
+        if (mustStopLooking) {
+            mustStopLooking = false
+            visualTracker.stop()
+        }
+        val choice = newChoice
+        if (choice == null && !visualTracker.isActive) return null
+        val grey = picture.toGrey()
+        if (choice == null) return visualTracker.update(grey)
+        newChoice = null
+        // A face or subject that the camera outlines there gives the right size. Otherwise a square has to do.
+        val outline = boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
+            .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }
+            .minByOrNull { it.width * it.height }
+        if (outline != null) {
+            visualTracker.start(grey, outline.centerX, outline.centerY, outline.width, outline.height)
+        } else {
+            visualTracker.start(grey, choice.x, choice.y, DEFAULT_SUBJECT * grey.height / grey.width, DEFAULT_SUBJECT)
+        }
+        return visualTracker.update(grey)
+    }
 
-    /** Which axis is which has to be learned from a real camera before the picture can turn by itself. */
-    private fun logTilt(frame: LiveViewFrame) {
-        val tilt = frame.tilt ?: return
-        val last = lastTilt
-        if (last != null && abs(tilt.x - last.x) < 15 && abs(tilt.y - last.y) < 15 && abs(tilt.z - last.z) < 15) return
-        lastTilt = tilt
-        Log.i("CameraTilt", "x=${tilt.x} y=${tilt.y} z=${tilt.z}")
+    /** Small enough to track within a few milliseconds. */
+    private fun Bitmap.toGrey(): GreyPicture {
+        val small = Bitmap.createScaledBitmap(this, 320, (320f * height / width).roundToInt(), true)
+        val colors = IntArray(small.width * small.height)
+        small.getPixels(colors, 0, small.width, 0, 0, small.width, small.height)
+        return GreyPicture(small.width, small.height, FloatArray(colors.size) {
+            val color = colors[it]
+            (color shr 16 and 0xff) * 0.21f + (color shr 8 and 0xff) * 0.72f + (color and 0xff) * 0.07f
+        })
+    }
+
+    private var automaticTurn = Turn(0)
+
+    private fun updateTurn(tilt: CameraTilt?) {
+        val options = monitor.value
+        automaticTurn = automaticTurn.following(tilt?.x)
+        val fixed = options.rotation.quarters
+        val turn = when {
+            fixed != null -> Turn(fixed)
+            automaticTurn.isSideways && options.isRotationFlipped -> automaticTurn.next().next()
+            else -> automaticTurn
+        }
+        if (turn == mutableTracking.value.turn) return
+        // The followed place was remembered the way the picture was turned before.
+        forgetSubject()
+        mutableTracking.update { it.copy(turn = turn) }
     }
 
     private fun process(frame: LiveViewFrame, options: MonitorOptions): MonitorFrame? {
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
+        updateTurn(frame.tilt)
+        follow(frame.boxes, bitmap)
         val picture = bitmap.asImageBitmap()
         if (!options.zebra && !options.peaking && !options.histogram) return MonitorFrame(picture, null, null, frame.boxes)
         val pixels = IntArray(bitmap.width * bitmap.height)
@@ -227,5 +302,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             Bitmap.createBitmap(it, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
         return MonitorFrame(picture, marks, analysis.histogram, frame.boxes)
+    }
+
+    private companion object {
+        /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
+        const val DEFAULT_SUBJECT = 0.25f
     }
 }
