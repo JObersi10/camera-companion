@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
@@ -193,6 +194,21 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[SUBJECT_LOCK] = isOn }
     }
 
+    /** Whether the gimbal that was used last is connected as soon as it is nearby. */
+    val isGimbalAutomatic: Flow<Boolean> = store.data.map { it[GIMBAL_AUTOMATIC] != false }.distinctUntilChanged()
+
+    suspend fun setGimbalAutomatic(isOn: Boolean) {
+        store.edit { it[GIMBAL_AUTOMATIC] = isOn }
+    }
+
+    val lastGimbal: Flow<GimbalDevice?> = store.data.map { saved ->
+        saved[LAST_GIMBAL]?.split('\n', limit = 2)?.takeIf { it.size == 2 }?.let { (id, name) -> GimbalDevice(id, name, isKnownToWork = true) }
+    }.distinctUntilChanged()
+
+    suspend fun setLastGimbal(device: GimbalDevice) {
+        store.edit { it[LAST_GIMBAL] = "${device.id}\n${device.name}" }
+    }
+
     val isRaisedHandOn: Flow<Boolean> = store.data.map { it[RAISED_HAND] == true }
 
     suspend fun setRaisedHand(isOn: Boolean) {
@@ -274,6 +290,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val HISTOGRAM = booleanPreferencesKey("monitor_histogram")
         val BOXES = booleanPreferencesKey("monitor_boxes")
         val AUTO_IMPORT = booleanPreferencesKey("auto_import")
+        val GIMBAL_AUTOMATIC = booleanPreferencesKey("gimbal_automatic")
+        val LAST_GIMBAL = stringPreferencesKey("last_gimbal")
         val GUIDE = stringPreferencesKey("monitor_guide")
         val FALSE_COLOR = booleanPreferencesKey("monitor_false_color")
         val WAVEFORM = booleanPreferencesKey("monitor_waveform")

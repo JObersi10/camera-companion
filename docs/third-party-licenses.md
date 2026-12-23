@@ -15,7 +15,7 @@ sends anything anywhere. See [CONTRIBUTING](../CONTRIBUTING.md).
 | [metadata-extractor](https://github.com/drewnoakes/metadata-extractor) | Apache-2.0 | Everything that is written in a file |
 | [ExifTool](https://exiftool.org), its list of Sony lenses and where Sony hides the shutter count | GPL or Artistic | Photo details |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | Running neural networks |
-| [MediaPipe](https://github.com/google-ai-edge/mediapipe) | Apache-2.0 | Raised hands, selecting what was tapped |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) | Apache-2.0 | Raised hands, finding people, selecting what was tapped |
 
 libheif, libde265 and LibRaw are unmodified. [CMakeLists.txt](../media/src/main/cpp/CMakeLists.txt) downloads their
 official releases and checks them against a checksum, so anyone can build the app with other versions of them.
@@ -34,6 +34,7 @@ They run on the phone. No picture leaves it.
 | `skyseg.onnx` | [Sky segmentation](https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing), © 2021 xiongzhu666, [converted](../tools/convert_sky_network.py) | MIT | Selecting the sky |
 | `magic_touch.tflite` | [MediaPipe interactive segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter) | Apache-2.0 | Selecting what was tapped |
 | `gesture_recognizer.task` | [MediaPipe gesture recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) | Apache-2.0 | Raised hands |
+| `pose_landmarker_lite.task` | [MediaPipe pose landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) | Apache-2.0 | Telling people from things while following |
 
 ## Only for tests
 

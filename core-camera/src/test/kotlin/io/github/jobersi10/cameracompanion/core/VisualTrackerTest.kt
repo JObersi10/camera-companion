@@ -141,6 +141,57 @@ class VisualTrackerTest {
         assertNear(50f, 100f, back)
     }
 
+    /** Somebody whose shirt is the followed box, and whose head is above it. */
+    private fun body(x: Float, y: Float) = Body(
+        FocusBox(BoxKind.Face, false, x / WIDTH, (y - 25) / HEIGHT, 16f / WIDTH, 20f / HEIGHT), FocusBox(BoxKind.Tracking, false, x / WIDTH, y / HEIGHT, 40f / WIDTH, 40f / HEIGHT),
+    )
+
+    private fun people(vararg bodies: Body) = People(bodies.map { it.head }, isNew = true)
+
+    private fun startedOnSomebody(x: Float) = VisualTracker().apply {
+        isLocked = true
+        start(Scene().put(subject, x, 100f).picture(), x / WIDTH, 100f / HEIGHT, 40f / WIDTH, 40f / HEIGHT, body(x, 100f))
+    }
+
+    @Test
+    fun `when somebody was chosen, a thing that looks just like them is not followed`() {
+        val tracker = startedOnSomebody(80f)
+        repeat(10) { assertNear(80f, 100f, tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f)))) }
+        // They are gone, and their jacket hangs on a chair.
+        repeat(60) { assertNull(tracker.update(Scene().put(subject, 200f, 100f).picture(), people = people())) }
+        val back = (1..15).firstNotNullOfOrNull { tracker.update(Scene().put(subject, 200f, 100f).put(subject, 60f, 100f).picture(), people = people(body(60f, 100f))) }
+        assertNear(60f, 100f, back, tolerance = 8f)
+    }
+
+    @Test
+    fun `somebody on a poster is not taken for the one who was lost`() {
+        val tracker = startedOnSomebody(80f)
+        fun scene() = Scene().put(subject, 220f, 100f)
+        repeat(40) { assertNear(80f, 100f, tracker.update(scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f), body(220f, 100f)))) }
+        repeat(60) { assertNull(tracker.update(scene().picture(), people = people(body(220f, 100f)))) }
+        assertNotNull((1..15).firstNotNullOfOrNull { tracker.update(scene().put(subject, 120f, 100f).picture(), people = people(body(120f, 100f), body(220f, 100f))) })
+    }
+
+    @Test
+    fun `whoever was chosen may come back to where they were before`() {
+        val tracker = startedOnSomebody(80f)
+        // Back and forth, so that they were seen at every place many times.
+        for (step in 0..150) {
+            val x = 160f + 80 * kotlin.math.sin(step / 12f - 1.57f)
+            tracker.update(Scene().put(subject, x, 100f).picture(), people = people(body(x, 100f)))
+        }
+        repeat(30) { tracker.update(Scene().picture(), people = people()) }
+        val back = (1..15).firstNotNullOfOrNull { tracker.update(Scene().put(subject, 160f, 100f).picture(), people = people(body(160f, 100f))) }
+        assertNear(160f, 100f, back, tolerance = 8f)
+    }
+
+    @Test
+    fun `a chosen thing is followed as before, whoever walks by`() {
+        val tracker = started(x = 80f).apply { isLocked = true }
+        repeat(60) { assertNear(80f, 100f, tracker.update(Scene().put(subject, 80f, 100f).put(other, 200f, 100f).picture(), people = people(body(200f, 100f)))) }
+        assertEquals(false, tracker.isPerson)
+    }
+
     @Test
     fun `whoever stepped out is recognised while the camera turns to them, wherever they are`() {
         val tracker = started(x = 250f).apply { isLocked = true }

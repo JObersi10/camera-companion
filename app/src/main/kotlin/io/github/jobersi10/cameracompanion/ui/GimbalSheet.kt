@@ -137,6 +137,17 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
             }
             if (state == GimbalState.Ready && report.isStuck) Problem(R.string.gimbal_stuck)
             if (state == GimbalState.Ready && report.refusedCenter) Problem(R.string.gimbal_center_refused)
+            val isAutomatic by viewModel.isGimbalAutomatic.collectAsStateWithLifecycle()
+            Row(
+                Modifier.fillMaxWidth().toggleable(isAutomatic, role = Role.Switch, onValueChange = viewModel::setGimbalAutomatic),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text(stringResource(R.string.gimbal_automatic), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.gimbal_automatic_body), style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(isAutomatic, onCheckedChange = null)
+            }
             when (state) {
                 GimbalState.Ready -> {
                     // Always in the same place, so that waking it up is as easy to find as putting it to sleep.

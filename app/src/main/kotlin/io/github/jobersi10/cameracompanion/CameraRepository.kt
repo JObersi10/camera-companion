@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion
 
+import android.os.PowerManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -30,6 +31,7 @@ import io.github.jobersi10.cameracompanion.core.takes.matchClips
 import io.github.jobersi10.cameracompanion.edit.EditStore
 import io.github.jobersi10.cameracompanion.edit.MaskFinder
 import io.github.jobersi10.cameracompanion.edit.PartFinder
+import io.github.jobersi10.cameracompanion.gestures.BodyFinder
 import io.github.jobersi10.cameracompanion.gestures.HandFinder
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
 import io.github.jobersi10.cameracompanion.gopro.GoProClient
@@ -120,6 +122,10 @@ class CameraRepository(
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
     fun createSubjectFinder() = SubjectFinder(context)
     fun createHandFinder(): (Bitmap) -> List<OpenHand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
+    fun createBodyFinder() = BodyFinder(context)
+
+    /** Android slows everything down soon, so the app should do less before that. */
+    val isHot get() = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let { it.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE } == true
     val gimbal: Gimbal = testGimbal ?: DjiGimbal(context, scope)
     val gpsLink = SonyLocationLink(context)
     private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice, preferences.importSize) {

@@ -169,11 +169,13 @@ class SubjectTrackerTest {
     }
 
     @Test
-    fun `never goes up or down after somebody it does not see`() {
+    fun `never goes up after somebody it does not see, but back down`() {
         for (step in 0..12) follow(box(0.7f, 0.5f - step * 0.03f), frames = 1)
         // It may glide on for half a second.
         follow(frames = 10)
-        repeat(40) { assertEquals(0f, follow(frames = 1).tilt, 0.001f) }
+        // Then only back to where it was before it went up.
+        val tilts = (1..150).map { follow(frames = 1).tilt }
+        assertTrue("$tilts", tilts.all { it in -0.21f..0.001f } && tilts.any { it < 0f } && tilts.last() == 0f)
     }
 
     @Test
@@ -217,7 +219,7 @@ class SubjectTrackerTest {
     }
 
     /** Like [chase], but it also sees the background move, and the subject paces up and down all the time. */
-    private fun calibrated(width: Float, late: Float, seconds: Int = 24): Pair<SubjectTracker, List<Float>> {
+    private fun calibrated(width: Float, late: Float, seconds: Int = 24, since: Long = 1_000L): Pair<SubjectTracker, List<Float>> {
         val tracker = SubjectTracker()
         val seen = ArrayDeque(List((late * 30).toInt()) { 0.5f to 0f })
         var subject = 0.5f
@@ -228,10 +230,18 @@ class SubjectTrackerTest {
             if (frame == (seconds - 6) * 30) subject += 0.3f
             seen.addLast(subject - aim to aim)
             val (x, turned) = seen.removeFirst()
-            tracker.onBackground(Framing(-turned, 0f), 1_000L + frame * 33)
-            aim += tracker.follow(box(x).takeIf { x in 0f..1f }, 1_000L + frame * 33).pan * width / 30
+            tracker.onBackground(Framing(-turned, 0f), since + frame * 33)
+            aim += tracker.follow(box(x).takeIf { x in 0f..1f }, since + frame * 33).pan * width / 30
             subject - aim
         }
+    }
+
+    @Test
+    fun `steers just as well on a phone that was switched on for months`() {
+        val (fresh, places) = calibrated(1.7f, 0.9f)
+        val (old, later) = calibrated(1.7f, 0.9f, since = 90L * 24 * 60 * 60 * 1_000)
+        assertEquals(fresh.learned, old.learned)
+        places.zip(later).forEach { (a, b) -> assertEquals(a, b, 0.001f) }
     }
 
     @Test

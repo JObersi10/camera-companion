@@ -18,14 +18,14 @@ class EyeAim {
         isKnown = false
     }
 
-    /** [faces] may be a bit older than [subject]. The tap may have hit a shirt, so the face can also lie above the box. */
-    fun onFaces(faces: List<FocusBox>, subject: FocusBox, nowMillis: Long) {
+    /** [isExact] says that [faces] and [subject] come from the same picture. Otherwise [faces] may be a bit older than [subject]. The tap may have hit a shirt, so the face can also lie above the box. */
+    fun onFaces(faces: List<FocusBox>, subject: FocusBox, nowMillis: Long, isExact: Boolean = false) {
         val face = faces.filter {
             abs(it.centerX - subject.centerX) < subject.width * 0.8f && it.centerY - subject.centerY in -subject.height * 1.6f..subject.height * 0.6f
         }.minByOrNull { abs(it.centerX - subject.centerX) + abs(it.centerY - subject.centerY) } ?: return
         val newX = face.centerX - subject.centerX
         val newY = face.centerY - face.height * EYES_ABOVE - subject.centerY
-        val share = if (isKnown) 0.3f else 1f
+        val share = if (!isKnown) 1f else if (isExact) 0.7f else 0.3f
         x += (newX - x) * share
         y += (newY - y) * share
         isKnown = true
@@ -45,6 +45,6 @@ class EyeAim {
     private companion object {
         /** Part of the height of a face from its middle up to the eyes. */
         const val EYES_ABOVE = 0.125f
-        const val MEMORY_MILLIS = 2_000L
+        const val MEMORY_MILLIS = 4_000L
     }
 }

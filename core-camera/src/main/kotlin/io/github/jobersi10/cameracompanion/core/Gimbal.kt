@@ -43,6 +43,9 @@ interface Gimbal {
     /** Looks for gimbals until one is chosen or the time is up. */
     fun search()
     fun connect(device: GimbalDevice)
+
+    /** Returns once this gimbal announces itself nearby. Until then nothing shows that it is waited for. */
+    suspend fun waitFor(device: GimbalDevice)
     fun disconnect()
 
     /**

@@ -222,8 +222,10 @@ private fun DrawScope.drawTracking(tracking: TrackingState) {
     drawLine(TrackingOrange, target - Offset(arm, 0f), target + Offset(arm, 0f), stroke)
     drawLine(TrackingOrange, target - Offset(0f, arm), target + Offset(0f, arm), stroke)
     val subject = tracking.subject ?: return
-    val box = Size(subject.width * size.width, subject.height * size.height)
-    val center = Offset(subject.centerX * size.width, subject.centerY * size.height)
+    // Of somebody, only the face is shown, because that is what is centred and focused on. The shoulders only help to hold on to them.
+    val eyes = tracking.eyes
+    val box = if (eyes == null) Size(subject.width * size.width, subject.height * size.height) else (subject.width * size.width * 0.42f).let { Size(it, it * 1.25f) }
+    val center = if (eyes == null) Offset(subject.centerX * size.width, subject.centerY * size.height) else Offset(eyes.x * size.width, eyes.y * size.height + box.height * 0.08f)
     drawRoundRect(
         TrackingOrange, center - Offset(box.width / 2, box.height / 2), box,
         CornerRadius(6.dp.toPx()), Stroke(4.dp.toPx()),

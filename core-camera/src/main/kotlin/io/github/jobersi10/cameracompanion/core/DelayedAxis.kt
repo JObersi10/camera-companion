@@ -43,7 +43,7 @@ internal class DelayedAxis {
 
     /** [moved] is the way of the background since the beginning, in the same direction as the distance of the subject. */
     fun background(moved: Float, millis: Long) {
-        val time = millis / 1000f
+        val time = seconds(millis)
         if (behind.isNotEmpty() && time - behind.last().time > GAP) behind.clear()
         behind += Sample(time, moved, moved)
         while (time - behind.first().time > MEMORY) behind.removeFirst()
@@ -74,12 +74,23 @@ internal class DelayedAxis {
         own = 0f
     }
 
+    private var zeroMillis = -1L
+
+    /** Since it was first used. Phones count from when they were switched on, which is too coarse for a Float after some days. */
+    private fun seconds(millis: Long): Float {
+        if (zeroMillis < 0) zeroMillis = millis
+        return (millis - zeroMillis) / 1000f
+    }
+
     /** What was told to the gimbal, also when it was not worked out here. */
     fun order(speed: Float, millis: Long) {
-        val time = millis / 1000f
+        val time = seconds(millis)
         orders += Order(time, turned(time), speed)
         while (orders.size > 2 && time - orders.first().time > MEMORY + LONGEST_DELAY + 1) orders.removeFirst()
     }
+
+    /** How far it was told to turn until then, in seconds at full speed. */
+    fun turnedUntil(millis: Long) = turned(seconds(millis))
 
     private fun turned(time: Float): Float {
         val index = orders.indexOfLast { it.time <= time }
@@ -89,7 +100,7 @@ internal class DelayedAxis {
 
     /** [distance] is how far the subject was from its place when the picture was made. Returns the speed that brings it there. */
     fun speedFor(distance: Float, limit: Float, millis: Long): Float {
-        val time = millis / 1000f
+        val time = seconds(millis)
         if (seen.isNotEmpty() && time - seen.last().time > GAP) forgetSubject()
         if (seen.isEmpty()) since = time
         seen += Sample(time, distance, behind.lastOrNull()?.takeIf { it.time == time }?.distance)

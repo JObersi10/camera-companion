@@ -13,7 +13,7 @@ edits them. Start here, then read [ROADMAP.md](ROADMAP.md) for what is open and
 | `camera-sony`, `camera-gopro`, `camera-blackmagic` | One brand each, behind `CameraClient` | `camera-link` |
 | `gimbal-dji` | DJI RS gimbals over Bluetooth | `core-camera` |
 | `tracking` | Neural networks on ONNX Runtime: following a subject, cutting it out | `core-camera` |
-| `gestures` | MediaPipe: raised hands, selecting what was tapped. Google's statistics are removed here | `core-camera` |
+| `gestures` | MediaPipe: raised hands, finding people, selecting what was tapped. Google's statistics are removed here | `core-camera` |
 | `media` | JPEG, HIF and RAW decoding (C++ with libheif, libde265 and LibRaw), metadata | – |
 | `app` | Screens in Jetpack Compose, the photo editor in `edit/`, the video player in `video/` | all |
 

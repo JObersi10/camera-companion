@@ -98,6 +98,7 @@ class PhotoSeriesTest {
         }
         override fun search() = Unit
         override fun connect(device: GimbalDevice) = Unit
+        override suspend fun waitFor(device: GimbalDevice) = Unit
         override fun disconnect() = Unit
         override fun move(pan: Float, tilt: Float) = Unit
         override fun center() = Unit

@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -17,7 +18,9 @@ import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.with
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -54,6 +57,35 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         mutableFound.value = emptyList()
         scan(adapter)
         if (mutableFound.value.isEmpty()) GimbalState.NotFound else GimbalState.Off
+    }
+
+    override suspend fun waitFor(device: GimbalDevice) {
+        val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: awaitCancellation()
+        val seen = CompletableDeferred<Unit>()
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                seen.complete(Unit)
+            }
+        }
+        val filter = ScanFilter.Builder().setDeviceAddress(device.id).build()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build()
+        // Android stops apps that begin to look too often, so a gimbal that refuses is not tried without a pause.
+        delay(PAUSE_MILLIS)
+        try {
+            scanner.startScan(listOf(filter), settings, callback)
+            seen.await()
+        } catch (error: SecurityException) {
+            Log.i(TAG, "Not allowed to look for the gimbal", error)
+            awaitCancellation()
+        } finally {
+            try {
+                scanner.stopScan(callback)
+            } catch (error: SecurityException) {
+                Log.i(TAG, "The search ended by itself", error)
+            } catch (error: IllegalStateException) {
+                Log.i(TAG, "Bluetooth was switched off", error)
+            }
+        }
     }
 
     override fun connect(device: GimbalDevice) = start(GimbalState.Connecting) { run(it.getRemoteDevice(device.id)) }
@@ -216,6 +248,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         val GIMBAL_NAME = Regex("""^(DJI[ -]?)?(RS|RSC|RONIN)[ -]?[A-Z0-9]""", RegexOption.IGNORE_CASE)
         val KNOWN_NAME = Regex("""^DJI RS ?4 ?MINI""", RegexOption.IGNORE_CASE)
         const val SEARCH_MILLIS = 12_000L
+        const val PAUSE_MILLIS = 2_000L
         const val INTERVAL_MILLIS = 66L
         const val CALIBRATION_SILENCE_MILLIS = 20_000L
         const val STALE_MILLIS = 400L

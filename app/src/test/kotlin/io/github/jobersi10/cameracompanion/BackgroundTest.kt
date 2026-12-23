@@ -107,6 +107,39 @@ class BackgroundTest {
     }
 
     @Test
+    fun `following goes on in the other menus of the app if it is wanted`() {
+        val client = ScriptedClient()
+        val repository = CameraRepository(context, client, ScriptedGimbal(), ScriptedSetup()) { emptyList() }
+        val camera = CameraViewModel(repository)
+        fun wait(isOn: Boolean) {
+            repeat(60) {
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+            assertEquals(isOn, repository.unseenLive.isOn.value)
+        }
+        client.state.value = ConnectionState.Connected(CameraDevice("AA:BB", "My camera", isPaired = true), CameraCapabilities(true, true, true, true))
+        val screen = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        assertTrue(repository.isVisible.value)
+        camera.isLiveViewShown = true
+        camera.setTracking(true)
+        camera.isLiveViewShown = false
+        // Another test may have left it on.
+        camera.setLeaveMode(LeaveMode.Stop)
+        wait(isOn = false)
+        camera.setLeaveMode(LeaveMode.KeepGoing)
+        wait(isOn = true)
+        // Back on the live view, the screen shows it by itself again.
+        camera.isLiveViewShown = true
+        wait(isOn = false)
+        camera.isLiveViewShown = false
+        wait(isOn = true)
+        camera.setTracking(false)
+        wait(isOn = false)
+        screen.pause().stop().destroy()
+    }
+
+    @Test
     fun `the small window has a shape that Android accepts`() {
         assertEquals(Rational(3, 2), windowShape(1024 to 683 - 1).let { if (it.toFloat() in 1.49f..1.51f) Rational(3, 2) else it })
         listOf(4000 to 1000, 1000 to 4000, 0 to 0, 1920 to 1080).forEach { assertTrue(windowShape(it).toFloat() in 1 / 2.39f..2.39f) }

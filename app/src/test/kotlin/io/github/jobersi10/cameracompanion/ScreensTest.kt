@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
@@ -97,6 +98,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -653,6 +655,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `the gimbal of last time connects when it is nearby, but not after it was disconnected by hand`() {
+        connect()
+        val repository = show()
+        runBlocking { repository.preferences.setLastGimbal(GimbalDevice("1", "DJI RS4 MINI", true)) }
+        waitForPicture()
+        assertEquals(GimbalState.Off, gimbal.state.value)
+        gimbal.isNearby.value = true
+        compose.waitUntil(10_000) { gimbal.state.value == GimbalState.Ready }
+        openGimbal()
+        compose.onNodeWithText("Connect automatically").assertIsOn()
+        save("gimbal-automatic")
+        compose.onNodeWithText("Disconnect").performScrollTo().performClick()
+        compose.waitForIdle()
+        Thread.sleep(500)
+        compose.waitForIdle()
+        assertEquals(GimbalState.Off, gimbal.state.value)
+    }
+
+    @Test
     fun `gimbal follows the tracked subject to the chosen place`() {
         connect()
         show()
@@ -1059,7 +1080,14 @@ internal class ScriptedGimbal : Gimbal {
         state.value = GimbalState.Ready
     }
 
-    override fun disconnect() = Unit
+    val isNearby = MutableStateFlow(false)
+    override suspend fun waitFor(device: GimbalDevice) {
+        isNearby.first { it }
+    }
+
+    override fun disconnect() {
+        if (isNearby.value) state.value = GimbalState.Off
+    }
     override fun move(pan: Float, tilt: Float) {
         moves += pan to tilt
     }

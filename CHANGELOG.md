@@ -22,6 +22,13 @@ What changed for people who use the app. Technical details are in the
 - Following measures by the background how late the picture is and how far the gimbal turns, and then centres faster
 - While following, the camera focuses on the subject again when it focused on something else
 - Slow, normal and fast differ in how eagerly the gimbal follows, not only in the highest speed
+- Following stays precise on a phone that was not restarted for days, uses less memory, and does less when the phone gets hot
+- With "Keep following without a picture", the gimbal also follows while another menu of the app is open
+- Somebody who is followed is centred and focused on by the eyes. Head and shoulders only help to hold on to them
+- The gimbal used last connects by itself while the app is open, which can be switched off
+- The gimbal can no longer get one more push just after following was switched off
+- When somebody is tapped, only people are taken for them, and nobody on a poster. Things are followed as before
+- The frame disappears as soon as the subject is lost
 - Following remembers what else in the room looks like the subject, and does not take it for the subject later
 - The gimbal no longer goes up or down when it lost the subject
 - The gimbal no longer turns past somebody who stopped right beside the picture, and recognises them anywhere in it

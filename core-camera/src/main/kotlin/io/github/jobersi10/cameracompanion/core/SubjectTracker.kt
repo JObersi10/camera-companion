@@ -46,9 +46,10 @@ class SubjectTracker {
     var aimedAt: Framing? = null
         private set
 
-    /** Faces, given the way the picture is shown. If one belongs to the subject, its eyes are aimed at. */
-    fun onFaces(faces: List<FocusBox>, nowMillis: Long) {
-        subject?.let { aim.onFaces(faces, it, nowMillis) }
+    /** Faces, given the way the picture is shown. If one belongs to the subject, its eyes are aimed at.
+     *  [subjectThen] is where the subject was in the very picture the faces were found in. */
+    fun onFaces(faces: List<FocusBox>, nowMillis: Long, subjectThen: FocusBox? = null) {
+        (subjectThen ?: subject)?.let { aim.onFaces(faces, it, nowMillis, isExact = subjectThen != null) }
     }
 
     private val panAxis = DelayedAxis()
@@ -65,10 +66,17 @@ class SubjectTracker {
         }
     }
 
+    /** Whether the subject stands about where it should be, and the gimbal hardly turns. */
+    val isCalm get() = max(abs(speed.pan), abs(speed.tilt)) < 0.05f && max(abs(panAxis.distanceNow), abs(tiltAxis.distanceNow)) < 0.12f
+
     /** Where the subject is by now, although the picture is late. Null while it moves too fast to say. */
     val placeNow: Framing?
         get() = Framing(framing.x + panAxis.distanceNow, framing.y - tiltAxis.distanceNow)
-            .takeIf { aimedAt != null && max(abs(panAxis.ownSpeed), abs(tiltAxis.ownSpeed)) < CALM_SPEED && it.x in 0.03f..0.97f && it.y in 0.03f..0.97f }
+            .takeIf { place ->
+                val seen = aimedAt ?: return null
+                // While the gimbal is still on its way, a guess would focus beside them.
+                max(abs(panAxis.ownSpeed), abs(tiltAxis.ownSpeed)) < CALM_SPEED && distance(seen, place) < SURE_PLACE && place.x in 0.03f..0.97f && place.y in 0.03f..0.97f
+            }
 
     /** What was learned about the gimbal and the lens, for the log. */
     val learned get() = "%.1f/%.2f s %.1f/%.2f s, sure %.1f %.1f".format(java.util.Locale.ROOT, panAxis.reach, panAxis.delay, tiltAxis.reach, tiltAxis.delay, panAxis.trust, tiltAxis.trust)
@@ -143,9 +151,11 @@ class SubjectTracker {
                 // Whatever turns up later is probably something else, so the user has to choose again.
                 if (lastSeenMillis != 0L && missingMillis > GIVE_UP_MILLIS) isWaiting = true
             }
+            if (missingMillis in PURSUE_MILLIS..SEARCH_MILLIS) speed = speed.copy(tilt = backDown(nowMillis))
             remember(nowMillis)
             return speed
         }
+        wayUp = null
         updateVelocity(found, nowMillis)
         subject = found
         position = Framing(found.centerX, found.centerY)
@@ -159,6 +169,15 @@ class SubjectTracker {
         )
         remember(nowMillis)
         return speed
+    }
+
+    private var wayUp: Float? = null
+
+    /** Just before somebody is lost, the gimbal often went up after something else. Going back shows more of the room, and them. */
+    private fun backDown(nowMillis: Long): Float {
+        val before = wayUp ?: tiltAxis.turnedUntil(lastSeenMillis - BEFORE_MILLIS).also { wayUp = it }
+        val tooHigh = tiltAxis.turnedUntil(nowMillis) - before
+        return if (tooHigh < 0.02f) 0f else -min(min(maxSpeed, SEARCH_SPEED), tooHigh * 3)
     }
 
     private fun remember(nowMillis: Long) {
@@ -257,6 +276,7 @@ class SubjectTracker {
         return isStillPlaceFixed
     }
 
+    private fun distance(a: Framing, b: Framing) = hypot(a.x - b.x, a.y - b.y)
     private fun distance(box: FocusBox, to: Framing) = hypot(box.centerX - to.x, box.centerY - to.y)
 
     private fun contains(box: FocusBox, point: Framing) =
@@ -264,12 +284,14 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
-        const val CALM_SPEED = 0.2f
+        const val CALM_SPEED = 0.15f
+        const val SURE_PLACE = 0.06f
         const val SLOW = 0.1f
         const val EDGE = 0.06f
         const val PURSUE_MILLIS = 1_500L
         const val SEARCH_MILLIS = 6_000L
         const val SEARCH_SPEED = 0.2f
+        const val BEFORE_MILLIS = 1_500L
         const val PURSUIT_SPEED = 0.5f
         const val STEP_OUT_SPEED = 0.2f
         const val GLIDE_MILLIS = 500L

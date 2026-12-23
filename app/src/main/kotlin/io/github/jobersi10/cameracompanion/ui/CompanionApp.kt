@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.ConnectionState
@@ -96,6 +97,10 @@ fun CompanionApp(
     var isSetupOpen by rememberSaveable { mutableStateOf(false) }
     val states = rememberSaveableStateHolder()
     val connection by camera.connection.collectAsStateWithLifecycle()
+    LifecycleStartEffect(camera) {
+        camera.setOpen(true)
+        onStopOrDispose { camera.setOpen(false) }
+    }
     // The cameras page can be opened while a camera stays connected.
     var isListOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(connection) { if (connection is ConnectionState.Connecting) isListOpen = false }

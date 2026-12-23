@@ -33,4 +33,22 @@ class EyeAimTest {
         aim.onFaces(listOf(face(0.8f, 0.4f), face(0.51f, 0.35f)), shirt, 0)
         assertEquals(0.33f, aim.of(shirt, 0).y, 0.001f)
     }
+
+    @Test
+    fun `stays on the eyes of somebody who walks, although people are found a little late`() {
+        val aim = EyeAim()
+        // The frame around the shoulders wobbles. The eyes are 0.2 above its middle, and the finder is three pictures late.
+        fun eyes(step: Int) = Framing(0.2f + step * 0.012f, 0.4f)
+        fun frame(step: Int) = FocusBox(BoxKind.Tracking, true, eyes(step).x + (step % 4 - 1.5f) * 0.01f, 0.6f, 0.3f, 0.5f)
+        for (step in 0..45) {
+            if (step >= 3 && step % 3 == 0) {
+                val then = step - 3
+                aim.onFaces(listOf(FocusBox(BoxKind.Face, false, eyes(then).x, eyes(then).y + 0.25f * 0.125f, 0.15f, 0.25f)), frame(then), step * 33L, isExact = true)
+            }
+            if (step < 6) continue
+            val point = aim.of(frame(step), step * 33L)
+            assertEquals("$step", eyes(step).x, point.x, 0.035f)
+            assertEquals("$step", eyes(step).y, point.y, 0.01f)
+        }
+    }
 }
