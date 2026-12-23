@@ -13,6 +13,7 @@ import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 enum class FrameGuide(val label: String, val ratio: Float) {
@@ -117,6 +118,29 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     suspend fun setAutoImport(isOn: Boolean) {
         store.edit { it[AUTO_IMPORT] = isOn }
+    }
+
+    val backgroundMode: Flow<BackgroundMode> = store.data.map { saved ->
+        BackgroundMode.entries.firstOrNull { it.name == saved[BACKGROUND_MODE] } ?: BackgroundMode.Dynamic
+    }.distinctUntilChanged()
+
+    suspend fun setBackgroundMode(mode: BackgroundMode) {
+        store.edit { it[BACKGROUND_MODE] = mode.name }
+    }
+
+    /** Whether new photos are fetched as soon as the camera is switched on, without opening the app. */
+    val isBackgroundImportOn: Flow<Boolean> = store.data.map { it[BACKGROUND_IMPORT] == true }
+
+    suspend fun setBackgroundImport(isOn: Boolean) {
+        store.edit { it[BACKGROUND_IMPORT] = isOn }
+    }
+
+    /** When the newest photo was taken that an import in the background has fetched from this camera. */
+    suspend fun lastImported(cameraId: String): Long? =
+        store.data.first()[LAST_IMPORTED].orEmpty().firstOrNull { it.substringBefore('|') == cameraId }?.substringAfter('|')?.toLongOrNull()
+
+    suspend fun setLastImported(cameraId: String, takenAtMillis: Long) {
+        store.edit { it[LAST_IMPORTED] = it[LAST_IMPORTED].orEmpty().filterNot { entry -> entry.substringBefore('|') == cameraId }.toSet() + "$cameraId|$takenAtMillis" }
     }
 
     val shutterMode: Flow<ShutterMode> = store.data.map { saved ->
@@ -247,6 +271,9 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val GROUP_BURSTS = booleanPreferencesKey("group_bursts")
         val LOCATION_CAMERAS = stringSetPreferencesKey("location_cameras")
         val LOCATION = booleanPreferencesKey("location")
+        val BACKGROUND_MODE = stringPreferencesKey("background_mode")
+        val BACKGROUND_IMPORT = booleanPreferencesKey("background_import")
+        val LAST_IMPORTED = stringSetPreferencesKey("last_imported")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")
     }

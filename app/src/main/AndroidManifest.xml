@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- So that locations start by themselves when the camera is switched on. Works without, but then takes a tap. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Only for spoken notes, which Android turns into text on the phone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -55,6 +58,15 @@
             android:name=".GpsTaggingService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
+        <receiver android:name=".CameraSeenReceiver" android:exported="false" />
+        <!-- Open for Android itself. All it does is to look for cameras again. -->
+        <receiver android:name=".WakeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.shared"

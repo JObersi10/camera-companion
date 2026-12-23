@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         openedPhotos = photosIn(intent)
+        if (savedInstanceState == null) connectFrom(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { (application as CompanionApplication).cameras.resumeLocationTagging() }
         }
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        connectFrom(intent)
         photosIn(intent).takeIf { it.isNotEmpty() }?.let { openedPhotos = it }
     }
 
@@ -110,6 +112,11 @@ class MainActivity : ComponentActivity() {
         fun stick(axis: Int) = event.getAxisValue(axis).let { if (abs(it) < DEAD_ZONE) 0f else it }
         camera.steerGimbal(stick(MotionEvent.AXIS_X), -stick(MotionEvent.AXIS_Y))
         return true
+    }
+
+    private fun connectFrom(intent: Intent) {
+        val id = intent.getStringExtra(CameraNotifier.EXTRA_CONNECT) ?: return
+        lifecycleScope.launch { (application as CompanionApplication).cameras.connectKnown(id) }
     }
 
     private fun photosIn(intent: Intent): List<Uri> =

@@ -922,14 +922,18 @@ class ScreensTest {
         save("library")
         openTab("Settings")
         waitFor("Import page")
-        compose.onNodeWithText("Photos only").performClick()
+        save("settings")
+        compose.onNodeWithText("Import by itself").assertExists()
+        compose.onNodeWithText("Not in the background").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Not in the background") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Import by itself").assertDoesNotExist()
+        compose.onNodeWithText("Photos only").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText("Photos only") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
-        save("settings")
-        compose.onNodeWithText("Dark").performClick()
+        compose.onNodeWithText("Dark").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("System").performClick()
+        compose.onNodeWithText("System").performScrollTo().performClick()
     }
 }
 

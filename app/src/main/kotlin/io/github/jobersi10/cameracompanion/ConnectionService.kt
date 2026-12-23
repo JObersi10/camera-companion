@@ -4,12 +4,15 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.ui.describe
 import kotlinx.coroutines.Job
@@ -19,6 +22,8 @@ import kotlinx.coroutines.launch
 class ConnectionService : LifecycleService() {
     private val cameras get() = (application as CompanionApplication).cameras
     private var watcher: Job? = null
+    private var importing: Job? = null
+    private var lastCamera: CameraDevice? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -31,6 +36,7 @@ class ConnectionService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         show(cameras.client.state.value)
         if (intent?.action == ACTION_DISCONNECT) cameras.disconnect()
+        intent?.getStringExtra(EXTRA_IMPORT)?.let { id -> if (importing?.isActive != true) importing = lifecycleScope.launch { importFrom(id) } }
         // Restarted per command, so a finished watcher never leaves the service running.
         watcher?.cancel()
         watcher = lifecycleScope.launch { watchConnection() }
@@ -40,12 +46,29 @@ class ConnectionService : LifecycleService() {
     private suspend fun watchConnection() {
         cameras.client.state.collect { state ->
             val isFinished = state is ConnectionState.Disconnected || state is ConnectionState.Failed
-            if (isFinished) {
+            if (state is ConnectionState.Connected) lastCamera = state.device
+            // Before an import, the connection has yet to begin.
+            if (isFinished && importing?.isActive == true) show(state)
+            else if (isFinished) {
+                if (importing == null) lastCamera?.let { cameras.background.onDisconnected(it) }
+                importing = null
+                lastCamera = null
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
             } else {
                 show(state)
             }
+        }
+    }
+
+    private suspend fun importFrom(id: String) {
+        val count = cameras.importNew(id)
+        val text = if (count == null) R.string.background_import_failed else if (count == 0) R.string.background_import_nothing else null
+        // Finished imports have a notification of their own.
+        if (text != null) Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        if (cameras.client.state.value.isOver) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
     }
 
@@ -71,7 +94,7 @@ class ConnectionService : LifecycleService() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_camera)
             .setContentTitle(device?.name ?: getString(R.string.app_name))
-            .setContentText(state.describe(resources))
+            .setContentText(if (state.isOver) getString(R.string.background_import_running) else state.describe(resources))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -80,9 +103,12 @@ class ConnectionService : LifecycleService() {
             .build()
     }
 
-    private companion object {
-        const val CHANNEL = "connection"
-        const val NOTIFICATION_ID = 1
-        const val ACTION_DISCONNECT = "disconnect"
+    companion object {
+        private const val CHANNEL = "connection"
+        private const val NOTIFICATION_ID = 1
+        private const val ACTION_DISCONNECT = "disconnect"
+        private const val EXTRA_IMPORT = "import"
+
+        fun importIntent(context: Context, id: String): Intent = Intent(context, ConnectionService::class.java).putExtra(EXTRA_IMPORT, id)
     }
 }

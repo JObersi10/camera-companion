@@ -1,9 +1,12 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,7 +47,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jobersi10.cameracompanion.BackgroundCameras
+import io.github.jobersi10.cameracompanion.BackgroundMode
 import io.github.jobersi10.cameracompanion.ImportChoice
 import io.github.jobersi10.cameracompanion.ImportSize
 import io.github.jobersi10.cameracompanion.R
@@ -87,6 +93,7 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                     }
                 }
             }
+            Group(R.string.settings_background) { BackgroundSettings(viewModel) }
             Group(R.string.settings_theme) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
                     Theme.entries.forEachIndexed { index, option ->
@@ -162,6 +169,34 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                 }
             }
         }
+    }
+}
+
+/** What happens while the app is closed. */
+@Composable
+private fun BackgroundSettings(viewModel: LibraryViewModel) {
+    val context = LocalContext.current
+    val mode by viewModel.backgroundMode.collectAsStateWithLifecycle()
+    val imports by viewModel.isBackgroundImportOn.collectAsStateWithLifecycle()
+    val wantsLocation by viewModel.wantsLocation.collectAsStateWithLifecycle()
+    Choices(listOf(BackgroundMode.Dynamic, BackgroundMode.Always, BackgroundMode.Never), mode, viewModel::setBackgroundMode) {
+        when (it) {
+            BackgroundMode.Always -> R.string.background_always to R.string.background_always_body
+            BackgroundMode.Dynamic -> R.string.background_dynamic to R.string.background_dynamic_body
+            BackgroundMode.Never -> R.string.background_never to R.string.background_never_body
+        }
+    }
+    if (mode == BackgroundMode.Dynamic) SwitchRow(R.string.background_import, R.string.background_import_body, imports, viewModel::setBackgroundImport)
+    var isAllowed by remember { mutableStateOf(BackgroundCameras.canLocateInBackground(context)) }
+    LifecycleResumeEffect(Unit) {
+        isAllowed = BackgroundCameras.canLocateInBackground(context)
+        onPauseOrDispose { }
+    }
+    val request = rememberLauncherForActivityResult(RequestPermission()) { isAllowed = BackgroundCameras.canLocateInBackground(context) }
+    // Before Android 12, looking for Bluetooth devices counts as location too.
+    val needsIt = wantsLocation || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+    if (mode != BackgroundMode.Never && needsIt && !isAllowed) {
+        LinkRow(R.string.background_location, R.string.background_location_body) { request.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
     }
 }
 

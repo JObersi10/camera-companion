@@ -22,6 +22,25 @@ internal fun parseAdvertisement(data: ByteArray): CameraAdvertisement? {
     return CameraAdvertisement(readyToPair, poweredOn)
 }
 
+/**
+ * Data and mask that match a camera which says that it is on. The mark can stand in any of the first places, so
+ * there is one pattern for each.
+ */
+internal fun switchedOnPatterns(): List<Pair<ByteArray, ByteArray>> = (0 until MARK_PLACES).map { place ->
+    val mark = 6 + 3 * place
+    val data = ByteArray(mark + 2)
+    val mask = ByteArray(mark + 2)
+    SONY_CAMERA_PREFIX.copyInto(data)
+    mask.fill(-1, 0, SONY_CAMERA_PREFIX.size)
+    data[mark] = 0x21
+    mask[mark] = -1
+    data[mark + 1] = 0x40
+    mask[mark + 1] = 0x40
+    data to mask
+}
+
+private const val MARK_PLACES = 4
+
 internal enum class CameraWifiState { Off, Starting, On, Stopping }
 
 internal class CameraWifiStatus(val state: CameraWifiState, val error: Int) {

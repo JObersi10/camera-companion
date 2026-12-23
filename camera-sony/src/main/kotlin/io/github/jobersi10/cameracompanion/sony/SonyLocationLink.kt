@@ -24,13 +24,17 @@ import kotlinx.coroutines.withTimeoutOrNull
  * its photos. Independent of the Wi-Fi connection used for remote control.
  */
 class SonyLocationLink(private val context: Context) {
-    /** Runs until cancelled, waiting for the camera whenever it is off or out of range. */
-    suspend fun run(deviceId: String, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
+    /**
+     * Runs until cancelled, waiting for the camera whenever it is off or out of range. With [awaitCamera], it only
+     * tries once that returns. Otherwise it also links to cameras that are off, because their Bluetooth stays on.
+     */
+    suspend fun run(deviceId: String, position: StateFlow<Location?>, awaitCamera: (suspend () -> Unit)? = null, onLinked: (Boolean) -> Unit) {
         while (true) {
+            awaitCamera?.invoke()
             try {
                 context.requireBluetoothPermissions()
                 val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, onLinked)
+                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, isPatient = awaitCamera == null, onLinked)
             } catch (error: CameraException) {
                 Log.w(TAG, "Location link ended: ${error.failure}")
             } finally {
@@ -40,9 +44,11 @@ class SonyLocationLink(private val context: Context) {
         }
     }
 
-    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
+    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, isPatient: Boolean, onLinked: (Boolean) -> Unit) {
         sonyGatt(context, device).use { gatt ->
-            gatt.connect(waitForDevice = true)
+            gatt.connect(waitForDevice = isPatient)
+            // From here on the phone needs to know where it is.
+            onLinked(true)
             // Older cameras lack these two switches and accept positions straight away.
             gatt.write(LOCK, ENABLE)
             gatt.write(TRANSFER, ENABLE)
@@ -55,7 +61,6 @@ class SonyLocationLink(private val context: Context) {
                         locationPacket(fix.latitude, fix.longitude, Instant.now(), ZoneId.systemDefault(), includeZone)
                     if (gatt.write(LOCATION, packet)) {
                         failures = 0
-                        onLinked(true)
                     } else {
                         failures++
                     }

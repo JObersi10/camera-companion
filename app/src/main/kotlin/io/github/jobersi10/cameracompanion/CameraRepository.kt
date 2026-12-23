@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,8 +18,10 @@ import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraDiscovery
 import io.github.jobersi10.cameracompanion.core.CameraSetup
+import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.OpenHand
 import io.github.jobersi10.cameracompanion.core.takes.CardClip
@@ -52,10 +55,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val Context.dataStore by preferencesDataStore("cameras")
 
@@ -146,7 +151,17 @@ class CameraRepository(
         stored[MODELS].orEmpty().associate { it.substringBefore('|') to it.substringAfter('|') }
     }
 
+    val background = BackgroundCameras(context, scope, this)
+
+    /** Set while a time lapse or panorama goes on. */
+    @Volatile
+    var isSeriesRunning = false
+
+    /** True while leaving the camera would interrupt something. */
+    val isBusy get() = importer.state.value.isRunning || isMatching.value || client.status.value.isRecording || recorder.since.value != null || isSeriesRunning || gimbal.state.value == GimbalState.Ready
+
     init {
+        background.begin()
         scope.launch { autoImporter.run() }
         scope.launch { takes.run(client.state, client.status) }
         scope.launch { TransferNotifier(context).run(importer.state) }
@@ -180,6 +195,8 @@ class CameraRepository(
      */
     suspend fun resumeLocationTagging() {
         lastCamera.first()?.takeUnless { it.isGoPro || it.isBlackmagic }?.let { preferences.adoptOldLocationSwitch(it.id) }
+        // Asleep until a camera is there. Looking anew also finds one that was switched on before.
+        if (preferences.backgroundMode.first() == BackgroundMode.Dynamic) return background.refresh()
         val isWanted = preferences.locationCameras.first().isNotEmpty()
         if (isWanted && GpsTaggingService.states.value.isEmpty() && GpsTaggingService.hasPermissions(context)) {
             GpsTaggingService.start(context)
@@ -207,6 +224,66 @@ class CameraRepository(
         val found = matchClips(open, clips) { it + ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(it)).totalSeconds * 1000L }
         found.forEach { (id, clip) -> takes.change(id) { it.copy(clip = clip.name, details = clip.details) } }
         return found.size
+    }
+
+    /**
+     * Fetches what is new on the camera's card, and connects for it if necessary. Returns how many files were
+     * found, or null if the camera could not be read.
+     */
+    suspend fun importNew(id: String): Int? {
+        val camera = knownCameras.first().find { it.id == id } ?: return null
+        val current = client.state.value
+        val wasConnected = current is ConnectionState.Connected && current.device.id == id
+        // Somebody is using another camera.
+        if (!wasConnected && !current.isOver) return null
+        if (!wasConnected) client.connect(camera)
+        try {
+            val connected = withTimeoutOrNull(CONNECT_TIMEOUT_MILLIS) {
+                client.state.first { !it.isOver }
+                // Over again means that it failed, or that somebody pressed Disconnect.
+                client.state.first { it is ConnectionState.Connected || it.isOver }
+            } as? ConnectionState.Connected
+            if (connected?.capabilities?.canImport != true) return null
+            withTimeoutOrNull(CARD_TIMEOUT_MILLIS) { client.status.first { it.isCardReady == true } } ?: return null
+            isMatching.value = true
+            val last = preferences.lastImported(id)
+            var listed = emptyList<CameraShot>()
+            try {
+                // The list grows from new to old, so it can end as soon as it reaches what is known.
+                client.shots().firstOrNull { shots ->
+                    listed = shots
+                    shots.isNotEmpty() && (last == null || shots.last().takenAtMillis <= last)
+                }
+            } catch (error: IOException) {
+                Log.w("CameraRepository", "Card not read", error)
+                return null
+            } finally {
+                isMatching.value = false
+            }
+            val choice = preferences.importChoice.first()
+            val size = preferences.importSize.first()
+            val onPhone = photos.photos.first()
+            val shots = listed.since(last)
+            val files = shots.sortedBy { it.takenAtMillis }.flatMap { size.filesOf(it, choice) }.filterNot { file ->
+                onPhone.any { it.name == file.name && it.size == file.size || it.name == previewName(file.name) && size == ImportSize.Preview }
+            }
+            if (files.isNotEmpty()) {
+                importer.add(client, files)
+                importer.state.first { !it.isRunning }
+                if (importer.state.value.failed.isNotEmpty()) return files.size
+            }
+            shots.maxOfOrNull { it.takenAtMillis }?.let { preferences.setLastImported(id, it) }
+            return files.size
+        } finally {
+            // The camera is free again, unless the user opened the app meanwhile.
+            if (!wasConnected && (context.applicationContext as? CompanionApplication)?.isVisible?.value != true) client.disconnect()
+        }
+    }
+
+    /** From a notification. Unknown cameras are ignored, because any app could ask. */
+    suspend fun connectKnown(id: String) {
+        val camera = knownCameras.first().find { it.id == id } ?: return
+        if (client.state.value.isOver) connect(camera)
     }
 
     fun connect(device: CameraDevice) {
@@ -265,6 +342,9 @@ class CameraRepository(
     }
 
     private companion object {
+        const val CONNECT_TIMEOUT_MILLIS = 120_000L
+        const val CARD_TIMEOUT_MILLIS = 15_000L
+
         /** Larger than any preview a camera sends. */
         const val PREVIEW_SIZE = 4096
         val KNOWN = stringSetPreferencesKey("known_cameras")

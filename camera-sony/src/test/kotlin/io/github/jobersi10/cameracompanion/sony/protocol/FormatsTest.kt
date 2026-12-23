@@ -24,6 +24,21 @@ class FormatsTest {
     }
 
     @Test
+    fun `the watch matches cameras that are on, wherever that is written`() {
+        // As Android and the Bluetooth chip compare it.
+        fun matches(record: ByteArray) = switchedOnPatterns().any { (data, mask) ->
+            record.size >= data.size && data.indices.all { data[it].toInt() and mask[it].toInt() == record[it].toInt() and mask[it].toInt() }
+        }
+        fun record(vararg marks: Int) = byteArrayOf(3, 0, 0x64, 0, 'E'.code.toByte(), '1'.code.toByte()) + marks.map { it.toByte() }.toByteArray()
+        assertTrue(matches(record(0x22, 0xc0, 0, 0x21, 0xc0, 0, 0)))
+        assertTrue(matches(record(0x21, 0x70, 0, 0x22, 0, 0)))
+        assertTrue(matches(record(0x22, 0, 0, 0x23, 0, 0, 0x20, 0, 0, 0x21, 0x40, 0)))
+        assertFalse(matches(record(0x22, 0xc0, 0, 0x21, 0x80, 0, 0)))
+        assertFalse(matches(record(0x22, 0x40, 0)))
+        assertFalse(matches(byteArrayOf(4, 0) + record(0x21, 0x40, 0).drop(2)))
+    }
+
+    @Test
     fun `finds the wifi record among other status records`() {
         val status = parseWifiStatus(byteArrayOf(3, 0, 2, 9, 4, 0, 1, 2, 0))!!
         assertEquals(CameraWifiState.On, status.state)

@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,6 +16,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -22,12 +25,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import io.github.jobersi10.cameracompanion.link.bluetoothPermissions
+import java.util.Date
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -57,44 +65,100 @@ class GpsTaggingService : LifecycleService() {
             }
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_IDLE) {
+            if (linked.value.isEmpty()) stopSelf()
+            return START_NOT_STICKY
+        }
         if (job != null) return START_STICKY
         try {
             show(GpsState.WaitingForCamera)
         } catch (error: RuntimeException) {
             // Android restarted the service in the background, where it may not use the location.
             if (error !is SecurityException && error !is IllegalStateException) throw error
-            Log.w("GpsTagging", "Waiting until the app is opened", error)
-            stopSelf()
+            Log.w("GpsTagging", "Location not allowed right now: ${error.javaClass.simpleName}")
+            // Android insists on a notification before a service may end again.
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(GpsState.WaitingForCamera), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            lifecycleScope.launch {
+                (application as CompanionApplication).cameras.background.offerLocation()
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
         if (hasPermissions(this)) job = lifecycleScope.launch { run() } else stopSelf()
         return START_STICKY
     }
 
-    /** The permission was checked when the service started. */
-    @SuppressLint("MissingPermission")
     private suspend fun run() {
         val repository = (application as CompanionApplication).cameras
-        getSystemService(LocationManager::class.java).requestLocationUpdates(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
-        )
-        repository.preferences.locationCameras.collectLatest { ids ->
+        combine(repository.preferences.locationCameras, repository.preferences.backgroundMode) { ids, mode -> ids to mode }.collectLatest { (ids, mode) ->
             if (ids.isEmpty()) return@collectLatest stopSelf()
+            this.mode = mode
             coroutineScope {
+                launch { linked.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { if (it) locate() else rest(mode) } }
                 launch {
-                    combine(position, linked) { fix, connected -> locationStates(ids, fix != null, connected) }.collect { states ->
+                    combine(position, linked) { fix, connected -> locationStates(ids, fix != null, connected) }.distinctUntilChanged().collect { states ->
                         mutableStates.value = states
                         show(states.values.maxBy { it.ordinal })
                     }
                 }
                 ids.forEach { id ->
-                    launch { repository.gpsLink.run(id, position) { isLinked -> linked.update { if (isLinked) it + id else it - id } } }
+                    launch { repository.gpsLink.run(id, position, awaitCamera(id, mode)) { isLinked -> linked.update { if (isLinked) it + id else it - id } } }
                 }
             }
         }
     }
 
+    private var mode = BackgroundMode.Always
+
+    /** Finding the position takes the most battery, so it only runs while a camera listens. */
+    @SuppressLint("MissingPermission")
+    private suspend fun locate() {
+        val locations = getSystemService(LocationManager::class.java)
+        getSystemService(AlarmManager::class.java).cancel(idleAlarm())
+        idleUntil = null
+        locations.requestLocationUpdates(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
+        )
+        try {
+            awaitCancellation()
+        } finally {
+            locations.removeUpdates(listener)
+            // Next time, the phone may be somewhere else.
+            position.value = null
+        }
+    }
+
+    /** Ends by itself when no camera comes back. An alarm still rings while the phone sleeps. */
+    private fun rest(mode: BackgroundMode) {
+        val alarms = getSystemService(AlarmManager::class.java)
+        if (mode != BackgroundMode.Dynamic) return alarms.cancel(idleAlarm())
+        val millis = BackgroundCameras.IDLE_MINUTES * 60_000L
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + millis, idleAlarm())
+        idleUntil = System.currentTimeMillis() + millis
+        show(GpsState.WaitingForCamera)
+    }
+
+    private var idleUntil: Long? = null
+    private fun idleAlarm() = PendingIntent.getService(this, 1, Intent(this, GpsTaggingService::class.java).setAction(ACTION_IDLE), PendingIntent.FLAG_IMMUTABLE)
+
+    /** In the dynamic mode, only a camera that is switched on is worth linking to. */
+    private fun awaitCamera(id: String, mode: BackgroundMode): (suspend () -> Unit)? {
+        if (mode != BackgroundMode.Dynamic) return null
+        val watch = (application as CompanionApplication).cameras.background.watch
+        var isFirst = true
+        return {
+            // After a link ended, what was seen before it no longer counts.
+            if (!isFirst) {
+                watch.forget(id)
+                watch.start()
+            }
+            isFirst = false
+            watch.present.first { id in it }
+        }
+    }
+
     override fun onDestroy() {
+        getSystemService(AlarmManager::class.java).cancel(idleAlarm())
         getSystemService(LocationManager::class.java).removeUpdates(listener)
         mutableStates.value = emptyMap()
         super.onDestroy()
@@ -117,11 +181,19 @@ class GpsTaggingService : LifecycleService() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_camera)
             .setContentTitle(getString(R.string.settings_gps))
-            .setContentText(getString(state.text))
+            .setContentText(
+                idleUntil?.takeIf { state == GpsState.WaitingForCamera }?.let { getString(R.string.gps_resting, DateFormat.getTimeFormat(this).format(Date(it))) } ?: getString(state.text),
+            )
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .apply {
+                (linked.value.firstOrNull() ?: states.value.keys.firstOrNull())?.let { id ->
+                    addAction(0, getString(R.string.connect), CameraNotifier.connect(this@GpsTaggingService, id))
+                    addAction(0, getString(R.string.nearby_import), CameraNotifier.import(this@GpsTaggingService, id))
+                }
+            }
             .addAction(0, getString(R.string.gps_stop), stop)
             .build()
     }
@@ -130,6 +202,7 @@ class GpsTaggingService : LifecycleService() {
         private const val CHANNEL = "gps"
         private const val NOTIFICATION_ID = 2
         private const val ACTION_STOP = "stop"
+        private const val ACTION_IDLE = "idle"
         private const val INTERVAL_MILLIS = 5_000L
 
         /** Holds only cameras for which it is on. Empty while the service is not running. */
@@ -154,9 +227,9 @@ class GpsTaggingService : LifecycleService() {
 internal fun locationStates(cameras: Set<String>, hasPosition: Boolean, linked: Set<String>): Map<String, GpsState> =
     cameras.associateWith { id ->
         when {
-            !hasPosition -> GpsState.WaitingForPosition
-            id in linked -> GpsState.Sending
-            else -> GpsState.WaitingForCamera
+            id !in linked -> GpsState.WaitingForCamera
+            hasPosition -> GpsState.Sending
+            else -> GpsState.WaitingForPosition
         }
     }
 

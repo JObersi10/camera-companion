@@ -19,6 +19,10 @@ Cameras announce themselves with manufacturer data for company `0x012D`. After i
 | `0x22` | `0x80` and `0x40` pairing supported and open, `0x20` and `0x10` location supported and enabled |
 | `0x23` | `0x80` remote control, `0x10` picture transfer, `0x02` transfer started on the camera |
 
+A camera goes on announcing itself while it is off, and accepts connections then too. To react to a camera being
+switched on, look at `0x40` of tag `0x21` 📖. `switchedOnPatterns` turns that into filters that the Bluetooth chip
+checks by itself. While a phone is connected, the camera does not announce itself.
+
 Pairing uses Android's normal bonding. The camera must have its pairing screen open once.
 
 ## Services

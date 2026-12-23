@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.20.0
+
+**The app sleeps when your camera does.** Until now, sending locations ran all day. In the new **Dynamic** mode, the app
+sleeps until your Sony camera is switched on nearby. Then a notification offers to connect, import new photos, or send the
+location. Half an hour after the camera is gone, everything sleeps again. Prefer it differently? Choose *Always on* or
+*Not in the background* in the settings.
+
+**Photos arrive by themselves**, if you want: new ones are fetched when the camera is switched on, without opening the app.
+
+**A calmer editor.** Tap what you want to change, use one large slider at a time, and find everything where you left it.
+Automatic changes are much better, and you choose how strong they are.
+
+**Good to know:** waking up with the camera has not been tried on a real camera yet.
+
 ## 0.19.0
 
 **Edit photos without leaving the app.** The editor is new from the ground up:

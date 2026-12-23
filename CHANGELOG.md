@@ -3,6 +3,23 @@
 What changed for people who use the app. Technical details are in the
 [commits](https://github.com/JObersi10/sony-creators/commits).
 
+## 0.20.0 – not released
+
+### Added
+- A choice of what happens while the app is closed: Dynamic, Always on, or Not in the background
+- In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
+- Importing new photos without opening the app, by a button in the notification or by itself
+- Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
+
+### Changed
+- Automatic changes and colour correction were written anew
+- The viewer has fewer buttons and covers the whole app, and the editor goes on where it was left
+- One calm slider at a time in the editor
+
+### Fixed
+- Sending locations kept the phone awake all day, also while the camera was off
+- Touching the navigation bar threw edits away
+
 ## 0.19.0 – not released
 
 ### Added

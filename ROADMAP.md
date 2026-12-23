@@ -10,7 +10,10 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 GoPro HERO9 and newer
 - 🔄 Blackmagic over Bluetooth: settings and recording
 - ⬜ Blackmagic over the network, with a picture
+- 🔄 Waking up when a Sony camera is switched on nearby, and importing in the background
+- ⬜ The same for GoPro and Blackmagic
 - ⬜ Sony over a USB cable
+- ⬜ Live view in a small window over other apps
 
 ## Shooting
 

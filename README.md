@@ -65,6 +65,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 
 ### 🧭 Set up
 - Clock, Wi-Fi networks and LUTs of Sony cameras, and location in photos
+- **Sleeps until your Sony camera is switched on nearby**, then offers to connect or import
 
 ## What works with what
 

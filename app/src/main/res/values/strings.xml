@@ -202,7 +202,7 @@
     <string name="import_raw_body">RAW, unless a photo has none</string>
     <string name="settings_gps">GPS tagging</string>
     <string name="gps_title">Add location to photos</string>
-    <string name="gps_body">Sends this phone’s position to your camera over Bluetooth while you shoot, without Wi-Fi. It is not stored or sent anywhere else. After restarting the phone or updating the app, open the app once to continue. Location linking must also be on in the camera’s menu.</string>
+    <string name="gps_body">Sends this phone’s position to your camera over Bluetooth while you shoot, without Wi-Fi. It is not stored or sent anywhere else. Location linking must also be on in the camera’s menu.</string>
     <string name="gps_needs_camera">Connect your camera once on the Remote tab first.</string>
     <string name="gps_needs_permission">This needs Bluetooth and precise location access.</string>
     <string name="gps_waiting">Waiting for the camera</string>
@@ -764,4 +764,24 @@
     <string name="color_pick">Pick a white</string>
     <string name="color_pick_hint">Tap something that should be white or grey</string>
     <string name="video_tools">Tools</string>
+    <string name="settings_background">While the app is closed</string>
+    <string name="background_dynamic">Dynamic</string>
+    <string name="background_dynamic_body">Sleeps until your Sony camera is switched on nearby. Then it offers to connect, and sends locations if you want them. Half an hour after the camera is gone, it sleeps again.</string>
+    <string name="background_always">Always on</string>
+    <string name="background_always_body">Waits for your camera all day. Starts fastest and uses the most battery.</string>
+    <string name="background_never">Not in the background</string>
+    <string name="background_never_body">Everything ends shortly after you leave the app.</string>
+    <string name="background_import">Import by itself</string>
+    <string name="background_import_body">Fetches new photos when the camera is switched on, at most every half hour. The camera is busy during that time.</string>
+    <string name="background_location">Let locations start by themselves</string>
+    <string name="background_location_body">Choose “Allow all the time” for location. Without it, the notification asks for a tap each time.</string>
+    <string name="background_import_running">Looking for new photos</string>
+    <string name="background_import_failed">The camera could not be read.</string>
+    <string name="background_import_nothing">No new photos on the camera</string>
+    <string name="channel_nearby">Camera nearby</string>
+    <string name="nearby_body">Your camera is on</string>
+    <string name="nearby_gone">Your camera is off or away</string>
+    <string name="nearby_import">Import new</string>
+    <string name="nearby_location">Send location</string>
+    <string name="gps_resting">Camera is off. Waiting until %1$s</string>
 </resources>

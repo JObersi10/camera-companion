@@ -28,6 +28,8 @@ When you share or export a photo, you choose whether its location goes along.
 |---|---|
 | Nearby devices (Android 12 and newer) or location (Android 10 and 11) | Finding cameras over Bluetooth |
 | Location | Only for writing it into photos, and only once you turn that on |
+| Location all the time | Optional. Lets that start by itself when your camera is switched on. Without it, a tap on the notification starts it. The position is only looked up while a camera is listening |
+| Starting with the phone | Going on to look for your camera after a restart |
 | Notifications | Showing an import or a connection that goes on in the background |
 | Microphone | Only for voice notes in the take logger, and only once you record one |
 

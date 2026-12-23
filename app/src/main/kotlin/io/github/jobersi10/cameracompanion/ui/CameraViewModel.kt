@@ -225,6 +225,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             route?.cancel()
         }
         mutableSeries.value = SeriesState(kind, null, secondsPerPhoto)
+        repository.isSeriesRunning = true
         seriesJob = viewModelScope.launch {
             try {
                 val end = SeriesRunner(gimbal, SystemClock::elapsedRealtime) { client.capture() }
@@ -239,6 +240,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 )
             } finally {
                 mutableSeries.value = null
+                repository.isSeriesRunning = false
                 mutableIsCapturing.value = false
             }
         }

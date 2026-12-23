@@ -7,6 +7,7 @@ import android.util.LruCache
 import android.util.Size
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.jobersi10.cameracompanion.BackgroundMode
 import io.github.jobersi10.cameracompanion.CompanionApplication
 import io.github.jobersi10.cameracompanion.ImportChoice
 import io.github.jobersi10.cameracompanion.ImportSize
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,6 +40,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun setTheme(theme: Theme) {
         viewModelScope.launch { repository.preferences.setTheme(theme) }
     }
+
+    val backgroundMode = repository.preferences.backgroundMode.stateIn(viewModelScope, SharingStarted.Eagerly, BackgroundMode.Dynamic)
+    fun setBackgroundMode(mode: BackgroundMode) {
+        viewModelScope.launch {
+            repository.preferences.setBackgroundMode(mode)
+            repository.resumeLocationTagging()
+        }
+    }
+
+    val isBackgroundImportOn = repository.preferences.isBackgroundImportOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setBackgroundImport(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setBackgroundImport(isOn) }
+    }
+
+    val wantsLocation = repository.preferences.locationCameras.map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val importSize = repository.preferences.importSize.stateIn(viewModelScope, SharingStarted.Eagerly, ImportSize.Full)
     fun setImportSize(size: ImportSize) {
