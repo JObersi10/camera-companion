@@ -29,7 +29,7 @@ enum class BackgroundMode {
     /** Waits for the camera all day long. */
     Always,
 
-    /** Sleeps until a camera is switched on nearby, and goes back to sleep half an hour after it is gone. */
+    /** Sleeps until a camera is switched on nearby, and goes back to sleep some time after it is gone. */
     Dynamic,
 
     /** Ends with the app. */

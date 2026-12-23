@@ -61,3 +61,5 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Android cannot show Sony's HIF files, so they are kept out of the gallery and decoded by `media`.
 - In release builds R8 removes what is only found by name from C++. The `consumer-rules.pro` files protect it.
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.
+- A test that ends in the middle of saving a setting makes every later test wait forever. Tests that use `CameraRepository`
+  need the rule `FinishSaves`.

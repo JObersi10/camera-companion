@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-private val Context.dataStore by preferencesDataStore("cameras")
+internal val Context.dataStore by preferencesDataStore("cameras")
 
 /** Reads entries of the form "id|name". The last used camera comes first, also if it was connected before entries were kept. */
 internal fun knownCameras(entries: Set<String>, lastId: String?, lastName: String?): List<CameraDevice> {

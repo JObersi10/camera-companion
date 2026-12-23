@@ -70,6 +70,9 @@ Works without Wi-Fi, and even while nothing else is connected.
    the highest byte first.
 4. Write `00` to both when done.
 
+How long the camera keeps a position when nothing new comes is not known. This app sends every 5 seconds while the phone
+is awake, and about every 20 to 30 seconds while it sleeps. **Whether that is always enough has not been tried yet.**
+
 `LocationPacket` builds the message, and its test shows every field.
 
 ## Adding a Wi-Fi network 📖

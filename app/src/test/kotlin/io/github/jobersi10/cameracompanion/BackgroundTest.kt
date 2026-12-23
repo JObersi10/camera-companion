@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,6 +23,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BackgroundTest {
+    @get:Rule
+    val saves = FinishSaves()
+
     private val context = ApplicationProvider.getApplicationContext<CompanionApplication>()
     private val camera = CameraDevice("AA:BB", "My camera", isPaired = true)
     private val day = 24 * 60 * 60_000L

@@ -1,7 +1,6 @@
 package io.github.jobersi10.cameracompanion
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -12,10 +11,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.os.Build
-import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
@@ -27,7 +22,6 @@ import androidx.lifecycle.lifecycleScope
 import io.github.jobersi10.cameracompanion.link.bluetoothPermissions
 import java.util.Date
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,7 +40,6 @@ class GpsTaggingService : LifecycleService() {
     private val position = MutableStateFlow<Location?>(null)
     private val linked = MutableStateFlow(emptySet<String>())
     private var job: Job? = null
-    private val listener = LocationListener { position.value = it }
 
     override fun onCreate() {
         super.onCreate()
@@ -111,28 +104,17 @@ class GpsTaggingService : LifecycleService() {
     private var mode = BackgroundMode.Always
 
     /** Finding the position takes the most battery, so it only runs while a camera listens. */
-    @SuppressLint("MissingPermission")
     private suspend fun locate() {
-        val locations = getSystemService(LocationManager::class.java)
         getSystemService(AlarmManager::class.java).cancel(idleAlarm())
         idleUntil = null
-        locations.requestLocationUpdates(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
-        )
-        try {
-            awaitCancellation()
-        } finally {
-            locations.removeUpdates(listener)
-            // Next time, the phone may be somewhere else.
-            position.value = null
-        }
+        PositionFinder(this).run(position)
     }
 
     /** Ends by itself when no camera comes back. An alarm still rings while the phone sleeps. */
     private fun rest(mode: BackgroundMode) {
         val alarms = getSystemService(AlarmManager::class.java)
         if (mode != BackgroundMode.Dynamic) return alarms.cancel(idleAlarm())
-        val millis = BackgroundCameras.IDLE_MINUTES * 60_000L
+        val millis = REST_MINUTES * 60_000L
         alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + millis, idleAlarm())
         idleUntil = System.currentTimeMillis() + millis
         show(GpsState.WaitingForCamera)
@@ -159,7 +141,6 @@ class GpsTaggingService : LifecycleService() {
 
     override fun onDestroy() {
         getSystemService(AlarmManager::class.java).cancel(idleAlarm())
-        getSystemService(LocationManager::class.java).removeUpdates(listener)
         mutableStates.value = emptyMap()
         super.onDestroy()
     }
@@ -203,7 +184,9 @@ class GpsTaggingService : LifecycleService() {
         private const val NOTIFICATION_ID = 2
         private const val ACTION_STOP = "stop"
         private const val ACTION_IDLE = "idle"
-        private const val INTERVAL_MILLIS = 5_000L
+
+        /** How long it stays after the last camera is gone. */
+        const val REST_MINUTES = 15
 
         /** Holds only cameras for which it is on. Empty while the service is not running. */
         private val mutableStates = MutableStateFlow(emptyMap<String, GpsState>())

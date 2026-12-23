@@ -9,7 +9,9 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Dynamic mode, background import, editor and takes tried on a phone with a real camera, for a few days
 - ⬜ An export opened in DaVinci Resolve
 - ⬜ Reports from at least one other Sony and one other GoPro
-- ⬜ A final name, checked against existing apps and trademarks
+- ✅ Logo
+- ⬜ The name checked against existing apps and trademarks
+- ⬜ Battery use of sending locations, measured over a day
 - ⬜ A private signing key, kept by the owner. The workflow for it is ready: [how to release](docs/releasing.md)
 
 ## Connecting

@@ -766,7 +766,7 @@
     <string name="video_tools">Tools</string>
     <string name="settings_background">While the app is closed</string>
     <string name="background_dynamic">Dynamic</string>
-    <string name="background_dynamic_body">Sleeps until your Sony camera is switched on nearby. Then it offers to connect, and sends locations if you want them. Half an hour after the camera is gone, it sleeps again.</string>
+    <string name="background_dynamic_body">Sleeps until your Sony camera is switched on nearby. Then it offers to connect, and sends locations if you want them. When the camera is gone, location stops after 15 minutes, and everything else after 30.</string>
     <string name="background_always">Always on</string>
     <string name="background_always_body">Waits for your camera all day. Starts fastest and uses the most battery.</string>
     <string name="background_never">Not in the background</string>

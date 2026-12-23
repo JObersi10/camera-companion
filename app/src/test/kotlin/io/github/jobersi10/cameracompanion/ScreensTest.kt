@@ -113,7 +113,10 @@ import org.robolectric.shadows.ShadowSystemClock
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class ScreensTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val saves = FinishSaves()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
 
     private val device = CameraDevice("id", "Test camera", isPaired = true)

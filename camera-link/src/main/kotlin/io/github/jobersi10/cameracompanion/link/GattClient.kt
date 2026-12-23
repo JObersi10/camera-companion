@@ -126,6 +126,11 @@ class GattClient(
         }
     }
 
+    /** Lets the phone and the camera talk less often. For connections that stay open for long and send little. */
+    fun saveBattery() {
+        gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER)
+    }
+
     private fun reply(status: Int, value: ByteArray? = null) {
         pending?.complete(Reply(status, value))
     }

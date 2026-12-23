@@ -99,7 +99,7 @@ Everyone who helps to make a camera work is named in the release notes, if they 
 Version 1.0 is [being prepared](ROADMAP.md#before-10). Until then there is a test build, replaced after every change. You need **Android 10 or newer** with a 64-bit processor.
 
 1. Download **[cc-debug.apk](https://github.com/JObersi10/sony-creators/releases/download/dev/cc-debug.apk)** from the [dev release](https://github.com/JObersi10/sony-creators/releases/tag/dev).
-2. Open it on your phone. Android asks once whether you trust the source. If it refuses to update an older test build, uninstall that one first.
+2. Open it on your phone. Android asks once whether you trust the source. Newer test builds install over older ones.
 3. On the camera, start pairing with a smartphone in its network or connections menu. Then pick the camera in the app.
 
 <details>

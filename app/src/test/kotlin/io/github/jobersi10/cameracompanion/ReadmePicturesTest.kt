@@ -117,7 +117,10 @@ internal fun Bitmap.jpeg() = ByteArrayOutputStream().also { compress(Bitmap.Comp
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class ReadmePicturesTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val saves = FinishSaves()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
     private val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
     private val client = ScriptedClient().apply {

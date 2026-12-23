@@ -5,7 +5,8 @@
 Every change that passes the tests replaces `cc-debug.apk` in the [dev release](https://github.com/JObersi10/sony-creators/releases/tag/dev).
 Nothing has to be done for that. Pull requests from other people's copies of the repository do not change it.
 
-These builds are signed with a key that changes, so Android may refuse to update one with another. Uninstall the old one first.
+These builds are all signed with the same test key, the secret `TEST_SIGNING_KEY`, so each one updates the one before. It is not the
+key of real releases: going from a test build to a real release, or to one you built yourself, means uninstalling first.
 
 ## A real release
 

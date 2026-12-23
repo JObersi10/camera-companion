@@ -54,6 +54,7 @@ class SonyLocationLink(private val context: Context) {
             gatt.write(TRANSFER, ENABLE)
             try {
                 val includeZone = wantsTimeZone(gatt.read(FEATURES))
+                gatt.saveBattery()
                 var failures = 0
                 while (failures < MAX_FAILURES) {
                     val fix = position.filterNotNull().first()

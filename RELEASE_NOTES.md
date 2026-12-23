@@ -4,8 +4,13 @@
 
 **The app sleeps when your camera does.** Until now, sending locations ran all day. In the new **Dynamic** mode, the app
 sleeps until your Sony camera is switched on nearby. Then a notification offers to connect, import new photos, or send the
-location. Half an hour after the camera is gone, everything sleeps again. Prefer it differently? Choose *Always on* or
+location. When the camera is gone, location stops after 15 minutes and the rest after 30. Prefer it differently? Choose *Always on* or
 *Not in the background* in the settings.
+
+**Location without an empty battery.** GPS only runs while a camera is connected. When you stand still for two minutes, it switches
+off until a motion sensor notices that you walk on.
+
+**A new logo:** a lens, and its companion.
 
 **Photos arrive by themselves**, if you want: new ones are fetched when the camera is switched on, without opening the app.
 

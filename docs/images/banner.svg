@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Camera Companion" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <defs>
+    <linearGradient id="logo" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90"><stop offset="0" stop-color="#3F5BFF"/><stop offset="1" stop-color="#141A5C"/></linearGradient>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10233f"/><stop offset=".5" stop-color="#3b5f87"/><stop offset=".8" stop-color="#e8a878"/><stop offset="1" stop-color="#f6a56b"/></linearGradient>
     <radialGradient id="sun"><stop offset="0" stop-color="#fff4d6"/><stop offset=".25" stop-color="#ffd89a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd89a" stop-opacity="0"/></radialGradient>
     <clipPath id="card"><rect width="1280" height="360" rx="28"/></clipPath>
@@ -15,7 +16,7 @@
     </g>
     <rect x="952" y="160" width="96" height="90" rx="6" fill="none" stroke="#4be36a" stroke-width="4"/>
     <g fill="#fff">
-      <circle cx="116" cy="118" r="34" fill="none" stroke="#fff" stroke-width="8"/><circle cx="116" cy="118" r="13"/>
+      <svg x="80" y="62" width="100" height="100" viewBox="18 18 72 72"><rect x="18" y="18" width="72" height="72" rx="17" fill="url(#logo)"/><path d="M75.13,40.27 A25.20,25.20 0 1 0 75.13,67.72" fill="none" stroke="#fff" stroke-width="5.85" stroke-linecap="round"/><path d="M59.89,57.73 L64.51,40.51 A17.10,17.10 0 0 1 71.08,54.73 Z" fill="#FFFFFF"/><path d="M53.71,60.98 L70.94,56.36 A17.10,17.10 0 0 1 61.91,69.16 Z" fill="#E6ECFF"/><path d="M47.82,57.24 L60.43,69.85 A17.10,17.10 0 0 1 44.82,68.43 Z" fill="#CDD9FF"/><path d="M48.11,50.27 L43.49,67.49 A17.10,17.10 0 0 1 36.92,53.27 Z" fill="#B8C8FF"/><path d="M54.29,47.02 L37.06,51.64 A17.10,17.10 0 0 1 46.09,38.84 Z" fill="#CDD9FF"/><path d="M60.18,50.76 L47.57,38.15 A17.10,17.10 0 0 1 63.18,39.57 Z" fill="#E6ECFF"/><path d="M74.70,54 a4.86,4.86 0 1 1 9.72,0 a4.86,4.86 0 1 1 -9.72,0 Z" fill="#FFB347"/></svg>
       <text x="80" y="232" font-size="68" font-weight="800" letter-spacing="-1.5">Camera Companion</text>
       <text x="82" y="280" font-size="27" opacity=".88">Shoot, import, edit and log takes, from one app.</text>
     </g>

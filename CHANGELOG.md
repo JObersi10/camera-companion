@@ -13,6 +13,9 @@ What changed for people who use the app. Technical details are in the
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- New logo
+- GPS runs every 20 seconds while walking instead of every 5, and not at all while standing still. The Bluetooth connection for it saves battery too
+- The location notification stays while a camera is connected, and for 15 minutes after that
 - Automatic changes and colour correction were written anew
 - The viewer has fewer buttons and covers the whole app, and the editor goes on where it was left
 - One calm slider at a time in the editor
