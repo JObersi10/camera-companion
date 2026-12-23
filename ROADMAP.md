@@ -93,6 +93,21 @@ video playback. Must not compromise core-app stability.
   automatic setting. Saves a new JPEG and leaves the original alone.
 - 🔄 GPS tagging over Bluetooth, off by default. Built, not tested on a camera.
 
+- ⬜ DJI Ronin tracking: follow a subject in the camera's live view and steer the
+  gimbal to keep it framed. Not started. Known so far:
+  - DJI documents gimbal control (the DJI R SDK), but over a cable (CAN bus),
+    for the RS 2, RS 3 Pro, RS 4, RS 4 Pro and RS 5. A phone would need a small
+    adapter between it and the gimbal.
+  - DJI does not document Bluetooth control. One developer reports getting an
+    RS 2 to obey commands over Bluetooth, which needs checking on the actual
+    gimbal.
+  - Live view ran at 10 to 20 frames per second in our first test, which should
+    suit slow and medium movement rather than fast action.
+  - References: [DJI RS SDK](https://www.dji.com/rs-sdk),
+    [ArduPilot's gimbal notes](https://ardupilot.org/copter/docs/common-djirs2-gimbal.html),
+    [ArduPilot forum thread](https://discuss.ardupilot.org/t/ap-support-for-dji-rs2-rsc2-rs3-gimbals-maybe/91830),
+    [DJIR_SDK](https://github.com/ConstantRobotics/DJIR_SDK) (licence not checked).
+
 ## Phase 7 — Testing and release — ⬜ planned
 
 Physical-device test matrix (connection stability, background operation,
