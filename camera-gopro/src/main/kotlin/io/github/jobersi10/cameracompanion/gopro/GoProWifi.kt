@@ -20,6 +20,8 @@ internal class GoProWifi(private val network: Network) : GoProHttp {
     override suspend fun size(path: String): Long? = withContext(Dispatchers.IO) {
         try {
             request(path, 0, method = "HEAD") { it.contentLengthLong.takeIf { size -> size > 0 } }
+                // Some answers leave the size out, but name it when only a part is wanted.
+                ?: request(path, 1) { it.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() }
         } catch (_: GoProRefusal) {
             null
         }

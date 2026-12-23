@@ -164,8 +164,11 @@ suspend fun detectGoPro(http: GoProHttp, askCapabilities: suspend () -> Map<Int,
     val isModern = try {
         http.get(":8080/gopro/version")
         true
-    } catch (_: IOException) {
+    } catch (_: GoProRefusal) {
         false
     }
-    return if (isModern) ModernGoPro(askCapabilities) else ClassicGoPro(http.get("/gp/gpControl").decodeToString())
+    if (isModern) return ModernGoPro(askCapabilities)
+    // Until it hears this, a HERO7 lets every other question about its settings wait forever.
+    http.get("/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=phone")
+    return ClassicGoPro(http.get("/gp/gpControl").decodeToString())
 }

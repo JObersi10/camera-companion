@@ -148,7 +148,10 @@ class GoProTest {
 
         override suspend fun get(path: String): ByteArray {
             asked += path
+            // As seen on a real HERO7 Black: it stays silent until pairing is declared done.
+            if ("gpControl" in path && "pair/complete" !in path && asked.none { "pair/complete" in it }) throw java.net.SocketTimeoutException()
             return when (path) {
+                "/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=phone" -> "{}"
                 "/gp/gpControl" -> DESCRIPTION
                 "/gp/gpControl/status" -> """{"status":{"8":0,"10":0,"30":"GP12345678","33":0,"34":100,"35":60,"38":1,"39":1,"43":$mode,"70":55},
                     "settings":{"2":$resolution,"3":8,"78":1,"13":1,"17":0,"82":0}}"""

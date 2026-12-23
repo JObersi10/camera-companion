@@ -649,4 +649,7 @@ HERO9 and newer are built from the published Open GoPro description
   impossible combinations, so `ClassicGoPro` only maps their names to places in the
   app. The number `5B`, which keeps new cameras awake, is the status light there and
   must not be sent. Facts from `KonradIT/goprowifihack` (Apache-2.0).
-- The project owner has a **HERO7**, so this side can be tested.
+- The project owner has a **HERO7 Black**. Seen on it on 2026-12-23: pairing and joining
+  its Wi-Fi work; `:8080/gopro/version` answers 404; `gpControl` lets every request
+  wait without an answer until `command/wireless/pair/complete` was sent, and answers
+  at once afterwards; the media list always works.
