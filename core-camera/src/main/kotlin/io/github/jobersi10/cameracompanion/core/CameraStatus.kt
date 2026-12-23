@@ -1,7 +1,40 @@
 package io.github.jobersi10.cameracompanion.core
 
-enum class SettingKind {
-    ExposureMode, ShutterSpeed, Aperture, Iso, ExposureCompensation, WhiteBalance, FocusMode, DriveMode
+enum class SettingGroup { Exposure, Focus, Photo, Video, Flash, Remote }
+
+/** [isQuick] marks what photographers change between shots. */
+enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false) {
+    ExposureMode(SettingGroup.Exposure, isQuick = true),
+    ShutterSpeed(SettingGroup.Exposure, isQuick = true),
+    Aperture(SettingGroup.Exposure, isQuick = true),
+    Iso(SettingGroup.Exposure, isQuick = true),
+    ExposureCompensation(SettingGroup.Exposure, isQuick = true),
+    WhiteBalance(SettingGroup.Photo, isQuick = true),
+    FocusMode(SettingGroup.Focus, isQuick = true),
+    DriveMode(SettingGroup.Photo, isQuick = true),
+    Metering(SettingGroup.Exposure),
+    FlickerReduction(SettingGroup.Exposure),
+    FocusArea(SettingGroup.Focus),
+    TouchFunction(SettingGroup.Focus),
+    TrackingSensitivity(SettingGroup.Focus),
+    ColorTemperature(SettingGroup.Photo),
+    DynamicRange(SettingGroup.Photo),
+    PhotoFormat(SettingGroup.Photo),
+    PhotoQuality(SettingGroup.Photo),
+    RawType(SettingGroup.Photo),
+    PhotoSize(SettingGroup.Photo),
+    AspectRatio(SettingGroup.Photo),
+    VideoFormat(SettingGroup.Video),
+    VideoFrameRate(SettingGroup.Video),
+    VideoQuality(SettingGroup.Video),
+    LogShooting(SettingGroup.Video),
+    Flash(SettingGroup.Flash),
+    WirelessFlash(SettingGroup.Flash),
+    RedEyeReduction(SettingGroup.Flash),
+    /** Whether the camera's mode dial or this phone decides the exposure mode. */
+    ModeControl(SettingGroup.Remote),
+    Zoom(SettingGroup.Remote),
+    LiveViewQuality(SettingGroup.Remote),
 }
 
 data class SettingOption(val value: Long, val label: String)

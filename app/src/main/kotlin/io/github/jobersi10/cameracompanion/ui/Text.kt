@@ -6,6 +6,7 @@ import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.ConnectionStep
+import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
 
 fun ConnectionState.describe(resources: Resources): String = when (this) {
@@ -53,4 +54,37 @@ val SettingKind.title
         SettingKind.WhiteBalance -> R.string.setting_white_balance
         SettingKind.FocusMode -> R.string.setting_focus
         SettingKind.DriveMode -> R.string.setting_drive
+        SettingKind.Metering -> R.string.setting_metering
+        SettingKind.FlickerReduction -> R.string.setting_flicker
+        SettingKind.FocusArea -> R.string.setting_focus_area
+        SettingKind.TouchFunction -> R.string.setting_touch
+        SettingKind.TrackingSensitivity -> R.string.setting_tracking
+        SettingKind.ColorTemperature -> R.string.setting_kelvin
+        SettingKind.DynamicRange -> R.string.setting_dro
+        SettingKind.PhotoFormat -> R.string.setting_photo_format
+        SettingKind.PhotoQuality -> R.string.setting_photo_quality
+        SettingKind.RawType -> R.string.setting_raw_type
+        SettingKind.PhotoSize -> R.string.setting_photo_size
+        SettingKind.AspectRatio -> R.string.setting_aspect
+        SettingKind.VideoFormat -> R.string.setting_video_format
+        SettingKind.VideoFrameRate -> R.string.setting_frame_rate
+        SettingKind.VideoQuality -> R.string.setting_video_quality
+        SettingKind.LogShooting -> R.string.setting_log
+        SettingKind.Flash -> R.string.setting_flash
+        SettingKind.WirelessFlash -> R.string.setting_wireless_flash
+        SettingKind.RedEyeReduction -> R.string.setting_red_eye
+        SettingKind.ModeControl -> R.string.setting_mode_control
+        SettingKind.Zoom -> R.string.setting_zoom
+        SettingKind.LiveViewQuality -> R.string.setting_live_quality
+    }
+
+@get:StringRes
+val SettingGroup.title
+    get() = when (this) {
+        SettingGroup.Exposure -> R.string.group_exposure
+        SettingGroup.Focus -> R.string.group_focus
+        SettingGroup.Photo -> R.string.group_photo
+        SettingGroup.Video -> R.string.group_video
+        SettingGroup.Flash -> R.string.group_flash
+        SettingGroup.Remote -> R.string.group_remote
     }

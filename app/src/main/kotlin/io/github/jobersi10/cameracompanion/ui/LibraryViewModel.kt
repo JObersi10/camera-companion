@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.jobersi10.cameracompanion.CompanionApplication
 import io.github.jobersi10.cameracompanion.ImportChoice
 import io.github.jobersi10.cameracompanion.SavedPhoto
+import io.github.jobersi10.cameracompanion.Theme
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +27,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val photos = repository.photos.photos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val importChoice = repository.preferences.importChoice
         .stateIn(viewModelScope, SharingStarted.Eagerly, ImportChoice.All)
+
+    val theme = repository.preferences.theme.stateIn(viewModelScope, SharingStarted.Eagerly, Theme.System)
+
+    fun setTheme(theme: Theme) {
+        viewModelScope.launch { repository.preferences.setTheme(theme) }
+    }
 
     fun setImportChoice(choice: ImportChoice) {
         viewModelScope.launch { repository.preferences.setImportChoice(choice) }

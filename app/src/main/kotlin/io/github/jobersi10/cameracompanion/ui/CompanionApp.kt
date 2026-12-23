@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,15 +36,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 
 @Composable
-fun CompanionTheme(content: @Composable () -> Unit) {
+fun CompanionTheme(isDark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
+        colorScheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
         content = content,
     )
 }
@@ -65,13 +68,25 @@ fun CompanionApp(
     import: ImportViewModel,
     library: LibraryViewModel,
     openedPhotos: List<Uri>,
+    isDark: Boolean = isSystemInDarkTheme(),
     onCloseOpened: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
     val states = rememberSaveableStateHolder()
     val connection by camera.connection.collectAsStateWithLifecycle()
 
-    Surface(Modifier.fillMaxSize()) {
+    // Always dark while shooting, so that the app does not distort how bright the picture looks.
+    val showsDark = isDark || (tab == Tab.Remote && connection is ConnectionState.Connected)
+    val activity = LocalActivity.current
+    LaunchedEffect(activity, showsDark) {
+        val window = activity?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !showsDark
+            isAppearanceLightNavigationBars = !showsDark
+        }
+    }
+
+    CompanionTheme(showsDark) { Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints {
             val isWide = maxWidth > maxHeight
             // In landscape the live view gets the whole screen.
@@ -122,7 +137,7 @@ fun CompanionApp(
         if (openedPhotos.isNotEmpty()) {
             PhotoViewer(openedPhotos.map { ViewerItem(it) }, startIndex = 0, onClose = onCloseOpened)
         }
-    }
+    } }
 }
 
 @Composable

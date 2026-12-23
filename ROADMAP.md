@@ -69,14 +69,16 @@ documented.
 ## Phase 4 — Monitoring and remote control — 🔄 built, not tested on a camera
 
 - 🔄 Touch to focus with focus result.
-- 🔄 Shutter speed, aperture, ISO, exposure, white balance, focus and drive
-  modes; start and stop video.
+- 🔄 30 camera settings, including exposure mode (with the option to override the
+  camera's mode dial), formats, focus area, metering and flash. The app shows
+  those the connected camera reports.
+- 🔄 Start and stop video. Volume buttons work as the shutter.
 - 🔄 Focus peaking, zebra, histogram, grid, frame guides.
 
 ## Phase 5 — Complete application UI — 🔄 in progress
 
 - 🔄 Remote, Import, Library and Settings tabs in Material 3, for portrait and
-  landscape.
+  landscape, light and dark. Shooting is always dark.
 - ✅ Every main screen is drawn and tapped through by automated tests.
 - ⬜ Onboarding, tablet layout, accessibility pass, translations.
 

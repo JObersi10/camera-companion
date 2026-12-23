@@ -71,7 +71,7 @@ internal fun parseProperties(data: ByteArray, controls: Set<Int>): Map<Int, Sony
             var options = emptyList<Long>()
             when (uint8()) {
                 0 -> Unit
-                1 -> repeat(3) { skipValue(type) }
+                1 -> options = steps(first = numberOrSkip(type), last = numberOrSkip(type), step = numberOrSkip(type))
                 2 -> {
                     val settable = values(type)
                     // The second list is the one the camera accepts right now, when it sends one.
@@ -86,10 +86,17 @@ internal fun parseProperties(data: ByteArray, controls: Set<Int>): Map<Int, Sony
     }
 }
 
+/** Turns a short range, such as colour temperature, into choices. Long or odd ranges are left out. */
+private fun steps(first: Long?, last: Long?, step: Long?): List<Long> {
+    if (first == null || last == null || step == null || step <= 0 || last < first) return emptyList()
+    return if ((last - first) / step < MAX_STEPS) (first..last step step).toList() else emptyList()
+}
+
 private fun ByteBuffer.values(type: Int): List<Long> = buildList {
     repeat(uint16()) { if (type == TYPE_STRING) skipValue(type) else numberOrSkip(type)?.let(::add) }
 }
 
+private const val MAX_STEPS = 200
 private const val TYPE_STRING = 0xffff
 private const val TYPE_ARRAY = 0x4000
 

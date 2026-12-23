@@ -481,6 +481,10 @@ event connection. The camera may send probes, which must be answered. Order:
 - **Settings (S):** operation `0x9205` writes a property using that property's
   own size. `0x9209 (0)` lists every property with its allowed values and
   `0x9209 (1)` only those that changed, which event `0xC203` announces.
+- **Exposure mode (S):** property `0x500E` is 32 bits. The lower half names the
+  mode and the upper half its family, so aperture priority is `0x00020003`.
+  It is only writable while property `0xD25A` is 1 (phone decides) instead of 0
+  (camera's dial decides). This app sets it back to 0 when it disconnects.
 - **Video (S):** control `0xD2C8` is the record button; property `0xD21D`
   reads 1 while recording.
 - **GPS tagging (S and A):** over Bluetooth, independent of Wi-Fi. Write 1 to

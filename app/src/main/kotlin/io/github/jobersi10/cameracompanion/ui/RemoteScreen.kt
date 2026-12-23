@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,8 +71,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -201,10 +208,16 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
+        viewModel.isLiveViewShown = state.capabilities.canCapture
+        onDispose {
+            view.keepScreenOn = false
+            viewModel.isLiveViewShown = false
+        }
     }
     var openSetting by remember { mutableStateOf<SettingKind?>(null) }
     var isMonitorOpen by remember { mutableStateOf(false) }
+    var areAllSettingsOpen by remember { mutableStateOf(false) }
+    val quickSettings = status.settings.filter { it.kind.isQuick }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
@@ -226,7 +239,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        status.settings.forEach { SettingChip(it) { openSetting = it.kind } }
+                        quickSettings.forEach { SettingChip(it) { openSetting = it.kind } }
+                        if (status.settings.isNotEmpty()) AllSettingsChip { areAllSettingsOpen = true }
                     }
                 }
             }
@@ -237,7 +251,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    status.settings.forEach { SettingChip(it) { openSetting = it.kind } }
+                    quickSettings.forEach { SettingChip(it) { openSetting = it.kind } }
+                    if (status.settings.isNotEmpty()) AllSettingsChip { areAllSettingsOpen = true }
                 }
                 Box(Modifier.padding(vertical = 20.dp)) {
                     ShutterRow(viewModel, state, status) { isMonitorOpen = true }
@@ -246,8 +261,20 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
         }
     }
 
+    if (areAllSettingsOpen) {
+        AllSettingsSheet(status.settings, onOpen = { openSetting = it }, onClose = { areAllSettingsOpen = false })
+    }
     status.settings.firstOrNull { it.kind == openSetting }?.let { setting ->
-        SettingSheet(setting, { viewModel.change(setting.kind, it) }, { openSetting = null })
+        // The mode is only locked because the dial decides, which the user can change here.
+        val modeControl = status.settings.firstOrNull { it.kind == SettingKind.ModeControl }
+        val takeDial = modeControl?.options?.firstOrNull { it.value != modeControl.current.value }
+            ?.takeIf { setting.kind == SettingKind.ExposureMode && setting.options.isEmpty() }
+        SettingSheet(
+            setting,
+            onTakeDial = takeDial?.let { { viewModel.change(SettingKind.ModeControl, it) } },
+            onPick = { viewModel.change(setting.kind, it) },
+            onClose = { openSetting = null },
+        )
     }
     if (isMonitorOpen) {
         val options by viewModel.monitor.collectAsStateWithLifecycle()
@@ -261,6 +288,7 @@ private fun LiveView(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val options by viewModel.monitor.collectAsStateWithLifecycle()
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    var hasTapped by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
     val current = frame
@@ -281,6 +309,7 @@ private fun LiveView(viewModel: CameraViewModel, state: ConnectionState.Connecte
             onTap = if (!status.canTouchFocus) null else { point ->
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 focusPoint = point
+                hasTapped = true
                 viewModel.focusAt(point.x, point.y)
             },
         )
@@ -292,7 +321,7 @@ private fun LiveView(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 },
                 modifier = Modifier.align(Alignment.TopStart),
             ) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
-        } else if (status.canTouchFocus) {
+        } else if (status.canTouchFocus && !hasTapped) {
             Text(
                 stringResource(R.string.focus_hint),
                 Modifier.align(Alignment.BottomCenter).padding(8.dp)
@@ -367,7 +396,7 @@ private fun Shutter(isCapturing: Boolean, onCapture: () -> Unit) {
 @Composable
 private fun SettingChip(setting: CameraSetting, onClick: () -> Unit) = AssistChip(
     onClick = onClick,
-    enabled = setting.options.isNotEmpty(),
+    enabled = setting.options.isNotEmpty() || setting.kind == SettingKind.ExposureMode,
     label = {
         Column(Modifier.padding(vertical = 6.dp)) {
             Text(stringResource(setting.kind.title), style = MaterialTheme.typography.labelSmall)
@@ -378,10 +407,20 @@ private fun SettingChip(setting: CameraSetting, onClick: () -> Unit) = AssistChi
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit, onClose: () -> Unit) {
+private fun SettingSheet(
+    setting: CameraSetting,
+    onTakeDial: (() -> Unit)?,
+    onPick: (SettingOption) -> Unit,
+    onClose: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
             Text(stringResource(setting.kind.title), style = MaterialTheme.typography.titleLarge)
+            if (setting.options.isEmpty()) {
+                val explanation = if (onTakeDial != null) R.string.mode_dial_body else R.string.setting_locked
+                Text(stringResource(explanation), Modifier.padding(vertical = 12.dp))
+                if (onTakeDial != null) Button(onTakeDial) { Text(stringResource(R.string.mode_dial_take)) }
+            }
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 setting.options.forEach { option ->
                     FilterChip(
@@ -389,6 +428,44 @@ private fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit
                         onClick = { onPick(option) },
                         label = { Text(option.label) },
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllSettingsChip(onClick: () -> Unit) = AssistChip(
+    onClick = onClick,
+    label = { Text(stringResource(R.string.all_settings), Modifier.padding(vertical = 14.dp)) },
+)
+
+/** Everything the connected camera reports, whether or not it can be changed at the moment. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AllSettingsSheet(settings: List<CameraSetting>, onOpen: (SettingKind) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            settings.groupBy { it.kind.group }.toSortedMap().forEach { (group, members) ->
+                item(key = "group ${group.name}") {
+                    Text(
+                        stringResource(group.title),
+                        Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                items(members, key = { it.kind.name }) { setting ->
+                    val canOpen = setting.options.isNotEmpty() || setting.kind == SettingKind.ExposureMode
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = canOpen) { onOpen(setting.kind) }
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        val color = if (canOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                        Text(stringResource(setting.kind.title), Modifier.weight(1f), color = color)
+                        Text(setting.current.label, color = color, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }

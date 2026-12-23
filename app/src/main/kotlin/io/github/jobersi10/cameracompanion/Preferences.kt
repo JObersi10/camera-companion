@@ -34,6 +34,8 @@ enum class ImportChoice {
     }
 }
 
+enum class Theme { System, Light, Dark }
+
 class AppPreferences(private val store: DataStore<Preferences>) {
     val monitor: Flow<MonitorOptions> = store.data.map { saved ->
         MonitorOptions(
@@ -47,6 +49,14 @@ class AppPreferences(private val store: DataStore<Preferences>) {
 
     val importChoice: Flow<ImportChoice> = store.data.map { saved ->
         ImportChoice.entries.firstOrNull { it.name == saved[IMPORT_CHOICE] } ?: ImportChoice.All
+    }
+
+    val theme: Flow<Theme> = store.data.map { saved ->
+        Theme.entries.firstOrNull { it.name == saved[THEME] } ?: Theme.System
+    }
+
+    suspend fun setTheme(theme: Theme) {
+        store.edit { it[THEME] = theme.name }
     }
 
     suspend fun setMonitor(options: MonitorOptions) {
@@ -69,6 +79,7 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val PEAKING = booleanPreferencesKey("monitor_peaking")
         val HISTOGRAM = booleanPreferencesKey("monitor_histogram")
         val GUIDE = stringPreferencesKey("monitor_guide")
+        val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")
     }
 }

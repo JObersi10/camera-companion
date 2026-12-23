@@ -249,4 +249,18 @@ class SonySessionTest {
             assertTrue(fake.log.indexOf("9207(d313,1):0100") < fake.log.indexOfFirst { it.startsWith("923b") })
         }
     }
+
+    @Test
+    fun `mode dial is handed back to the camera when leaving`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        session.withStatus {
+            val settings = session.status.value.settings.associateBy { it.kind }
+            assertEquals("A", settings[SettingKind.ExposureMode]?.current?.label)
+            assertTrue(session.change(SettingKind.ModeControl, settings.getValue(SettingKind.ModeControl).options[1]))
+        }
+        fake.log.clear()
+        session.close(turnOffWifi = false)
+        assertEquals(listOf("9205(d25a,1):00", "1003()"), fake.log.toList())
+    }
 }

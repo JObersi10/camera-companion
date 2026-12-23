@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import io.github.jobersi10.cameracompanion.core.CameraCapabilities
@@ -75,7 +76,7 @@ class ScreensTest {
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
-        compose.setContent { CompanionTheme { CompanionApp(camera, import, library, emptyList()) { } } }
+        compose.setContent { CompanionApp(camera, import, library, emptyList()) { } }
     }
 
     private fun connect() {
@@ -91,6 +92,7 @@ class ScreensTest {
     private fun save(name: String) {
         compose.waitForIdle()
         val windows = compose.onAllNodes(isRoot()).fetchSemanticsNodes().map { (it.root as ViewRootForTest).view.rootView }
+            .filter { it.width > 0 && it.height > 0 }
         val picture = Bitmap.createBitmap(windows.first().width, windows.first().height, Bitmap.Config.ARGB_8888)
         compose.runOnUiThread { windows.forEach { it.draw(Canvas(picture)) } }
         val folder = File("build/screens").apply { mkdirs() }
@@ -135,6 +137,35 @@ class ScreensTest {
         compose.onNodeWithText("f/5.6").performClick()
         compose.waitForIdle()
         assertEquals(listOf(SettingKind.Aperture to 560L), client.changes)
+    }
+
+    @Test
+    fun `locked mode offers to take over from the dial`() {
+        connect()
+        show()
+        waitFor("f/2.8")
+        compose.onNodeWithText("Mode", useUnmergedTree = true).performClick()
+        waitFor("Set mode from phone")
+        save("mode")
+        compose.onNodeWithText("Set mode from phone").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SettingKind.ModeControl to 1L), client.changes)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun `all settings are listed in groups and open`() {
+        connect()
+        show()
+        waitFor("f/2.8")
+        compose.onNodeWithText("All settings").performScrollTo().performClick()
+        waitFor("RAW + HEIF")
+        save("all-settings")
+        compose.onNodeWithText("File format").performClick()
+        waitFor("JPEG")
+        compose.onNodeWithText("JPEG").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SettingKind.PhotoFormat to 3L), client.changes)
     }
 
     @Test
@@ -206,6 +237,9 @@ class ScreensTest {
             compose.onAllNodes(hasText("Photos only") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
         save("settings")
+        compose.onNodeWithText("Dark").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("System").performClick()
     }
 }
 
@@ -220,7 +254,13 @@ private class ScriptedClient : CameraClient {
     override val status = MutableStateFlow(
         CameraStatus(
             settings = listOf(
-                setting(SettingKind.ExposureMode, 1L to "M"),
+                CameraSetting(SettingKind.ExposureMode, SettingOption(1, "M"), emptyList()),
+                setting(SettingKind.ModeControl, 0L to "Camera’s dial", 1L to "This phone"),
+                setting(SettingKind.Metering, 0x8001L to "Multi", 0x8004L to "Spot"),
+                setting(SettingKind.FocusArea, 1L to "Wide", 2L to "Zone"),
+                setting(SettingKind.PhotoFormat, 4L to "RAW + HEIF", 3L to "JPEG"),
+                setting(SettingKind.VideoFormat, 11L to "XAVC HS 4K", 8L to "XAVC S 4K"),
+                CameraSetting(SettingKind.Flash, SettingOption(2, "Off"), emptyList()),
                 setting(SettingKind.ShutterSpeed, 1L to "1/250", 2L to "1/500"),
                 setting(SettingKind.Aperture, 280L to "f/2.8", 400L to "f/4", 560L to "f/5.6"),
                 setting(SettingKind.Iso, 1L to "Auto", 100L to "100"),

@@ -77,4 +77,23 @@ class FormatsTest {
         assertEquals("0", label(SettingKind.ExposureCompensation, 0))
         assertNull(label(SettingKind.DriveMode, 12345))
     }
+
+    @Test
+    fun `camera modes are named whether or not their family is included`() {
+        assertEquals("P", label(SettingKind.ExposureMode, 0x00010002))
+        assertEquals("P", label(SettingKind.ExposureMode, 2))
+        assertEquals("Auto", label(SettingKind.ExposureMode, 0x00048000))
+        assertEquals("Movie M", label(SettingKind.ExposureMode, 0x00078053))
+    }
+
+    @Test
+    fun `short ranges become choices and long ones do not`() {
+        fun range(first: Int, last: Int, step: Int) = littleEndian(8) { putLong(1) } +
+            littleEndian(6) { putShort(0xd20f.toShort()); putShort(4); put(1); put(1) } +
+            littleEndian(4) { putInt(0) } + byteArrayOf(1) +
+            littleEndian(6) { putShort(first.toShort()); putShort(last.toShort()); putShort(step.toShort()) }
+        assertEquals(75, parseProperties(range(2500, 9900, 100), emptySet())[0xd20f]?.options?.size)
+        assertEquals(0, parseProperties(range(0, 60000, 1), emptySet())[0xd20f]?.options?.size)
+        assertEquals("5500 K", label(SettingKind.ColorTemperature, 5500))
+    }
 }

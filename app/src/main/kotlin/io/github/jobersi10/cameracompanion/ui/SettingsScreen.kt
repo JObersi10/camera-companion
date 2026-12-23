@@ -13,6 +13,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,17 +34,36 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.ImportChoice
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(viewModel: LibraryViewModel) {
     val choice by viewModel.importChoice.collectAsStateWithLifecycle()
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_settings)) }) }) { insets ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets)) {
+            SectionHeading(R.string.settings_theme)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Theme.entries.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = option == theme,
+                        onClick = { viewModel.setTheme(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, Theme.entries.size),
+                    ) {
+                        val title = when (option) {
+                            Theme.System -> R.string.theme_system
+                            Theme.Light -> R.string.theme_light
+                            Theme.Dark -> R.string.theme_dark
+                        }
+                        Text(stringResource(title))
+                    }
+                }
+            }
             SectionHeading(R.string.settings_import)
             Column(Modifier.selectableGroup()) {
                 ImportChoice.entries.forEach { option ->

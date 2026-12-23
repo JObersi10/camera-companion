@@ -15,6 +15,7 @@ internal object Property {
     const val EXPOSURE_COMPENSATION = 0x5010
     const val DRIVE_MODE = 0x5013
     const val SHUTTER_SPEED = 0xd20d
+    const val MODE_CONTROL = 0xd25a
     const val FOCUS_INDICATION = 0xd213
     const val BATTERY_PERCENT = 0xd218
     const val RECORDING_STATE = 0xd21d
@@ -27,7 +28,6 @@ internal object Property {
     const val CARD_LIST_AVAILABLE = 0xd1d4
 }
 
-private const val MANUAL_FOCUS = 1L
 private const val NO_LIMIT = 0xffffffffL
 
 internal val SettingKind.property
@@ -40,6 +40,28 @@ internal val SettingKind.property
         SettingKind.WhiteBalance -> Property.WHITE_BALANCE
         SettingKind.FocusMode -> Property.FOCUS_MODE
         SettingKind.DriveMode -> Property.DRIVE_MODE
+        SettingKind.ModeControl -> Property.MODE_CONTROL
+        SettingKind.Metering -> 0x500b
+        SettingKind.FlickerReduction -> 0xd133
+        SettingKind.FocusArea -> 0xd22c
+        SettingKind.TouchFunction -> 0xd283
+        SettingKind.TrackingSensitivity -> 0xd255
+        SettingKind.ColorTemperature -> 0xd20f
+        SettingKind.DynamicRange -> 0xd201
+        SettingKind.PhotoFormat -> 0xd253
+        SettingKind.PhotoQuality -> 0xd252
+        SettingKind.RawType -> 0xd288
+        SettingKind.PhotoSize -> 0xd203
+        SettingKind.AspectRatio -> 0xd211
+        SettingKind.VideoFormat -> 0xd241
+        SettingKind.VideoFrameRate -> 0xd286
+        SettingKind.VideoQuality -> 0xd242
+        SettingKind.LogShooting -> 0xe000
+        SettingKind.Flash -> 0x500c
+        SettingKind.WirelessFlash -> 0xd262
+        SettingKind.RedEyeReduction -> 0xd263
+        SettingKind.Zoom -> 0xd25f
+        SettingKind.LiveViewQuality -> 0xd26a
     }
 
 private fun Map<Int, SonyProperty>.number(code: Int): Long? = this[code]?.number
@@ -78,14 +100,12 @@ internal fun Map<Int, SonyProperty>.toStatus() = CameraStatus(
 
 /** Returns null for values this app cannot name, which keeps them out of the choices. */
 internal fun label(kind: SettingKind, value: Long): String? = when (kind) {
-    SettingKind.ExposureMode -> exposureModes[value]
     SettingKind.ShutterSpeed -> shutterSpeed(value)
     SettingKind.Aperture -> value.takeIf { it in 1 until 0xfff0 }?.let { "f/" + trimmed(it / 100.0) }
     SettingKind.Iso -> iso(value)
     SettingKind.ExposureCompensation -> String.format(Locale.US, "%+.1f", value.toShort() / 1000.0).replace("+0.0", "0")
-    SettingKind.WhiteBalance -> whiteBalances[value]
-    SettingKind.FocusMode -> focusModes[value]
-    SettingKind.DriveMode -> driveModes[value]
+    SettingKind.ColorTemperature -> value.takeIf { it in 1000..20_000 }?.let { "$it K" }
+    else -> settingLabels(kind, value)
 }
 
 private fun trimmed(number: Double) = String.format(Locale.US, "%.1f", number).removeSuffix(".0")
@@ -108,25 +128,3 @@ private fun iso(value: Long): String? {
     if (variant != 0L && variant != 0x10L) return null
     return if (number == 0xffffffL) "Auto" else number.takeIf { it > 0 }?.toString()
 }
-
-private val exposureModes = mapOf(
-    1L to "M", 2L to "P", 3L to "A", 4L to "S",
-    0x8000L to "Auto", 0x8001L to "Auto+",
-    0x8050L to "Movie P", 0x8051L to "Movie A", 0x8052L to "Movie S", 0x8053L to "Movie M",
-)
-
-private val focusModes = mapOf(
-    MANUAL_FOCUS to "MF", 2L to "AF-S", 0x8004L to "AF-C", 0x8005L to "AF-A", 0x8006L to "DMF",
-)
-
-private val whiteBalances = mapOf(
-    2L to "Auto", 4L to "Daylight", 0x8011L to "Shade", 0x8010L to "Cloudy", 6L to "Incandescent",
-    0x8001L to "Fluorescent warm", 0x8002L to "Fluorescent cool", 0x8003L to "Fluorescent day",
-    0x8004L to "Fluorescent daylight", 7L to "Flash", 0x8030L to "Underwater", 0x8012L to "Colour temperature",
-    0x8020L to "Custom 1", 0x8021L to "Custom 2", 0x8022L to "Custom 3",
-)
-
-private val driveModes = mapOf(
-    1L to "Single", 98322L to "Continuous low", 98325L to "Continuous mid", 65538L to "Continuous high",
-    98320L to "Continuous high+", 229381L to "Timer 2 s", 229379L to "Timer 5 s", 229380L to "Timer 10 s",
-)

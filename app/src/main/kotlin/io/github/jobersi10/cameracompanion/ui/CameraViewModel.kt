@@ -81,6 +81,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         .flowOn(Dispatchers.Default)
 
+    /** Set by the screen that draws the live view. Only used on the main thread. */
+    var isLiveViewShown = false
+
     private val mutableIsCapturing = MutableStateFlow(false)
     val isCapturing = mutableIsCapturing.asStateFlow()
 

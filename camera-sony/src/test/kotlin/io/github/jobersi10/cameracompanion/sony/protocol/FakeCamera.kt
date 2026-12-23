@@ -149,6 +149,8 @@ internal class FakeCamera(
             property(0xd284, 1, 1),
             property(0xd213, 1, 2),
             property(0x500a, 3, 2),
+            property(0x500e, 5, 0x00020003),
+            property(0xd25a, 1, 0, isSettable = true, options = listOf(0, 1)),
             property(0xd218, 1, 64),
             property(0x5007, 3, 280, isSettable = true, options = listOf(280, 400)),
             property(0xd21e, 5, 0xffffff, isSettable = true, options = listOf(0xffffff, 800, 0x01000320)),

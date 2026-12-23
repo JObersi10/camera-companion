@@ -95,6 +95,9 @@ internal class SonySession private constructor(
     private val mutableStatus = MutableStateFlow(CameraStatus())
     val status = mutableStatus.asStateFlow()
 
+    @Volatile
+    private var hasTakenModeDial = false
+
     private val library = SonyLibrary { operation, parameters -> connection.transact(operation, *parameters) }
 
     val closed get() = connection.closed
@@ -151,7 +154,17 @@ internal class SonySession private constructor(
     suspend fun change(kind: SettingKind, option: SettingOption): Boolean {
         val property = properties[kind.property]?.takeIf { it.isWritable } ?: return false
         if (option.value !in property.options) return false
-        return send(Operation.SET_PROPERTY, kind.property, property.encode(option.value)).isOk
+        val isAccepted = send(Operation.SET_PROPERTY, kind.property, property.encode(option.value)).isOk
+        if (isAccepted && kind == SettingKind.ModeControl) hasTakenModeDial = option.value != DIAL_DECIDES
+        return isAccepted
+    }
+
+    /** Without this, the camera would keep ignoring its own mode dial after the phone has left. */
+    private suspend fun returnModeDial() {
+        val property = properties[Property.MODE_CONTROL]
+        if (hasTakenModeDial && property != null) {
+            send(Operation.SET_PROPERTY, Property.MODE_CONTROL, property.encode(DIAL_DECIDES), timeoutMillis = 2_000)
+        }
     }
 
     /** The camera maps touches onto a 640 by 480 grid, whatever the shape of its picture. */
@@ -324,6 +337,7 @@ internal class SonySession private constructor(
     suspend fun close(turnOffWifi: Boolean) = withContext(NonCancellable) {
         try {
             if (!connection.closed.isCompleted) {
+                returnModeDial()
                 if (turnOffWifi) requestWifiOff()
                 connection.transact(Operation.CLOSE_SESSION, timeoutMillis = 2_000)
             }
