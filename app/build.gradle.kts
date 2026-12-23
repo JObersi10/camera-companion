@@ -33,6 +33,8 @@ android {
     // The network that follows subjects is large. Compressed, the download is about half the size.
     packaging { jniLibs { useLegacyPackaging = true } }
     buildFeatures { compose = true }
+    // Each translation shows up in Android's settings by itself.
+    androidResources { generateLocaleConfig = true }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
