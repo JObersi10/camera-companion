@@ -1,13 +1,10 @@
 package io.github.jobersi10.cameracompanion.ui
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button as MaterialButton
@@ -21,8 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +29,8 @@ import kotlin.math.sin
 
 /*
  * The app's own versions of Material's buttons. All of them are filled, so that nothing that can be
- * pressed looks like plain text, and all of them change their shape while a finger is on them.
+ * pressed looks like plain text. Their shape never changes, neither when pressed nor when chosen: the
+ * project owner tried that and wants them to stay still.
  */
 
 val roundShapes = Shapes(
@@ -54,15 +50,6 @@ val boldType = Typography().run {
 }
 
 fun <T> bouncy() = spring<T>(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)
-
-/** Corners in percent of the height, from 0 for square to 50 for fully round. */
-@Composable
-fun rememberPressShape(interactions: InteractionSource, resting: Int = 50, pressed: Int = 22): Shape {
-    val isPressed by interactions.collectIsPressedAsState()
-    val corner by animateFloatAsState((if (isPressed) pressed else resting).toFloat(), bouncy(), label = "corners")
-    // The spring overshoots, but corners cannot be rounder than round.
-    return RoundedCornerShape(corner.coerceIn(0f, 50f).toInt())
-}
 
 /** A circle with soft waves around it. */
 fun wavyShape(waves: Int = 9, depth: Float = 0.07f): Shape = GenericShape { size, _ ->
@@ -89,11 +76,7 @@ fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 private fun ShapedButton(
     onClick: () -> Unit, modifier: Modifier, enabled: Boolean, colors: ButtonColors, content: @Composable RowScope.() -> Unit,
 ) {
-    val interactions = remember { MutableInteractionSource() }
-    MaterialButton(
-        onClick, modifier, enabled, rememberPressShape(interactions), colors,
-        elevation = null, interactionSource = interactions, content = content,
-    )
+    MaterialButton(onClick, modifier, enabled, CircleShape, colors, elevation = null, content = content)
 }
 
 /** The main thing to do. */
@@ -114,21 +97,20 @@ fun QuietButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
         ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface), content,
     )
 
-/** A choice. The chosen one becomes round, so it does not depend on colour alone. */
+/** A choice. The chosen one is filled with the main colour. */
 @Composable
 fun FilterChip(
     selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, leadingIcon: @Composable (() -> Unit)? = null,
 ) {
-    val interactions = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     MaterialFilterChip(
         selected, onClick, label, modifier, enabled, leadingIcon,
-        shape = rememberPressShape(interactions, resting = if (selected) 50 else 28, pressed = 15),
+        shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = colors.surfaceContainerHighest, labelColor = colors.onSurface,
             selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary, selectedLeadingIconColor = colors.onPrimary,
         ),
-        border = null, interactionSource = interactions,
+        border = null,
     )
 }

@@ -229,7 +229,6 @@
     <string name="about_source">Source code</string>
     <string name="version">Version %1$s</string>
     <string name="setup_title">Camera setup</string>
-    <string name="setup_open">Set up camera</string>
     <string name="setup_body">These settings are stored in %1$s. The clock and Wi-Fi networks are sent over Bluetooth, so the camera only has to be on and close by.</string>
     <string name="setup_unsupported">This camera does not offer this to apps.</string>
     <string name="setup_unreachable">The camera did not respond. Check that it is on and close by.</string>
@@ -280,7 +279,7 @@
     <string name="channel_transfers_done">Finished imports</string>
     <string name="transfer_done_body">Your photos are in the Library tab.</string>
     <string name="transfer_failed_body">Open the app to try the missing ones again.</string>
-    <string name="setup_summary">Date and time, Wi-Fi networks, LUTs</string>
+    <string name="setup_summary">Date and time, Wi-Fi, LUTs, location</string>
     <string name="band_title">Camera Wi-Fi band</string>
     <string name="band_body">5 GHz is faster. 2.4 GHz reaches further and works where 5 GHz is not allowed. If the camera is connected, it reconnects by itself.</string>
     <string name="band_check">Check the camera</string>
@@ -325,7 +324,7 @@
     <string name="monitor_mirror">Mirror</string>
     <string name="monitor_flip">Flip</string>
     <string name="monitor_lut">LUT preview</string>
-    <string name="monitor_lut_empty">Add .cube files under Settings, Set up camera, LUTs.</string>
+    <string name="monitor_lut_empty">Add .cube files under Settings, Camera setup, LUTs.</string>
     <string name="monitor_desqueeze">Anamorphic desqueeze</string>
     <string name="band_wait">The camera’s Wi-Fi is still busy. Wait until it is connected or off, then try again.</string>
     <string name="network_use_own">Use this phone’s network (beta)</string>
@@ -403,4 +402,7 @@
     <string name="series_bracket">Bracket of %1$d</string>
     <string name="group_bursts">Group bursts</string>
     <string name="group_bursts_body">Shows photos taken in one go as a stack. Tap it to see them all.</string>
+    <string name="setup_title_named">%1$s setup</string>
+    <string name="settings_camera">Camera</string>
+    <string name="settings_import_page">Import page</string>
 </resources>

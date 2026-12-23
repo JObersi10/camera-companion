@@ -55,22 +55,29 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.LutFile
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.WifiBand
 
 /** Everything that is set in the camera once, and rarely again. */
+/** The name is only needed to tell several cameras apart. */
+@Composable
+fun setupTitle(camera: CameraDevice?) =
+    if (camera == null) stringResource(R.string.setup_title) else stringResource(R.string.setup_title_named, camera.name)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
     var areLutsOpen by remember { mutableStateOf(false) }
     if (areLutsOpen) return LutScreen(viewModel) { areLutsOpen = false }
     val camera by viewModel.camera.collectAsStateWithLifecycle()
+    val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val name = camera?.name
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.setup_title)) },
+                title = { Text(setupTitle(camera.takeIf { cameras.size > 1 })) },
                 navigationIcon = { IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
             )
         },
@@ -89,7 +96,7 @@ fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
             Card(R.drawable.ic_lut, R.string.lut_title, R.string.lut_body) {
                 FilledTonalButton({ areLutsOpen = true }) { Text(stringResource(R.string.lut_open)) }
             }
-            SoftCard { GpsSetting() }
+            SoftCard { GpsSetting(camera) }
         }
     }
 }

@@ -126,10 +126,6 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     val areBurstsGrouped = repository.preferences.areBurstsGrouped.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    fun setBurstsGrouped(isOn: Boolean) {
-        viewModelScope.launch { repository.preferences.setBurstsGrouped(isOn) }
-    }
-
     val isAutoImportOn = repository.preferences.isAutoImportOn
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 

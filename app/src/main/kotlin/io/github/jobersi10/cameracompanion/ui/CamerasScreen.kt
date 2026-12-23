@@ -202,7 +202,7 @@ private fun MainCamera(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(device.name, style = MaterialTheme.typography.headlineSmall)
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
-                    LocationLine()
+                    LocationLine(device.id)
                 }
             }
             if (isActive) {
@@ -219,9 +219,9 @@ private fun MainCamera(
 
 /** Says whether photos get a place, which works without being connected here. */
 @Composable
-private fun LocationLine() {
-    val state by GpsTaggingService.state.collectAsStateWithLifecycle()
-    val text = when (state) {
+private fun LocationLine(cameraId: String) {
+    val states by GpsTaggingService.states.collectAsStateWithLifecycle()
+    val text = when (states[cameraId] ?: GpsState.Off) {
         GpsState.Off -> R.string.location_off
         GpsState.WaitingForCamera -> R.string.location_waiting
         GpsState.WaitingForPosition -> R.string.gps_searching
@@ -238,7 +238,7 @@ private fun LocationLine() {
 private fun CameraPicture(id: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val file = remember(id) { File(context.filesDir, "camera-${id.filter(Char::isLetterOrDigit)}.jpg") }
+    val file = remember(id) { File(context.filesDir, "camera-${id.filter(Char::isLetterOrDigit)}.png") }
     var changes by remember { mutableIntStateOf(0) }
     var isMenuOpen by remember { mutableStateOf(false) }
     val photo by produceState<Bitmap?>(null, file, changes) {
@@ -248,7 +248,7 @@ private fun CameraPicture(id: String) {
         if (uri != null) scope.launch {
             val picked = PhotoDecoder.decode(context, uri, PICTURE_SIZE)
             if (picked == null) Toast.makeText(context, R.string.photo_unreadable, Toast.LENGTH_LONG).show()
-            else withContext(Dispatchers.IO) { file.outputStream().use { picked.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+            else withContext(Dispatchers.IO) { file.outputStream().use { picked.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             changes++
         }
     }
@@ -256,7 +256,9 @@ private fun CameraPicture(id: String) {
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     Box {
         Box(
-            Modifier.size(96.dp).clip(picture).background(MaterialTheme.colorScheme.primary)
+            Modifier.size(104.dp)
+                // A cut-out picture stands on its own, everything else gets the shape.
+                .then(if (photo?.isCutOut == true) Modifier else Modifier.clip(picture).background(MaterialTheme.colorScheme.primary))
                 .clickable(onClickLabel = stringResource(R.string.camera_picture_change), role = Role.Button) {
                     if (photo == null) pick() else isMenuOpen = true
                 },
@@ -264,7 +266,7 @@ private fun CameraPicture(id: String) {
         ) {
             val own = photo
             if (own != null) {
-                Image(own.asImageBitmap(), stringResource(R.string.camera_picture), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Image(own.asImageBitmap(), stringResource(R.string.camera_picture), Modifier.fillMaxSize(), contentScale = if (own.isCutOut) ContentScale.Fit else ContentScale.Crop)
             } else {
                 Icon(
                     painterResource(R.drawable.ic_camera_drawing), stringResource(R.string.camera_picture),
@@ -282,6 +284,10 @@ private fun CameraPicture(id: String) {
         }
     }
 }
+
+/** Pictures of products often come without a background. Then the corners are see-through. */
+private val Bitmap.isCutOut
+    get() = hasAlpha() && listOf(0, width - 1).all { x -> listOf(0, height - 1).all { y -> android.graphics.Color.alpha(getPixel(x, y)) < 32 } }
 
 private const val PICTURE_SIZE = 512
 

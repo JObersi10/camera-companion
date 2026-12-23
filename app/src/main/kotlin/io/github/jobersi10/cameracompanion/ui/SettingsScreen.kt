@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenSetup: () -> Unit) {
+fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: SetupViewModel, onOpenSetup: () -> Unit) {
     val choice by viewModel.importChoice.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val importSize by viewModel.importSize.collectAsStateWithLifecycle()
@@ -76,18 +76,13 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenS
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_settings)) }) }) { insets ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets).padding(bottom = 24.dp)) {
-            Group(R.string.setup_title) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenSetup).padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.ic_camera), null)
-                    Column {
-                        Text(stringResource(R.string.setup_open), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(R.string.setup_summary),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            Group(R.string.settings_camera) {
+                val cameras by setup.cameras.collectAsStateWithLifecycle()
+                if (cameras.size < 2) SetupRow(setupTitle(null), onOpenSetup)
+                else cameras.forEach { device ->
+                    SetupRow(setupTitle(device)) {
+                        setup.choose(device)
+                        onOpenSetup()
                     }
                 }
             }
@@ -126,6 +121,10 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenS
                     }
                 }
             }
+            Group(R.string.settings_import_page) {
+                val areGrouped by viewModel.areBurstsGrouped.collectAsStateWithLifecycle()
+                SwitchRow(R.string.group_bursts, R.string.group_bursts_body, areGrouped, viewModel::setBurstsGrouped)
+            }
             Group(R.string.settings_shutter) {
                 Choices(ShutterMode.entries, shutterMode, viewModel::setShutterMode) {
                     when (it) {
@@ -134,9 +133,6 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenS
                         ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
                     }
                 }
-            }
-            Group(R.string.settings_gps) {
-                GpsSetting()
             }
             Group(R.string.settings_help) {
                 LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }
@@ -155,6 +151,21 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenS
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SetupRow(title: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(painterResource(R.drawable.ic_camera), null)
+    Column {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.setup_summary),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -53,6 +53,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val mutableHasMoveFailed = MutableStateFlow(false)
+    val areBurstsGrouped = repository.preferences.areBurstsGrouped.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setBurstsGrouped(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setBurstsGrouped(isOn) }
+    }
+
     val hasMoveFailed = mutableHasMoveFailed.asStateFlow()
 
     fun hideOlder(photos: List<SavedPhoto>) {

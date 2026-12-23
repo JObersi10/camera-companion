@@ -7,6 +7,7 @@ import io.github.jobersi10.cameracompanion.CameraRepository
 import io.github.jobersi10.cameracompanion.LutFile
 import io.github.jobersi10.cameracompanion.LutStore
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.LutResult
@@ -18,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,7 +30,12 @@ import kotlinx.coroutines.launch
 data class TaskState(val isRunning: Boolean = false, val message: Int? = null, val isProblem: Boolean = false)
 
 class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
-    val camera = repository.lastCamera.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val cameras = repository.knownCameras.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val chosenId = MutableStateFlow<String?>(null)
+
+    /** The camera that is being set up. Without a choice, it is the last used one. */
+    val camera = combine(repository.knownCameras, chosenId) { known, id -> known.firstOrNull { it.id == id } ?: known.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val isConnected = repository.client.state.map { it is ConnectionState.Connected }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val isBusyConnecting = repository.client.state.map { it is ConnectionState.Connecting || it is ConnectionState.Reconnecting }
@@ -49,6 +56,14 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.luts.refresh() }
     }
 
+    fun choose(camera: CameraDevice) {
+        if (camera.id == chosenId.value) return
+        chosenId.value = camera.id
+        // Results of another camera say nothing about this one.
+        mutableBands.value = null
+        listOf(mutableClock, mutableNetwork, mutableBand).forEach { task -> if (!task.value.isRunning) task.value = TaskState() }
+    }
+
     fun setClockSync(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setClockSync(isOn) }
     }
@@ -63,7 +78,7 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         if (state.value.isRunning) return
         state.value = TaskState(isRunning = true)
         viewModelScope.launch {
-            val device = repository.lastCamera.first()
+            val device = camera.first()
             val result = if (device == null) SetupResult.Unreachable else repository.setup.block(device.id)
             state.value = TaskState(message = if (result == SetupResult.Done) done else result.text, isProblem = result != SetupResult.Done)
         }
@@ -78,7 +93,7 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         if (mutableBand.value.isRunning) return
         mutableBand.value = TaskState(isRunning = true)
         viewModelScope.launch {
-            val device = repository.lastCamera.first()
+            val device = camera.first()
             mutableBands.value = device?.let { repository.setup.wifiBands(it.id) }
             mutableBand.value = if (mutableBands.value == null) TaskState(message = R.string.band_unknown, isProblem = true) else TaskState()
         }
@@ -93,8 +108,8 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         mutableBand.value = TaskState(isRunning = true)
         viewModelScope.launch {
-            val device = repository.lastCamera.first() ?: return@launch
-            val wasConnected = isConnected.value
+            val device = camera.first() ?: return@launch
+            val wasConnected = isConnected.value && repository.lastCamera.first()?.id == device.id
             if (wasConnected) {
                 repository.disconnect()
                 delay(WIFI_OFF_MILLIS)

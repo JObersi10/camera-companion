@@ -157,7 +157,7 @@ fun ImportScreen(viewModel: ImportViewModel) {
                     isImported = { shot -> remember(shot, imported, choice) { viewModel.isImported(shot) } },
                     onPreview = { previewed = it.id },
                     onOpenSeries = { openedSeries = it.id },
-                    header = { ImportHeader(viewModel, areGrouped) },
+                    header = { ImportHeader(viewModel) },
                 )
 
                 state.isComplete -> Message(R.string.import_empty, insets, viewModel::refresh)
@@ -187,12 +187,11 @@ private val SeriesKind.title
     }
 
 @Composable
-private fun ImportHeader(viewModel: ImportViewModel, areGrouped: Boolean) = Column {
+private fun ImportHeader(viewModel: ImportViewModel) = Column {
     val isAutomatic by viewModel.isAutoImportOn.collectAsStateWithLifecycle()
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, viewModel::setAutoImport)
-            SwitchRow(R.string.group_bursts, R.string.group_bursts_body, areGrouped, viewModel::setBurstsGrouped)
         }
     }
     Text(
@@ -202,7 +201,7 @@ private fun ImportHeader(viewModel: ImportViewModel, areGrouped: Boolean) = Colu
 }
 
 @Composable
-private fun SwitchRow(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 16.dp, vertical = 8.dp),

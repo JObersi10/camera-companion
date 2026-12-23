@@ -21,18 +21,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class GpsState { Off, WaitingForCamera, WaitingForPosition, Sending }
 
-/** Tags photos with the phone's position for as long as the user leaves it on. */
+/** Sends the phone's position to the chosen cameras for as long as the user leaves it on. */
 class GpsTaggingService : LifecycleService() {
     private val position = MutableStateFlow<Location?>(null)
-    private val isLinked = MutableStateFlow(false)
+    private val linked = MutableStateFlow(emptySet<String>())
     private var job: Job? = null
     private val listener = LocationListener { position.value = it }
 
@@ -46,7 +48,11 @@ class GpsTaggingService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP) {
-            (application as CompanionApplication).cameras.setLocationTagging(false)
+            val preferences = (application as CompanionApplication).cameras.preferences
+            lifecycleScope.launch {
+                preferences.clearLocations()
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
         if (job != null) return START_STICKY
@@ -67,30 +73,32 @@ class GpsTaggingService : LifecycleService() {
     @SuppressLint("MissingPermission")
     private suspend fun run() {
         val repository = (application as CompanionApplication).cameras
-        val camera = repository.lastCamera.first() ?: return stopSelf()
         getSystemService(LocationManager::class.java).requestLocationUpdates(
             LocationManager.FUSED_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
         )
-        lifecycleScope.launch {
-            combine(position, isLinked) { fix, linked ->
-                when {
-                    fix == null -> GpsState.WaitingForPosition
-                    linked -> GpsState.Sending
-                    else -> GpsState.WaitingForCamera
+        repository.preferences.locationCameras.collectLatest { ids ->
+            if (ids.isEmpty()) return@collectLatest stopSelf()
+            coroutineScope {
+                launch {
+                    combine(position, linked) { fix, connected -> locationStates(ids, fix != null, connected) }.collect { states ->
+                        mutableStates.value = states
+                        show(states.values.maxBy { it.ordinal })
+                    }
                 }
-            }.collect(::show)
+                ids.forEach { id ->
+                    launch { repository.gpsLink.run(id, position) { isLinked -> linked.update { if (isLinked) it + id else it - id } } }
+                }
+            }
         }
-        repository.gpsLink.run(camera.id, position) { isLinked.value = it }
     }
 
     override fun onDestroy() {
         getSystemService(LocationManager::class.java).removeUpdates(listener)
-        mutableState.value = GpsState.Off
+        mutableStates.value = emptyMap()
         super.onDestroy()
     }
 
     private fun show(state: GpsState) {
-        mutableState.value = state
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification(state),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
@@ -122,8 +130,9 @@ class GpsTaggingService : LifecycleService() {
         private const val ACTION_STOP = "stop"
         private const val INTERVAL_MILLIS = 5_000L
 
-        private val mutableState = MutableStateFlow(GpsState.Off)
-        val state = mutableState.asStateFlow()
+        /** Holds only cameras for which it is on. Empty while the service is not running. */
+        private val mutableStates = MutableStateFlow(emptyMap<String, GpsState>())
+        val states = mutableStates.asStateFlow()
 
         val permissions = arrayOf(
             Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
@@ -141,6 +150,15 @@ class GpsTaggingService : LifecycleService() {
         }
     }
 }
+
+internal fun locationStates(cameras: Set<String>, hasPosition: Boolean, linked: Set<String>): Map<String, GpsState> =
+    cameras.associateWith { id ->
+        when {
+            !hasPosition -> GpsState.WaitingForPosition
+            id in linked -> GpsState.Sending
+            else -> GpsState.WaitingForCamera
+        }
+    }
 
 val GpsState.text
     get() = when (this) {

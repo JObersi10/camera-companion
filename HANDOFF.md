@@ -32,7 +32,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.11.0, newest first:
+Version 0.11.1, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
@@ -70,6 +70,7 @@ the answer to the plan for looks, bursts, buttons and fast tracking.
   connected. The owner can replace our drawing with a photo.
 - **Looks:** `ui/Buttons.kt` holds the app's own buttons, chips, shapes and type.
   Use those instead of Material's. Everything that can be pressed is filled.
+  Buttons stay still: the owner disliked shapes that change when pressed.
 - **Checklist:** `LockReason.kt` guesses why something is locked. Sony's app never
   uses `0x920B`, so how to ask the camera is unknown.
 - **Bursts:** `groupSeries` uses the camera's own marks. It also knows time lapses
@@ -107,6 +108,9 @@ the answer to the plan for looks, bursts, buttons and fast tracking.
    - The way forward is a recording: turn on Bluetooth HCI logging in the
      phone's developer options, press each button in DJI's app with pauses, then
      take a bug report and read the messages to `FFF5`.
+   - The normal bug report of the owner's Samsung phone only holds the headers. The
+     full recording is in `/data/log/bt`, which only Samsung's service menu can
+     copy: dial `*#9900#`, run the dump, then copy it to the SD card (`/sdcard/log`).
    - Names of messages: `comm_dissector` in `o-gs/dji-firmware-tools` (GPL-3.0).
      Useful ones in set `04`: `0F`/`10` set and get parameters, `27` warnings
      with a sleep flag, `33` battery, `37`/`38` time lapse, `30` calibration.
@@ -135,6 +139,10 @@ library a 123 MB download. The owner has not decided yet.
 
 ## Decisions to keep
 
+- **Buttons never change shape or size when pressed.**
+- **Each setting has one place.** Location is in Camera setup, with a
+  switch per camera. Burst grouping is in Settings.
+- **Camera names only where there are several cameras**, as in "Camera setup".
 - **No pop-ups that offer setup.** The owner wants it only under Settings.
 - **Accessories look like a remote control**, and the gimbal lives inside.
 - **Reconnect only once** after a drop, then show Try again.

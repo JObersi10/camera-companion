@@ -7,6 +7,7 @@ import android.util.Base64
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
@@ -33,6 +34,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Context.dataStore by preferencesDataStore("cameras")
+
+/** Reads entries of the form "id|name". The last used camera comes first, also if it was connected before entries were kept. */
+internal fun knownCameras(entries: Set<String>, lastId: String?, lastName: String?): List<CameraDevice> {
+    val others = entries.map { CameraDevice(it.substringBefore('|'), it.substringAfter('|'), isPaired = true) }
+        .filter { it.id != lastId }.sortedBy { it.name }
+    return listOfNotNull(lastId?.let { CameraDevice(it, lastName ?: it, isPaired = true) }) + others
+}
 
 /** Owns the camera connection for the whole process, so it outlives any screen. */
 class CameraRepository(
@@ -74,6 +82,11 @@ class CameraRepository(
         CameraDevice(id, stored[LAST_NAME] ?: id, isPaired = true)
     }
 
+    /** Every camera that was connected once, the last used one first. */
+    val knownCameras: Flow<List<CameraDevice>> = context.dataStore.data.map { stored ->
+        knownCameras(stored[KNOWN].orEmpty(), stored[LAST_ID], stored[LAST_NAME])
+    }
+
     init {
         scope.launch { autoImporter.run() }
         scope.launch { TransferNotifier(context).run(importer.state) }
@@ -82,14 +95,19 @@ class CameraRepository(
                 context.dataStore.edit {
                     it[LAST_ID] = connected.device.id
                     it[LAST_NAME] = connected.device.name
+                    val others = it[KNOWN].orEmpty().filterNot { entry -> entry.substringBefore('|') == connected.device.id }
+                    it[KNOWN] = others.toSet() + "${connected.device.id}|${connected.device.name}"
                 }
             }
         }
     }
 
-    fun setLocationTagging(isOn: Boolean) {
-        scope.launch { preferences.setLocation(isOn) }
-        if (isOn) GpsTaggingService.start(context) else GpsTaggingService.stop(context)
+    /** Turning it off for the last camera also ends the service, which watches the same setting. */
+    fun setLocationTagging(camera: CameraDevice, isOn: Boolean) {
+        scope.launch {
+            preferences.setLocation(camera.id, isOn)
+            if (isOn) GpsTaggingService.start(context)
+        }
     }
 
     /**
@@ -97,8 +115,9 @@ class CameraRepository(
      * lets it use the location again only once the app is on screen.
      */
     suspend fun resumeLocationTagging() {
-        val isWanted = preferences.isLocationOn.first() && lastCamera.first() != null
-        if (isWanted && GpsTaggingService.state.value == GpsState.Off && GpsTaggingService.hasPermissions(context)) {
+        lastCamera.first()?.let { preferences.adoptOldLocationSwitch(it.id) }
+        val isWanted = preferences.locationCameras.first().isNotEmpty()
+        if (isWanted && GpsTaggingService.states.value.isEmpty() && GpsTaggingService.hasPermissions(context)) {
             GpsTaggingService.start(context)
         }
     }
@@ -127,6 +146,7 @@ class CameraRepository(
     private companion object {
         /** Larger than any preview a camera sends. */
         const val PREVIEW_SIZE = 4096
+        val KNOWN = stringSetPreferencesKey("known_cameras")
         val LAST_ID = stringPreferencesKey("last_id")
         val LAST_NAME = stringPreferencesKey("last_name")
         val CLIENT_ID = stringPreferencesKey("client_id")

@@ -117,7 +117,7 @@ fun CompanionApp(
                             }
                         Tab.Import -> ImportScreen(import)
                         Tab.Library -> LibraryScreen(library)
-                        Tab.Settings -> SettingsScreen(library, camera) { isSetupOpen = true }
+                        Tab.Settings -> SettingsScreen(library, camera, setup) { isSetupOpen = true }
                     }
                 }
             }

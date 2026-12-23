@@ -1,6 +1,5 @@
 package io.github.jobersi10.cameracompanion.ui
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -121,8 +119,7 @@ fun SettingsPanel(
 @Composable
 private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val corner by animateDpAsState(if (isSelected) 30.dp else 16.dp, bouncy(), label = "tile shape")
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
+    val shape = MaterialTheme.shapes.medium
     val content = when {
         !canChange -> colors.onSurface.copy(alpha = 0.38f)
         isSelected -> colors.onPrimary

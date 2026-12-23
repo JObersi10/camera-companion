@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 enum class FrameGuide(val label: String, val ratio: Float) {
@@ -118,11 +120,20 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         store.edit { it[CLOCK_SYNC] = isOn }
     }
 
-    /** Whether the user wants locations, also while the service that sends them is not running. */
-    val isLocationOn: Flow<Boolean> = store.data.map { it[LOCATION] == true }
+    /** The cameras that should get locations, also while the service that sends them is not running. */
+    val locationCameras: Flow<Set<String>> = store.data.map { it[LOCATION_CAMERAS].orEmpty() }.distinctUntilChanged()
 
-    suspend fun setLocation(isOn: Boolean) {
-        store.edit { it[LOCATION] = isOn }
+    suspend fun setLocation(cameraId: String, isOn: Boolean) {
+        store.edit { it[LOCATION_CAMERAS] = it[LOCATION_CAMERAS].orEmpty().let { ids -> if (isOn) ids + cameraId else ids - cameraId } }
+    }
+
+    suspend fun clearLocations() {
+        store.edit { it[LOCATION_CAMERAS] = emptySet() }
+    }
+
+    /** Version 0.11.0 only knew one switch for all cameras. */
+    suspend fun adoptOldLocationSwitch(cameraId: String) {
+        store.edit { if (it.remove(LOCATION) == true) it[LOCATION_CAMERAS] = it[LOCATION_CAMERAS].orEmpty() + cameraId }
     }
 
     val theme: Flow<Theme> = store.data.map { saved ->
@@ -176,6 +187,7 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val GROUP_BURSTS = booleanPreferencesKey("group_bursts")
+        val LOCATION_CAMERAS = stringSetPreferencesKey("location_cameras")
         val LOCATION = booleanPreferencesKey("location")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")

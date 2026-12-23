@@ -26,40 +26,39 @@ import io.github.jobersi10.cameracompanion.CompanionApplication
 import io.github.jobersi10.cameracompanion.GpsState
 import io.github.jobersi10.cameracompanion.GpsTaggingService
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.text
 
+/** Every camera has its own switch, because locations may be wanted for one and not for another. */
 @Composable
-fun GpsSetting() {
+fun GpsSetting(camera: CameraDevice?) {
     val context = LocalContext.current
-    val state by GpsTaggingService.state.collectAsStateWithLifecycle()
     val cameras = remember { (context.applicationContext as CompanionApplication).cameras }
-    val lastCamera by cameras.lastCamera.collectAsStateWithLifecycle(null)
-    val isWanted by cameras.preferences.isLocationOn.collectAsStateWithLifecycle(false)
+    val states by GpsTaggingService.states.collectAsStateWithLifecycle()
+    val wanted by cameras.preferences.locationCameras.collectAsStateWithLifecycle(emptySet())
+    val isOn = camera != null && camera.id in wanted
     var wasRefused by remember { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         wasRefused = !GpsTaggingService.hasPermissions(context)
-        if (!wasRefused) cameras.setLocationTagging(true)
+        if (!wasRefused && camera != null) cameras.setLocationTagging(camera, true)
     }
-    val isOn = state != GpsState.Off
 
     Row(
         Modifier.fillMaxWidth()
-            .toggleable(isOn, enabled = isOn || lastCamera != null, role = Role.Switch) { turnOn ->
-                when {
-                    !turnOn -> cameras.setLocationTagging(false)
-                    GpsTaggingService.hasPermissions(context) -> cameras.setLocationTagging(true)
-                    else -> request.launch(GpsTaggingService.permissions)
-                }
+            .toggleable(isOn, enabled = camera != null, role = Role.Switch) { turnOn ->
+                if (camera == null) return@toggleable
+                if (!turnOn || GpsTaggingService.hasPermissions(context)) cameras.setLocationTagging(camera, turnOn)
+                else request.launch(GpsTaggingService.permissions)
             }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(stringResource(R.string.gps_title), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.gps_title), style = MaterialTheme.typography.titleMedium)
             val detail = when {
-                isOn -> state.text
-                lastCamera == null -> R.string.gps_needs_camera
-                wasRefused || isWanted && !GpsTaggingService.hasPermissions(context) -> R.string.gps_needs_permission
+                camera == null -> R.string.gps_needs_camera
+                wasRefused || isOn && !GpsTaggingService.hasPermissions(context) -> R.string.gps_needs_permission
+                isOn -> (states[camera.id] ?: GpsState.WaitingForCamera).text
                 else -> R.string.gps_body
             }
             Text(
@@ -68,6 +67,6 @@ fun GpsSetting() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(isOn, onCheckedChange = null, enabled = isOn || lastCamera != null)
+        Switch(isOn, onCheckedChange = null, enabled = camera != null)
     }
 }
