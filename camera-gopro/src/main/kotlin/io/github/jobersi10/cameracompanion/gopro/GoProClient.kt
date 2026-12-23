@@ -112,7 +112,12 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
         val language: GoProLanguage
         val opened: GoProSession
         try {
-            language = patiently { detectGoPro(http) { gatt.askCapabilities() } }
+            language = patiently(onSilence = {
+                // Bluetooth and the camera's Wi-Fi share one radio band and one antenna. The phone needs Bluetooth
+                // no longer to talk to older cameras, so it lets go if the camera stays silent.
+                Log.w(TAG, "Closing Bluetooth to give Wi-Fi room")
+                gatt.close()
+            }) { detectGoPro(http) { gatt.askCapabilities() } }
             Log.i(TAG, "Language: ${language.javaClass.simpleName}")
             opened = GoProSession(http, language)
             patiently { opened.refresh() }
@@ -161,8 +166,10 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
     }
 
     /** The camera's server can start a moment after its Wi-Fi does. */
-    private suspend fun <T> patiently(block: suspend () -> T): T {
-        repeat(OPEN_ATTEMPTS - 1) {
+    /** [onSilence] runs once if the camera does not answer at all, which is different from refusing. */
+    private suspend fun <T> patiently(onSilence: () -> Unit = { }, block: suspend () -> T): T {
+        repeat(OPEN_ATTEMPTS - 1) { attempt ->
+            if (attempt == 1) onSilence()
             try {
                 return block()
             } catch (error: IOException) {

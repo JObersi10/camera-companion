@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.jobersi10.cameracompanion"
         minSdk = 31
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.15.4"
+        versionCode = 23
+        versionName = "0.16.0"
     }
     buildTypes {
         release {
@@ -28,6 +28,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Only the processors that phones have. The hand recognition would add 9 MB for each of the others.
+    defaultConfig { ndk { abiFilters += "arm64-v8a" } }
     buildFeatures { compose = true }
     testOptions {
         unitTests {
@@ -51,6 +53,7 @@ dependencies {
     implementation(project(":camera-sony"))
     implementation(project(":camera-gopro"))
     implementation(project(":gimbal-dji"))
+    implementation(project(":gestures"))
     implementation(project(":media"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -26,7 +26,10 @@ import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
+import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.RaisedHand
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
@@ -62,6 +65,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SearchState(val cameras: List<CameraDevice> = emptyList(), val failure: CameraFailure? = null)
 
@@ -324,6 +328,49 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (wanted != null && wanted.value != touch.current.value) change(SettingKind.TouchFunction, wanted)
     }
 
+    val isRaisedHandOn = repository.preferences.isRaisedHandOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setRaisedHand(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setRaisedHand(isOn) }
+    }
+
+    private val handFinder by lazy { repository.createHandFinder() }
+    private val raisedHand = RaisedHand()
+    private var lookingForHands: Job? = null
+    private var lastHandLookMillis = 0L
+
+    /** Looks for hands now and then beside the live view, so that neither the picture nor the gimbal waits for it. */
+    private fun watchForHand(boxes: List<FocusBox>, picture: Bitmap) {
+        val now = SystemClock.elapsedRealtime()
+        if (!isRaisedHandOn.value || lookingForHands?.isActive == true || now - lastHandLookMillis < HAND_INTERVAL_MILLIS) return
+        val faces = boxes.filter { it.kind == BoxKind.Face }
+        // Without a face there is nobody to follow.
+        lastHandLookMillis = now
+        lookingForHands = viewModelScope.launch(Dispatchers.Default) {
+            val turn = mutableTracking.value.turn
+            val hands = if (faces.isEmpty()) emptyList() else handFinder(picture)
+            if (hands == null) {
+                setRaisedHand(false)
+                messageQueue.send(R.string.hand_unavailable)
+                return@launch
+            }
+            val shownHands = hands.map { hand ->
+                val wrist = turn.toShown(hand.wristX, hand.wristY)
+                val tip = turn.toShown(hand.tipX, hand.tipY)
+                OpenHand(wrist.x, wrist.y, tip.x, tip.y)
+            }
+            val shownFaces = faces.map(turn::toShown)
+            val face = raisedHand.update(shownHands, shownFaces, now)?.let { faces[shownFaces.indexOf(it)] } ?: return@launch
+            withContext(Dispatchers.Main) { followFace(face) }
+        }
+    }
+
+    private fun followFace(face: FocusBox) {
+        // A gimbal that sleeps was put to sleep on purpose.
+        if (gimbalState.value == GimbalState.Ready && !gimbalReport.value.isAsleep) setTracking(true)
+        focusAt(face.centerX, face.centerY)
+        messageQueue.trySend(R.string.hand_seen)
+    }
+
     /** Runs for every live view frame, so it stops by itself when the picture does. */
     private fun follow(boxes: List<FocusBox>, picture: Bitmap) {
         val state = mutableTracking.value
@@ -419,6 +466,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
         updateTurn(frame.tilt)
         follow(frame.boxes, bitmap)
+        watchForHand(frame.boxes, bitmap)
         val table = lutTable.value
         val needsPixels = options.run { zebra || peaking || histogram || falseColor || waveform } || table != null
         if (!needsPixels) return MonitorFrame(bitmap.asImageBitmap(), null, null, null, null, frame.boxes)
@@ -445,5 +493,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
         const val REFOCUS_MILLIS = 1_500L
+        const val HAND_INTERVAL_MILLIS = 250L
     }
 }

@@ -214,6 +214,17 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         }
         Switch(tracking.isOn, onCheckedChange = null)
     }
+    val isRaisedHandOn by viewModel.isRaisedHandOn.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().toggleable(isRaisedHandOn, role = Role.Switch, onValueChange = viewModel::setRaisedHand),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(stringResource(R.string.hand_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.hand_body), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(isRaisedHandOn, onCheckedChange = null)
+    }
     Column {
         Text(stringResource(R.string.tracking_source), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

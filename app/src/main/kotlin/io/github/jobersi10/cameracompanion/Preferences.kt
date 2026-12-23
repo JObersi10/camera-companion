@@ -108,6 +108,12 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         store.edit { it[IMPORT_SIZE] = size.name }
     }
 
+    val isRaisedHandOn: Flow<Boolean> = store.data.map { it[RAISED_HAND] == true }
+
+    suspend fun setRaisedHand(isOn: Boolean) {
+        store.edit { it[RAISED_HAND] = isOn }
+    }
+
     val areBurstsGrouped: Flow<Boolean> = store.data.map { it[GROUP_BURSTS] != false }
 
     suspend fun setBurstsGrouped(isOn: Boolean) {
@@ -191,6 +197,7 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
+        val RAISED_HAND = booleanPreferencesKey("raised_hand")
         val GROUP_BURSTS = booleanPreferencesKey("group_bursts")
         val LOCATION_CAMERAS = stringSetPreferencesKey("location_cameras")
         val LOCATION = booleanPreferencesKey("location")

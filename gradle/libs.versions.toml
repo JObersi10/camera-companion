@@ -10,6 +10,7 @@ datastore = "1.2.0"
 exifinterface = "1.4.2"
 robolectric = "4.18.1"
 junit = "4.13.2"
+mediapipe = "0.10.35"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -29,6 +30,7 @@ compose-icons = { module = "androidx.compose.material:material-icons-core", vers
 compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+mediapipe-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

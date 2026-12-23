@@ -13,6 +13,7 @@ files it points to.
 | `camera-sony` | PTP/IP, live view, settings, card access, GPS link |
 | `camera-gopro` | GoPro HERO5 and newer, never tried with a real one. The owner has a HERO7 |
 | `gimbal-dji` | DJI Ronin gimbals over Bluetooth, tested with the RS 4 Mini |
+| `gestures` | Finds raised hands with MediaPipe, on the phone only |
 | `media` | HIF decoding (libheif, C++), ARW previews, photo details |
 | `app` | Interface, services, import queue, photo storage, editor |
 | `TECHNICAL_RESEARCH.md` | §9 Sony protocol, §10 what was built, §11 confirmed on real devices, §12 gimbal |
@@ -34,7 +35,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.15.4, newest first:
+Version 0.16.0, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
@@ -132,9 +133,10 @@ this cannot be built with what is known. What follows is the plan if that change
    `alkersan/om-research` (DJI Osmo Mobile, MIT), `xaionaro-go/djictl` (DJI Osmo
    cameras, CC0), `camerahacks/canon-ccapi-node` (Canon, MIT). Nothing was found
    for the settings of DJI microphones.
-6. **Raise a hand to be followed:** the app notices a raised hand in the live view and
-   follows the face above it, without a tap, with a switch to turn it on or off. Asked for on 2026-12-23. Needs hand
-   recognition, for example MediaPipe; ask before adding a download.
+6. **Raise a hand to be followed** is built (0.16.0), not yet tried on the phone. The
+   module `gestures` uses MediaPipe, which wants to send statistics to Google. That
+   part is left out and replaced by classes that do nothing. **Keep it that way**,
+   the owner said so, and check it again when updating the library.
 7. **Phone's own camera as the tracker.** `VisualTracker` can do the recognising;
    it needs pictures from the phone camera.
 7. Later: full RAW development (LibRaw), tablets, translations. The owner

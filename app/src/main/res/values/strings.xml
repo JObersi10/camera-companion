@@ -225,7 +225,7 @@
     <string name="edit_warmth">Warmth</string>
     <string name="settings_about">About</string>
     <string name="about_body">An independent, open-source app. Not made or endorsed by Sony. Licensed under GPL-3.0.</string>
-    <string name="about_libraries">Opens HIF photos with libheif and libde265 by Dirk Farin and struktur AG, under LGPL-3.0. Camera communication builds on protocol research by the Alpha GPS project, and gimbal control on the rs4-remote project, both under GPL-3.0.</string>
+    <string name="about_libraries">Opens HIF photos with libheif and libde265 by Dirk Farin and struktur AG, under LGPL-3.0. Camera communication builds on protocol research by the Alpha GPS project, and gimbal control on the rs4-remote project, both under GPL-3.0. Hands are recognised with MediaPipe by Google, under Apache-2.0, without sending anything.</string>
     <string name="about_source">Source code</string>
     <string name="version">Version %1$s</string>
     <string name="setup_title">Camera setup</string>
@@ -432,4 +432,8 @@
     <string name="gimbal_calibration_start">Start</string>
     <string name="gimbal_calibrating">Calibrating, %1$d%%</string>
     <string name="gimbal_calibrating_body">Do not touch the camera or the gimbal.</string>
+    <string name="hand_title">Raise a hand to be followed</string>
+    <string name="hand_body">Hold up an open hand next to your face for a second. The gimbal then starts following you.</string>
+    <string name="hand_seen">Hand seen. Following you.</string>
+    <string name="hand_unavailable">This phone cannot recognise hands.</string>
 </resources>

@@ -15,6 +15,8 @@ import io.github.jobersi10.cameracompanion.core.CameraDiscovery
 import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.gestures.HandFinder
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
 import io.github.jobersi10.cameracompanion.gopro.GoProClient
 import io.github.jobersi10.cameracompanion.gopro.GoProDiscovery
@@ -52,6 +54,7 @@ class CameraRepository(
     testClient: CameraClient? = null,
     testGimbal: Gimbal? = null,
     testSetup: CameraSetup? = null,
+    private val testHands: ((Bitmap) -> List<OpenHand>?)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val preferences = AppPreferences(context.dataStore)
@@ -73,6 +76,8 @@ class CameraRepository(
             }
         }
     }
+    /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
+    fun createHandFinder(): (Bitmap) -> List<OpenHand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
     val gimbal: Gimbal = testGimbal ?: DjiGimbal(context, scope)
     val gpsLink = SonyLocationLink(context)
     private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice, preferences.importSize) {

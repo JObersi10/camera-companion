@@ -56,6 +56,7 @@ import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.LutStatus
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.core.OpenHand
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SeriesKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
@@ -74,6 +75,7 @@ import io.github.jobersi10.cameracompanion.ui.SetupViewModel
 import io.github.jobersi10.cameracompanion.ui.ViewerItem
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -91,6 +93,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 
 /** Draws the real screens on the computer. Pictures land in build/screens for a person to look at. */
 @RunWith(RobolectricTestRunner::class)
@@ -106,10 +109,12 @@ class ScreensTest {
     private val gimbal = ScriptedGimbal()
 
     private val setup = ScriptedSetup()
+    private var raised: List<OpenHand>? = emptyList()
+    private val hands = { _: Bitmap -> raised }
 
     private fun show() {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
-        val repository = CameraRepository(application, client, gimbal, setup)
+        val repository = CameraRepository(application, client, gimbal, setup, hands)
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
@@ -299,6 +304,30 @@ class ScreensTest {
         compose.waitUntil(5_000) { gimbal.places.size >= 1 }
         compose.waitUntil(10_000) { gimbal.places.size >= 2 }
         assertEquals(listOf(GimbalAngles(12f, -3f), GimbalAngles(40f, 5f)), gimbal.places.toList())
+    }
+
+    @Test
+    fun `raising a hand starts following the face next to it, once it is turned on`() {
+        client.boxes = listOf(FocusBox(BoxKind.Face, true, 0.6f, 0.5f, 0.1f, 0.2f))
+        connect()
+        show()
+        raised = listOf(OpenHand(0.75f, 0.5f, 0.75f, 0.3f))
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        openGimbal()
+        assertTrue(gimbal.moves.none { it.first != 0f })
+        compose.onNodeWithText("Raise a hand to be followed").performScrollTo().performClick()
+        // The time that the hand has to be held up only passes when it is told to.
+        var looks = 0
+        while (gimbal.moves.none { it.first > 0f } && looks++ < 100) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+            Thread.sleep(60)
+            compose.waitForIdle()
+        }
+        assertTrue(gimbal.moves.any { it.first > 0f })
+        assertTrue(0.6f to 0.5f in client.focused)
+        save("raised-hand")
+        compose.onNodeWithText("Raise a hand to be followed").performClick()
     }
 
     @Test
