@@ -7,6 +7,22 @@ import org.junit.Test
 class DumlTest {
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
+    @Test
+    fun `sleep and wake match what DJI's app sent, and the state is read back`() {
+        assertEquals("5510045602043e0040040f2301012192", GimbalCommands.sleep(0x3e, true).hex())
+        assertEquals("551004560204440040040f230100022d", GimbalCommands.sleep(0x44, false).hex())
+        fun state(hex: String) = DumlReader().add(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()).single().isAsleep()
+        assertEquals(true, state("551204c7040215050004270080000001b873"))
+        assertEquals(null, DumlMessage.decode(GimbalCommands.center(1))!!.isAsleep())
+    }
+
+    @Test
+    fun `battery is the last number of its message`() {
+        val payload = "00141f00000000000000000000000000000601004c".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertEquals(76, DumlMessage(0xe5, 0x02, 1, 0, 0x0d, 0x02, payload).batteryPercent())
+        assertEquals(null, DumlMessage(0xe5, 0x02, 1, 0, 0x0d, 0x02, payload.copyOf(8)).batteryPercent())
+    }
+
     /** Messages recorded from DJI's own app, published by the rs4-remote project. */
     @Test
     fun `messages match recordings of the original app byte for byte`() {

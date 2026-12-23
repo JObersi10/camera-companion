@@ -222,6 +222,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun connectGimbal(device: GimbalDevice) = gimbal.connect(device)
     fun centerGimbal() = gimbal.center()
 
+    fun setGimbalAsleep(isAsleep: Boolean) {
+        if (isAsleep) {
+            setTracking(false)
+            route?.cancel()
+        }
+        gimbal.setAsleep(isAsleep)
+    }
+
     private val mutablePushMode = MutableStateFlow(false)
     val isPushModeOn = mutablePushMode.asStateFlow()
     fun setPushMode(isOn: Boolean) {

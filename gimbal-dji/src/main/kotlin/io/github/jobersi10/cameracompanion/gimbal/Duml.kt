@@ -93,6 +93,14 @@ internal fun DumlMessage.angles(): GimbalAngles? {
 internal fun DumlMessage.isCenterRefused(): Boolean? =
     if (commandSet == 0x04 && command == 0x4c && payload.isNotEmpty()) payload[0] != 0.toByte() else null
 
+/** The gimbal reports several times a second whether something is out of order, and whether it sleeps. */
+internal fun DumlMessage.isAsleep(): Boolean? =
+    if (commandSet == 0x04 && command == 0x27 && payload.size >= 5) payload[4].toInt() and 1 != 0 else null
+
+/** Sent about once a second while the gimbal is awake. The voltage comes first, and the percentage last. */
+internal fun DumlMessage.batteryPercent(): Int? =
+    if (commandSet == 0x0d && command == 0x02 && payload.size >= 21) payload[20].toInt().takeIf { it in 0..100 } else null
+
 /** Notices when the gimbal stays where it is although it keeps being told to turn. */
 internal class MovementCheck {
     private var last: GimbalAngles? = null
@@ -151,6 +159,10 @@ internal object GimbalCommands {
         val value: Byte = if (isOn && key != 0x16) 1 else 0
         DumlMessage(0x02, GIMBAL, nextSequence(), 0x40, 0x04, 0x0f, byteArrayOf(key.toByte(), 1, value)).encode()
     }
+
+    /** Recorded from the buttons in DJI's app. */
+    fun sleep(sequence: Int, isAsleep: Boolean): ByteArray =
+        DumlMessage(0x02, GIMBAL, sequence, 0x40, 0x04, 0x0f, byteArrayOf(0x23, 1, if (isAsleep) 1 else 0)).encode()
 
     /** Angles go out in tenths of a degree and the time in tenths of a second, within limits that are safe for a camera. */
     fun goTo(sequence: Int, angles: GimbalAngles, seconds: Float): ByteArray {

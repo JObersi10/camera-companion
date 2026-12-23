@@ -602,6 +602,22 @@ what the camera focuses on.
 - Push mode: `04/0F` three times with `14 01 xx`, `15 01 xx`, `16 01 00`, where xx
   is 1 for on. Exact moves: `04/14` with pan, roll and tilt in tenths of a degree,
   `05`, and the time in tenths of a second. Both confirmed by rs4-remote.
+- **Sleep and wake:** `04/0F` with `23 01 01` to sleep and `23 01 00` to wake. The
+  gimbal answers `00` followed by the same bytes. `04/27` arrives several times a
+  second, and the lowest bit of its fifth byte is 1 while it sleeps. Recorded from
+  DJI's app on an RS 4 Mini, three times each. An axis error puts it to sleep too:
+  the fifth byte is then `21`, and the same wake command clears it.
+- **Battery:** `0D/02` arrives about once a second without asking. It holds the
+  voltage in millivolts after the first byte, and the percentage as byte 21.
+- **Track with key points,** recorded but not built yet. `04/62` starting with `0A`
+  and the number of points runs a route. Each point is five 16-bit numbers: one
+  that may be the speed (430 in all runs), 20, roll, tilt and pan in tenths of a
+  degree. The same with `02` goes to the first point, and `06` stops. `04/6B`
+  with `00 00 01 62` asks for progress every four seconds. What the first number
+  does has to be seen in a recording with different speeds before this is built.
+- Settings seen in the same recording, whose names are still unknown: `41` and
+  `42` hold three 2-bit values, one per axis, from 0 to 3. `96` is a switch. `04`,
+  `05` and `0D` are 16-bit numbers. `04/10` with a key reads a setting back.
 - Angles: `04/05` about once a second, starting with three 16-bit numbers in
   tenths of a degree: 1800 minus tilt, roll, pan. The app uses them to notice
   when the gimbal is told to turn but stays still.

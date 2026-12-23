@@ -87,6 +87,7 @@ fun GimbalNotice(viewModel: CameraViewModel, tracking: TrackingState, modifier: 
     val (text, isProblem) = when {
         state == GimbalState.Lost -> R.string.gimbal_lost_short to true
         state != GimbalState.Ready -> return
+        report.isAsleep -> R.string.gimbal_asleep to false
         report.isStuck -> R.string.gimbal_stuck_short to true
         !tracking.isOn -> return
         tracking.subject == null -> R.string.gimbal_no_subject to false
@@ -125,8 +126,9 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
                 state.isProblem -> Problem(state.text)
                 state == GimbalState.Ready -> StatusLine(
                     listOfNotNull(
-                        stringResource(state.text),
+                        stringResource(if (report.isAsleep) R.string.gimbal_asleep else state.text),
                         report.angles?.let { stringResource(R.string.gimbal_angles, it.pan.roundToInt(), it.tilt.roundToInt()) },
+                        report.batteryPercent?.let { stringResource(R.string.gimbal_battery, it) },
                     ).joinToString(" · "),
                     isGood = true,
                 )
@@ -135,7 +137,17 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
             if (state == GimbalState.Ready && report.isStuck) Problem(R.string.gimbal_stuck)
             if (state == GimbalState.Ready && report.refusedCenter) Problem(R.string.gimbal_center_refused)
             when (state) {
-                GimbalState.Ready -> ReadyControls(viewModel, tracking)
+                GimbalState.Ready -> {
+                    // Always in the same place, so that waking it up is as easy to find as putting it to sleep.
+                    if (report.isAsleep) {
+                        Button({ viewModel.setGimbalAsleep(false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_wake)) }
+                        Text(stringResource(R.string.gimbal_asleep_body), style = MaterialTheme.typography.bodyMedium)
+                        QuietButton(viewModel::disconnectGimbal) { Text(stringResource(R.string.disconnect)) }
+                    } else {
+                        FilledTonalButton({ viewModel.setGimbalAsleep(true) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_sleep)) }
+                        ReadyControls(viewModel, tracking)
+                    }
+                }
                 GimbalState.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 else -> GimbalPicker(viewModel, isSearching = state == GimbalState.Searching)
             }

@@ -89,6 +89,11 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         commands += GimbalCommands.pushMode(isOn, ::next)
     }
 
+    override fun setAsleep(isAsleep: Boolean) {
+        movement = Movement(0f, 0f, 0)
+        commands += GimbalCommands.sleep(next(), isAsleep)
+    }
+
     override fun goTo(angles: GimbalAngles, seconds: Float) {
         commands += GimbalCommands.goTo(next(), angles, seconds)
     }
@@ -129,7 +134,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
             }
             val now = movement
             val isFresh = SystemClock.elapsedRealtime() - now.atMillis < STALE_MILLIS
-            val shouldMove = isFresh && (now.pan != 0f || now.tilt != 0f)
+            val shouldMove = isFresh && !mutableReport.value.isAsleep && (now.pan != 0f || now.tilt != 0f)
             if (shouldMove) {
                 link.write(GimbalCommands.sticks(next(), now.pan, now.tilt))
                 synchronized(movementCheck) { movementCheck.onSent(now.pan, now.tilt) }
@@ -145,6 +150,13 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
             Log.i(TAG, "Centring ${if (isRefused) "refused with ${message.payload[0]}" else "accepted"}")
             mutableReport.update { it.copy(refusedCenter = isRefused) }
         }
+        message.isAsleep()?.let { isAsleep ->
+            if (isAsleep != mutableReport.value.isAsleep) {
+                Log.i(TAG, if (isAsleep) "Asleep" else "Awake")
+                mutableReport.update { it.copy(isAsleep = isAsleep, isStuck = false) }
+            }
+        }
+        message.batteryPercent()?.let { percent -> mutableReport.update { it.copy(batteryPercent = percent) } }
         val angles = message.angles() ?: return
         val isStuck = synchronized(movementCheck) { movementCheck.onAngles(angles) }
         if (isStuck == true && !mutableReport.value.isStuck) Log.w(TAG, "Told to turn, but it stays at $angles")

@@ -416,4 +416,9 @@
     <string name="group_look">Look</string>
     <string name="look_pick_first">These belong to the chosen creative look, and are stored in the camera.</string>
     <string name="camera_picture_own_remove">Remove my photo</string>
+    <string name="gimbal_sleep">Sleep</string>
+    <string name="gimbal_wake">Wake up</string>
+    <string name="gimbal_asleep">Gimbal is asleep</string>
+    <string name="gimbal_asleep_body">The motors are off, so the camera hangs loose. Hold it before you wake the gimbal, because it straightens up by itself.</string>
+    <string name="gimbal_battery">Battery %1$d%%</string>
 </resources>

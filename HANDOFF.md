@@ -32,7 +32,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.12.0, newest first:
+Version 0.13.0, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
@@ -109,21 +109,15 @@ this cannot be built with what is known. What follows is the plan if that change
 
 ### 7. Asked for earlier
 
-1. **Sleep and wake for the Ronin**, which the owner asked for, and other useful
-   gimbal settings (follow speed, deadband, smoothness, battery, warnings).
-   - DJI's app (2.2.2) has sleep and wake buttons, but its code is locked by a
-     commercial protection. Do not try to break that. Only its class names are
-     readable. None of them matches the "suspend and resume" command (`04/0D`)
-     that drone gimbals use, so **do not send that command**.
-   - The way forward is a recording: turn on Bluetooth HCI logging in the
-     phone's developer options, press each button in DJI's app with pauses, then
-     take a bug report and read the messages to `FFF5`.
-   - The normal bug report of the owner's Samsung phone only holds the headers. The
-     full recording is in `/data/log/bt`, which only Samsung's service menu can
-     copy: dial `*#9900#`, run the dump, then copy it to the SD card (`/sdcard/log`).
+1. **Ronin settings.** Sleep and wake are built (0.13.0) from the owner's own
+   recording. Follow speed, deadband and the rest are in it too, but which number
+   is which has to be asked. See `TECHNICAL_RESEARCH.md`.
+   - How to record on the owner's Samsung phone: set the Bluetooth HCI snoop log to
+     Enabled, then **restart the phone**; switching Bluetooth off and on is not
+     enough. An `adb bugreport` then holds `FS/data/log/bt/btsnoop_hci.log`.
+     No service menu is needed. The recording holds private traffic: keep it local.
+   - DJI's app (2.2.2) is locked by a commercial protection. Do not try to break it.
    - Names of messages: `comm_dissector` in `o-gs/dji-firmware-tools` (GPL-3.0).
-     Useful ones in set `04`: `0F`/`10` set and get parameters, `27` warnings
-     with a sleep flag, `33` battery, `37`/`38` time lapse, `30` calibration.
 2. **Ronin moves:** panorama, time lapse and track with key points, built on the
    exact moves that exist now. Game controller, balance check.
 3. **Monitor:** vectorscope, image overlay, chroma key, timecode, screen lock,

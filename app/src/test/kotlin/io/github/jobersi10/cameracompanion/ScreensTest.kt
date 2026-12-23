@@ -302,6 +302,19 @@ class ScreensTest {
     }
 
     @Test
+    fun `gimbal goes to sleep and wakes up again`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        openGimbal()
+        compose.onNodeWithText("Sleep").performClick()
+        compose.onNodeWithText("Follow the subject").assertDoesNotExist()
+        save("gimbal-asleep")
+        compose.onNodeWithText("Wake up").performClick()
+        compose.onNodeWithText("Follow the subject").assertExists()
+    }
+
+    @Test
     fun `gimbal says when it does not move`() {
         connect()
         show()
@@ -581,7 +594,7 @@ private class ScriptedSetup : CameraSetup {
 
 private class ScriptedGimbal : Gimbal {
     override val state = MutableStateFlow(GimbalState.Off)
-    override val report = MutableStateFlow(GimbalReport(GimbalAngles(12f, -3f)))
+    override val report = MutableStateFlow(GimbalReport(GimbalAngles(12f, -3f), batteryPercent = 76))
     val moves = java.util.concurrent.CopyOnWriteArrayList<Pair<Float, Float>>()
     override val found = MutableStateFlow(emptyList<GimbalDevice>())
     override fun search() {
@@ -598,6 +611,9 @@ private class ScriptedGimbal : Gimbal {
     }
 
     override fun center() = Unit
+    override fun setAsleep(isAsleep: Boolean) {
+        report.value = report.value.copy(isAsleep = isAsleep)
+    }
     var isPushModeOn = false
     override fun setPushMode(isOn: Boolean) {
         isPushModeOn = isOn
