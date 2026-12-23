@@ -420,6 +420,7 @@ class ScreensTest {
         assertEquals(listOf(WifiBand.Ghz24), setup.bands)
         compose.onNodeWithText("Add a network").performScrollTo().performClick()
         compose.onNodeWithText("Send to camera").assertIsNotEnabled()
+        compose.onNodeWithText("Use this phone’s network (beta)").assertExists()
         type("Network name", "Home")
         type("Password", "12345678")
         save("setup-network")

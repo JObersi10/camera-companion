@@ -328,7 +328,7 @@
     <string name="monitor_lut_empty">Add .cube files under Settings, Set up camera, LUTs.</string>
     <string name="monitor_desqueeze">Anamorphic desqueeze</string>
     <string name="band_wait">The camera’s Wi-Fi is still busy. Wait until it is connected or off, then try again.</string>
-    <string name="network_use_own">Use this phone’s network: %1$s</string>
+    <string name="network_use_own">Use this phone’s network (beta)</string>
     <string name="settings_size">Import size</string>
     <string name="size_full">Full files</string>
     <string name="size_full_body">The original files from the camera</string>
@@ -357,4 +357,7 @@
     <string name="log_title">Log for bug reports</string>
     <string name="log_body">What the app did since it was opened. Holds no photos, places or passwords.</string>
     <string name="log_failed">The log could not be written.</string>
+    <string name="network_own_hint">Fills in the name of the Wi-Fi you are on. Android asks for your location, because network names can reveal it. You still type the password yourself.</string>
+    <string name="network_own_unknown">The name could not be read. Check that Wi-Fi and location are on, or type it.</string>
+    <string name="network_own_refused">Without precise location, Android does not show the network name. Type it instead.</string>
 </resources>

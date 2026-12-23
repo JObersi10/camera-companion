@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -185,10 +186,24 @@ private fun NetworkFields(onClose: () -> Unit, onAdd: (name: String, password: S
     TextField(
         name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.network_name)) }, singleLine = true,
     )
-    val ownNetwork = remember { currentNetworkName(context) }
-    if (ownNetwork != null && name.isEmpty()) {
-        TextButton({ name = ownNetwork }) { Text(stringResource(R.string.network_use_own, ownNetwork)) }
+    var problem by remember { mutableStateOf<Int?>(null) }
+    val fillIn = {
+        val own = currentNetworkName(context)
+        if (own != null) name = own
+        problem = if (own == null) R.string.network_own_unknown else null
     }
+    val askForLocation = rememberLauncherForActivityResult(RequestMultiplePermissions()) { granted ->
+        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) fillIn() else problem = R.string.network_own_refused
+    }
+    TextButton({
+        val isAllowed = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (isAllowed) fillIn()
+        else askForLocation.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+    }) { Text(stringResource(R.string.network_use_own)) }
+    Text(
+        stringResource(problem ?: R.string.network_own_hint), style = MaterialTheme.typography.bodySmall,
+        color = if (problem == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+    )
     TextField(
         password, { password = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.network_password)) },
         singleLine = true, visualTransformation = PasswordVisualTransformation(),

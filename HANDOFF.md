@@ -26,6 +26,9 @@ the editor, and the gimbal (RS 4 Mini) turning and following.
 
 ## Built, but not yet tried on real hardware
 
+New in 0.9.1: a beta button that fills in the name of the phone's Wi-Fi when adding
+a network to the camera. Android never gives apps the password.
+
 New in 0.9.0:
 
 1. LUT names (the reply has a header that was misread), and the Wi-Fi band (the
