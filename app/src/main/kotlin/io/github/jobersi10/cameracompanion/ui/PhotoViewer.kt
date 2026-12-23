@@ -90,7 +90,7 @@ private const val MAX_ZOOM = 8f
 @Composable
 fun PhotoViewer(
     items: List<ViewerItem>,
-    startIndex: Int,
+    startIndex: Int = 0,
     onDelete: ((SavedPhoto) -> Unit)? = null,
     onClose: () -> Unit,
 ) {
@@ -100,6 +100,7 @@ fun PhotoViewer(
     var isZoomed by remember { mutableStateOf(false) }
     var showsDetails by remember { mutableStateOf(false) }
     var asksToDelete by remember { mutableStateOf(false) }
+    var isEditing by remember { mutableStateOf(false) }
     val current = items[pager.currentPage]
     BackHandler(onBack = onClose)
 
@@ -123,6 +124,9 @@ fun PhotoViewer(
             ) {
                 IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
                 Box(Modifier.weight(1f))
+                if (!current.isVideo) {
+                    TextButton({ isEditing = true }) { Text(stringResource(R.string.edit), color = Color.White) }
+                }
                 ShareButton(current)
                 if (!current.isVideo) {
                     IconButton({ showsDetails = true }) {
@@ -138,6 +142,7 @@ fun PhotoViewer(
         }
     }
 
+    if (isEditing) PhotoEditor(current.uri, current.saved?.name) { isEditing = false }
     if (showsDetails) DetailsSheet(current) { showsDetails = false }
     if (asksToDelete) {
         AlertDialog(

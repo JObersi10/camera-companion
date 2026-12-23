@@ -124,6 +124,17 @@
     <string name="share_original">Share original</string>
     <string name="share_jpeg">Share as JPEG</string>
     <string name="share_jpeg_failed">The photo could not be converted.</string>
+    <string name="edit">Edit</string>
+    <string name="edit_save">Save copy</string>
+    <string name="edit_saved">Saved as a new JPEG. The original is unchanged.</string>
+    <string name="edit_failed">The copy could not be saved.</string>
+    <string name="edit_auto">Auto</string>
+    <string name="edit_rotate">Rotate</string>
+    <string name="edit_reset">Reset</string>
+    <string name="edit_exposure">Exposure</string>
+    <string name="edit_contrast">Contrast</string>
+    <string name="edit_saturation">Saturation</string>
+    <string name="edit_warmth">Warmth</string>
     <string name="settings_about">About</string>
     <string name="about_body">An independent, open-source app. Not made or endorsed by Sony. Licensed under GPL-3.0.</string>
     <string name="about_libraries">Opens HIF photos with libheif and libde265 by Dirk Farin and struktur AG, under LGPL-3.0. Camera communication builds on protocol research by the Alpha GPS project, under GPL-3.0.</string>

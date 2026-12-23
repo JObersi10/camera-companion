@@ -80,13 +80,15 @@ documented.
 - ✅ Every main screen is drawn and tapped through by automated tests.
 - ⬜ Onboarding, tablet layout, accessibility pass, translations.
 
-## Phase 6 — Advanced features — ⬜ planned
+## Phase 6 — Advanced features — 🔄 started
 
 USB-C connectivity, additional Sony camera models (testing the
 camera-compatibility-layer abstraction with a second body), lightweight
 photo editing, automatic correction, additional monitoring tools, advanced
 video playback. Must not compromise core-app stability.
 
+- 🔄 Photo editor: exposure, contrast, saturation, warmth, rotation and an
+  automatic setting. Saves a new JPEG and leaves the original alone.
 - 🔄 GPS tagging over Bluetooth, off by default. Built, not tested on a camera.
 
 ## Phase 7 — Testing and release — ⬜ planned

@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.Uri
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -38,6 +41,8 @@ import io.github.jobersi10.cameracompanion.ui.CompanionApp
 import io.github.jobersi10.cameracompanion.ui.CompanionTheme
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
+import io.github.jobersi10.cameracompanion.ui.PhotoViewer
+import io.github.jobersi10.cameracompanion.ui.ViewerItem
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -166,6 +171,21 @@ class ScreensTest {
     }
 
     @Test
+    fun `viewer opens a photo and edits it`() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val file = File(application.cacheDir, "photo.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
+        compose.setContent { CompanionTheme { PhotoViewer(listOf(ViewerItem(Uri.fromFile(file)))) { } } }
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Exposure")
+        compose.onNodeWithText("Auto").performClick()
+        compose.onNodeWithText("Rotate").performClick()
+        save("editor")
+        compose.onNodeWithText("Save copy").assertIsEnabled()
+        compose.onNodeWithText("Reset").performClick()
+        compose.onNodeWithText("Save copy").assertIsNotEnabled()
+    }
+
+    @Test
     fun `failure explains itself`() {
         client.state.value = ConnectionState.Failed(device, CameraFailure.CameraNotFound)
         show()
@@ -213,7 +233,7 @@ private class ScriptedClient : CameraClient {
         ),
     )
 
-    private fun picture(color: Int): ByteArray {
+    fun picture(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(640, 424, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).apply {
             drawColor(color)
