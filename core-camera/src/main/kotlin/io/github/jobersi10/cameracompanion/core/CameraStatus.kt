@@ -1,6 +1,12 @@
 package io.github.jobersi10.cameracompanion.core
 
-enum class SettingGroup { Exposure, Focus, Photo, Video, Flash, Remote }
+enum class SettingGroup { Exposure, Focus, Look, Photo, Video, Flash, Remote }
+
+/** The parts of a creative look that are numbers. */
+val lookNumbers = listOf(
+    SettingKind.LookContrast, SettingKind.LookHighlights, SettingKind.LookShadows, SettingKind.LookFade,
+    SettingKind.LookSaturation, SettingKind.LookSharpness, SettingKind.LookSharpnessRange, SettingKind.LookClarity,
+)
 
 /** [isQuick] marks what photographers change between shots. */
 enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false) {
@@ -19,7 +25,16 @@ enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false) {
     TrackingSensitivity(SettingGroup.Focus),
     ColorTemperature(SettingGroup.Photo),
     DynamicRange(SettingGroup.Photo),
-    PictureProfile(SettingGroup.Photo),
+    PictureProfile(SettingGroup.Look),
+    CreativeLook(SettingGroup.Look),
+    LookContrast(SettingGroup.Look),
+    LookHighlights(SettingGroup.Look),
+    LookShadows(SettingGroup.Look),
+    LookFade(SettingGroup.Look),
+    LookSaturation(SettingGroup.Look),
+    LookSharpness(SettingGroup.Look),
+    LookSharpnessRange(SettingGroup.Look),
+    LookClarity(SettingGroup.Look),
     PhotoFormat(SettingGroup.Photo),
     PhotoQuality(SettingGroup.Photo),
     RawType(SettingGroup.Photo),

@@ -32,7 +32,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.11.2, newest first:
+Version 0.12.0, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
@@ -76,7 +76,17 @@ the answer to the plan for looks, bursts, buttons and fast tracking.
 - **Bursts:** `groupSeries` uses the camera's own marks. It also knows time lapses
   and brackets.
 
+- **Look page (0.12.0):** picture profiles, creative looks and their fine tuning.
+  Looks are named by the camera itself (display names, list 19). What is inside a
+  picture profile, such as gamma, has no known code, so it cannot be changed.
+- **Camera picture (0.12.0):** `ModelPicture.kt` gets Sony's product picture from
+  its open catalogue once per model, as the owner asked. It belongs to Sony, so
+  never put it in this repository.
+
 ### 5. Deleting from the camera's card
+
+**The owner's camera does not list `0x100B`** (seen in its log on 2026-12-22), so
+this cannot be built with what is known. What follows is the plan if that changes.
 
 - A delete button for selected photos that always asks first, and a setting to
   delete after import, off by default. Only after the full file is on the phone

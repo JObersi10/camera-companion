@@ -382,7 +382,6 @@
     <string name="location_working">Adding location to photos</string>
     <string name="camera_picture">Your camera</string>
     <string name="camera_picture_change">Choose a photo</string>
-    <string name="camera_picture_reset">Use the drawing</string>
     <string name="lock_recording">Probably because the camera is recording.</string>
     <string name="lock_dial">Probably because the dial on the camera decides the mode.</string>
     <string name="lock_not_movie">Probably because the camera is not in a video mode.</string>
@@ -405,4 +404,16 @@
     <string name="setup_title_named">%1$s setup</string>
     <string name="settings_camera">Camera</string>
     <string name="settings_import_page">Import page</string>
+    <string name="setting_creative_look">Creative look</string>
+    <string name="look_contrast">Contrast</string>
+    <string name="look_highlights">Highlights</string>
+    <string name="look_shadows">Shadows</string>
+    <string name="look_fade">Fade</string>
+    <string name="look_saturation">Saturation</string>
+    <string name="look_sharpness">Sharpness</string>
+    <string name="look_sharpness_range">Sharpness range</string>
+    <string name="look_clarity">Clarity</string>
+    <string name="group_look">Look</string>
+    <string name="look_pick_first">These belong to the chosen creative look, and are stored in the camera.</string>
+    <string name="camera_picture_own_remove">Remove my photo</string>
 </resources>

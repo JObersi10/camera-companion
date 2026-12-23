@@ -22,6 +22,7 @@ fun likelyLockReason(kind: SettingKind, status: CameraStatus): Int {
         kind == SettingKind.ColorTemperature -> R.string.lock_white_balance
         kind.group == SettingGroup.Focus && focus.startsWith("MF") -> R.string.lock_manual_focus
         kind == SettingKind.FocusMode -> R.string.lock_lens
+        kind.group == SettingGroup.Look -> R.string.lock_look
         kind.group == SettingGroup.Flash -> R.string.lock_flash
         kind.group == SettingGroup.Photo && isMovie -> R.string.lock_movie
         kind == SettingKind.WhiteBalance || kind == SettingKind.DynamicRange -> R.string.lock_look

@@ -71,7 +71,7 @@ internal fun parseProperties(data: ByteArray, controls: Set<Int>): Map<Int, Sony
             var options = emptyList<Long>()
             when (uint8()) {
                 0 -> Unit
-                1 -> options = steps(first = numberOrSkip(type), last = numberOrSkip(type), step = numberOrSkip(type))
+                1 -> options = steps(type, first = numberOrSkip(type), last = numberOrSkip(type), step = numberOrSkip(type))
                 2 -> {
                     val settable = values(type)
                     // The second list is the one the camera accepts right now, when it sends one.
@@ -87,9 +87,14 @@ internal fun parseProperties(data: ByteArray, controls: Set<Int>): Map<Int, Sony
 }
 
 /** Turns a short range, such as colour temperature, into choices. Long or odd ranges are left out. */
-private fun steps(first: Long?, last: Long?, step: Long?): List<Long> {
-    if (first == null || last == null || step == null || step <= 0 || last < first) return emptyList()
-    return if ((last - first) / step < MAX_STEPS) (first..last step step).toList() else emptyList()
+private fun steps(type: Int, first: Long?, last: Long?, step: Long?): List<Long> {
+    if (first == null || last == null || step == null || step <= 0) return emptyList()
+    val bits = 8 * scalarSize(type)
+    // Types with odd numbers have a sign, so -9 has to be counted up from, and sent back in its own size.
+    fun signed(value: Long) = if (type % 2 == 1) value shl (64 - bits) shr (64 - bits) else value
+    val range = signed(first)..signed(last)
+    if (range.isEmpty() || (range.last - range.first) / step >= MAX_STEPS) return emptyList()
+    return (range step step).map { if (bits == 64) it else it and ((1L shl bits) - 1) }
 }
 
 private fun ByteBuffer.values(type: Int): List<Long> = buildList {

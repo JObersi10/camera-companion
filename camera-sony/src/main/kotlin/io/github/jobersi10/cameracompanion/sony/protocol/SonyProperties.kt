@@ -5,6 +5,7 @@ import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.core.lookNumbers
 import java.util.Locale
 
 internal object Property {
@@ -29,6 +30,7 @@ internal object Property {
     const val CARD_LIST_AVAILABLE = 0xd1d4
     const val CARD_UPDATE_TIME = 0xd1d6
     const val LOOK = 0xd03c
+    const val CREATIVE_LOOK = 0xd0fa
     const val LOOK_IMPORT_VERSION = 0xd059
     const val MAX_UPLOAD_BYTES = 0xd0c1
 }
@@ -48,6 +50,15 @@ internal val SettingKind.property
         SettingKind.ModeControl -> Property.MODE_CONTROL
         SettingKind.Metering -> 0x500b
         SettingKind.PictureProfile -> 0xd23f
+        SettingKind.CreativeLook -> Property.CREATIVE_LOOK
+        SettingKind.LookContrast -> 0xd0fb
+        SettingKind.LookHighlights -> 0xd0fc
+        SettingKind.LookShadows -> 0xd0fd
+        SettingKind.LookFade -> 0xd0fe
+        SettingKind.LookSaturation -> 0xd0ff
+        SettingKind.LookSharpness -> 0xd100
+        SettingKind.LookSharpnessRange -> 0xd101
+        SettingKind.LookClarity -> 0xd102
         SettingKind.FlickerReduction -> 0xd133
         SettingKind.FocusArea -> 0xd22c
         SettingKind.TouchFunction -> 0xd283
@@ -79,15 +90,17 @@ internal fun Map<Int, SonyProperty>.isAvailable(code: Int): Boolean? =
 internal fun Map<Int, SonyProperty>.usesAutofocus(): Boolean =
     number(Property.FOCUS_MODE)?.let { it != MANUAL_FOCUS } == true
 
-internal fun Map<Int, SonyProperty>.toStatus() = CameraStatus(
+/** [lookNames] are what the camera itself calls its creative looks. */
+internal fun Map<Int, SonyProperty>.toStatus(lookNames: Map<Long, String> = emptyMap()) = CameraStatus(
     settings = SettingKind.entries.mapNotNull { kind ->
         val property = this[kind.property] ?: return@mapNotNull null
         val value = property.number ?: return@mapNotNull null
-        val label = label(kind, value) ?: return@mapNotNull null
+        fun label(value: Long) = if (kind == SettingKind.CreativeLook) lookNames[value] ?: "Look $value" else label(kind, value)
+        val label = label(value) ?: return@mapNotNull null
         CameraSetting(
             kind, settingOption(kind, value, label),
             options = if (!property.isWritable) emptyList() else property.options.mapNotNull { option ->
-                label(kind, option)?.let { settingOption(kind, option, it) }
+                label(option)?.let { settingOption(kind, option, it) }
             },
         )
     },
@@ -112,6 +125,7 @@ internal fun label(kind: SettingKind, value: Long): String? = when (kind) {
     SettingKind.Iso -> iso(value)
     SettingKind.ExposureCompensation -> String.format(Locale.US, "%+.1f", value.toShort() / 1000.0).replace("+0.0", "0")
     SettingKind.ColorTemperature -> value.takeIf { it in 1000..20_000 }?.let { "$it K" }
+    in lookNumbers -> value.toByte().toInt().let { if (it > 0) "+$it" else "$it" }
     else -> settingLabels(kind, value)
 }
 

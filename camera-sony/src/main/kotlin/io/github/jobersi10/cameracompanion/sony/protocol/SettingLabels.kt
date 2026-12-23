@@ -42,7 +42,9 @@ internal fun settingLabels(kind: SettingKind, value: Long): String? = when (kind
     )[value]
     SettingKind.LiveViewQuality -> mapOf(3L to "Lowest", 1L to "Low", 2L to "High")[value]
     SettingKind.ShutterSpeed, SettingKind.Aperture, SettingKind.Iso,
-    SettingKind.ExposureCompensation, SettingKind.ColorTemperature -> null
+    SettingKind.ExposureCompensation, SettingKind.ColorTemperature, SettingKind.CreativeLook,
+    SettingKind.LookContrast, SettingKind.LookHighlights, SettingKind.LookShadows, SettingKind.LookFade,
+    SettingKind.LookSaturation, SettingKind.LookSharpness, SettingKind.LookSharpnessRange, SettingKind.LookClarity -> null
 }
 
 private val exposureModes = mapOf(

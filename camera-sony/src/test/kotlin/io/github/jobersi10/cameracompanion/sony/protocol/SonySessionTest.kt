@@ -168,6 +168,11 @@ class SonySessionTest {
             val settings = status.settings.associateBy { it.kind }
             assertEquals("f/2.8", settings[SettingKind.Aperture]?.current?.label)
             assertEquals(listOf("Off", "PP8", "PP LUT 1"), settings[SettingKind.PictureProfile]?.options?.map { it.label })
+            assertEquals(listOf("Look 1", "Look 2"), settings[SettingKind.CreativeLook]?.options?.map { it.label })
+            val contrast = settings.getValue(SettingKind.LookContrast)
+            assertEquals("-2", contrast.current.label)
+            assertEquals((-9..9).map { if (it > 0) "+$it" else "$it" }, contrast.options.map { it.label })
+            assertTrue(contrast.current in contrast.options)
             assertEquals(listOf("Auto", "800"), settings[SettingKind.Iso]?.options?.map { it.label })
             assertEquals(emptyList<SettingOption>(), settings[SettingKind.FocusMode]?.options)
         }

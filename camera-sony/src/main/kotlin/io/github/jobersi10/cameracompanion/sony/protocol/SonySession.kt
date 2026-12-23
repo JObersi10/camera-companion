@@ -169,19 +169,22 @@ internal class SonySession private constructor(
     }
 
     private var lutNames = emptyMap<Long, String>()
+    private var lookNames = emptyMap<Long, String>()
 
     private fun currentStatus() =
-        properties.toStatus().copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()))
+        properties.toStatus(lookNames).copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()))
 
     private fun canImportLuts() = Operation.UPLOAD in operations && Operation.USE_UPLOAD in operations &&
         listOf(Property.LOOK_IMPORT_VERSION, Property.MAX_UPLOAD_BYTES).all { properties[it]?.isEnabled == true }
 
     /** Only decoration, so a camera that sends something unexpected must not end the connection. */
-    private suspend fun refreshLutNames() {
-        if (Operation.GET_DISPLAY_NAMES !in operations || Property.LOOK !in properties) return
+    private suspend fun refreshNames() {
+        if (Operation.GET_DISPLAY_NAMES !in operations || (Property.LOOK !in properties && Property.CREATIVE_LOOK !in properties)) return
         val reply = connection.transact(Operation.GET_DISPLAY_NAMES, ALL_NAMES)
-        lutNames = try {
-            reply.data?.takeIf { reply.isOk }?.let { parseDisplayNames(it, LUT_NAMES) } ?: return
+        val data = reply.data?.takeIf { reply.isOk } ?: return
+        try {
+            lutNames = parseDisplayNames(data, LUT_NAMES)
+            lookNames = parseDisplayNames(data, CREATIVE_LOOK_NAMES)
         } catch (_: IOException) {
             return
         }
@@ -212,7 +215,7 @@ internal class SonySession private constructor(
             } finally {
                 outcome.cancel()
             }
-        }.also { if (it == LutResult.Done) refreshLutNames() }
+        }.also { if (it == LutResult.Done) refreshNames() }
     }
 
     suspend fun selectLut(slot: LutSlot): Boolean {
@@ -227,9 +230,9 @@ internal class SonySession private constructor(
         launch(start = CoroutineStart.UNDISPATCHED) {
             connection.events.collect { if (it.code == EventCode.PROPERTIES_CHANGED) changes.trySend(Unit) }
         }
-        launch { connection.events.filter { it.code == EventCode.NAMES_CHANGED }.collect { refreshLutNames() } }
+        launch { connection.events.filter { it.code == EventCode.NAMES_CHANGED }.collect { refreshNames() } }
         refreshProperties(onlyChanged = false)
-        refreshLutNames()
+        refreshNames()
         for (change in changes) refreshProperties(onlyChanged = true)
     }
 

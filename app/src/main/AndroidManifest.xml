@@ -17,7 +17,8 @@
         <package android:name="com.sec.android.gallery3d" />
     </queries>
 
-    <!-- Cameras serve their preview over plain HTTP on their own Wi-Fi. The app contacts nothing else. -->
+    <!-- Cameras serve their preview over plain HTTP on their own Wi-Fi. Apart from that, the app only
+         gets the product picture of the camera, over HTTPS from Sony. See ModelPicture.kt. -->
     <application
         android:name=".CompanionApplication"
         android:allowBackup="false"

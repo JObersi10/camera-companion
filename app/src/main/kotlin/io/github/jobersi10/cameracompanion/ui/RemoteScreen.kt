@@ -96,6 +96,7 @@ import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
+import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import kotlinx.coroutines.launch
@@ -254,6 +255,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var selected by rememberSaveable { mutableStateOf(SettingKind.ShutterSpeed) }
     var listedSetting by remember { mutableStateOf<SettingKind?>(null) }
     var isMonitorOpen by remember { mutableStateOf(false) }
+    var isLookOpen by remember { mutableStateOf(false) }
     var areAllSettingsOpen by remember { mutableStateOf(false) }
     var isGimbalOpen by remember { mutableStateOf(false) }
     var areAccessoriesOpen by remember { mutableStateOf(false) }
@@ -263,6 +265,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
         SettingsPanel(status, selected, onSelect = { selected = it }, onChange = viewModel::change)
         ToolRow(
             onOpenMonitor = { isMonitorOpen = true },
+            onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
             onOpenAll = { areAllSettingsOpen = true },
         )
     }
@@ -302,6 +305,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     status.settings.firstOrNull { it.kind == listedSetting }?.let { setting ->
         SettingSheet(setting, onPick = { viewModel.change(setting.kind, it) }, onClose = { listedSetting = null })
     }
+    if (isLookOpen) LookSheet(status, viewModel::change) { isLookOpen = false }
     if (isMonitorOpen) {
         val options by viewModel.monitor.collectAsStateWithLifecycle()
         val luts by viewModel.luts.collectAsStateWithLifecycle()
@@ -452,18 +456,22 @@ private fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
 }
 
 @Composable
-private fun ToolRow(onOpenMonitor: () -> Unit, onOpenAll: () -> Unit) =
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+private fun ToolRow(onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         Tool(R.drawable.ic_monitor, R.string.monitor, onOpenMonitor)
-        Tool(R.drawable.ic_more, R.string.all_settings, onOpenAll)
+        if (onOpenLook != null) Tool(R.drawable.ic_look, R.string.group_look, onOpenLook)
+        // Short, so that three fit next to each other. The full name is for screen readers.
+        Tool(R.drawable.ic_more, R.string.more, onOpenAll, description = R.string.all_settings)
     }
 
 @Composable
-private fun Tool(icon: Int, title: Int, onClick: () -> Unit) =
-    QuietButton(onClick) {
+private fun Tool(icon: Int, title: Int, onClick: () -> Unit, description: Int = title) {
+    val label = stringResource(description)
+    QuietButton(onClick, Modifier.semantics { contentDescription = label }) {
         Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
         Text(stringResource(title))
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

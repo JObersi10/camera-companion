@@ -76,6 +76,7 @@ import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
+import io.github.jobersi10.cameracompanion.modelPicture
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -198,7 +199,7 @@ private fun MainCamera(
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CameraPicture(device.id)
+                CameraPicture(device)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(device.name, style = MaterialTheme.typography.headlineSmall)
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
@@ -233,16 +234,17 @@ private fun LocationLine(cameraId: String) {
     }
 }
 
-/** A drawing of a camera, or a photo of their own camera that the user picked. */
+/** A photo that the user picked, else the picture of this model, else a drawing of a camera. */
 @Composable
-private fun CameraPicture(id: String) {
+private fun CameraPicture(device: CameraDevice) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val file = remember(id) { File(context.filesDir, "camera-${id.filter(Char::isLetterOrDigit)}.png") }
+    val file = remember(device.id) { File(context.filesDir, "camera-${device.id.filter(Char::isLetterOrDigit)}.png") }
     var changes by remember { mutableIntStateOf(0) }
     var isMenuOpen by remember { mutableStateOf(false) }
     val photo by produceState<Bitmap?>(null, file, changes) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path) }
+        val shown = file.takeIf { it.exists() } ?: modelPicture(context, device.name)
+        value = shown?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path) } }
     }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -260,7 +262,7 @@ private fun CameraPicture(id: String) {
                 // A cut-out picture stands on its own, everything else gets the shape.
                 .then(if (photo?.isCutOut == true) Modifier else Modifier.clip(picture).background(MaterialTheme.colorScheme.primary))
                 .clickable(onClickLabel = stringResource(R.string.camera_picture_change), role = Role.Button) {
-                    if (photo == null) pick() else isMenuOpen = true
+                    if (file.exists()) isMenuOpen = true else pick()
                 },
             Alignment.Center,
         ) {
@@ -276,7 +278,7 @@ private fun CameraPicture(id: String) {
         }
         DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.camera_picture_change)) }, { isMenuOpen = false; pick() })
-            DropdownMenuItem({ Text(stringResource(R.string.camera_picture_reset)) }, {
+            DropdownMenuItem({ Text(stringResource(R.string.camera_picture_own_remove)) }, {
                 isMenuOpen = false
                 file.delete()
                 changes++

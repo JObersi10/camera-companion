@@ -7,6 +7,7 @@ internal const val CUBE_FILE = 0x20001
 internal const val LUT_IMPORT = 0x20000
 internal const val ALL_NAMES = 0
 internal const val LUT_NAMES = 3
+internal const val CREATIVE_LOOK_NAMES = 19
 internal const val USER_SLOTS = 16
 
 /** Where the name and the file start and how long they are, followed by both. */

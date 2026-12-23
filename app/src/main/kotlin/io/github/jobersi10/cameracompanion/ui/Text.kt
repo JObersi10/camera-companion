@@ -64,6 +64,15 @@ val SettingKind.title
         SettingKind.ColorTemperature -> R.string.setting_kelvin
         SettingKind.DynamicRange -> R.string.setting_dro
         SettingKind.PictureProfile -> R.string.setting_picture_profile
+        SettingKind.CreativeLook -> R.string.setting_creative_look
+        SettingKind.LookContrast -> R.string.look_contrast
+        SettingKind.LookHighlights -> R.string.look_highlights
+        SettingKind.LookShadows -> R.string.look_shadows
+        SettingKind.LookFade -> R.string.look_fade
+        SettingKind.LookSaturation -> R.string.look_saturation
+        SettingKind.LookSharpness -> R.string.look_sharpness
+        SettingKind.LookSharpnessRange -> R.string.look_sharpness_range
+        SettingKind.LookClarity -> R.string.look_clarity
         SettingKind.PhotoFormat -> R.string.setting_photo_format
         SettingKind.PhotoQuality -> R.string.setting_photo_quality
         SettingKind.RawType -> R.string.setting_raw_type
@@ -86,6 +95,7 @@ val SettingGroup.title
     get() = when (this) {
         SettingGroup.Exposure -> R.string.group_exposure
         SettingGroup.Focus -> R.string.group_focus
+        SettingGroup.Look -> R.string.group_look
         SettingGroup.Photo -> R.string.group_photo
         SettingGroup.Video -> R.string.group_video
         SettingGroup.Flash -> R.string.group_flash
@@ -135,6 +145,7 @@ val SettingGroup.icon
     get() = when (this) {
         SettingGroup.Exposure -> R.drawable.ic_exposure
         SettingGroup.Focus -> R.drawable.ic_focus
+        SettingGroup.Look -> R.drawable.ic_look
         SettingGroup.Photo -> R.drawable.ic_camera
         SettingGroup.Video -> R.drawable.ic_video
         SettingGroup.Flash -> R.drawable.ic_flash

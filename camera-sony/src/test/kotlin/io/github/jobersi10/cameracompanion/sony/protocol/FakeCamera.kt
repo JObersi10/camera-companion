@@ -167,6 +167,8 @@ internal class FakeCamera(
             property(0xd25a, 1, 0, isSettable = true, options = listOf(0, 1)),
             property(0xd218, 1, 64),
             property(0xd24a, 5, 5_430),
+            property(0xd0fa, 3, 2, isSettable = true, options = listOf(1, 2)),
+            property(0xd0fb, 1, -2, isSettable = true).dropLast(1).toByteArray() + byteArrayOf(1, -9, 9, 1),
             property(0xd23f, 1, 8, isSettable = true, options = listOf(0, 8, 0x41)),
             property(0x5007, 3, 280, isSettable = true, options = listOf(280, 400)),
             property(0xd21e, 5, 0xffffff, isSettable = true, options = listOf(0xffffff, 800, 0x01000320)),

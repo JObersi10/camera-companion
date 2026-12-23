@@ -210,7 +210,7 @@ class ScreensTest {
         connect()
         show()
         waitFor("f/2.8")
-        compose.onNodeWithText("All settings").performClick()
+        compose.onNodeWithContentDescription("All settings").performClick()
         waitFor("RAW + HEIF")
         save("all-settings")
         compose.onNodeWithText("File format").performClick()
@@ -514,6 +514,20 @@ class ScreensTest {
     }
 
     @Test
+    fun `picture profile and creative look are changed on one page`() {
+        connect()
+        show()
+        compose.onNodeWithContentDescription("Look").performClick()
+        compose.onNodeWithText("PP8").performClick()
+        compose.onNodeWithText("VV").performClick()
+        compose.onNodeWithContentDescription("Contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        save("look")
+        assertEquals(
+            listOf(SettingKind.PictureProfile to 8L, SettingKind.CreativeLook to 4L, SettingKind.LookContrast to 3L), client.changes,
+        )
+    }
+
+    @Test
     fun `failure explains itself`() {
         client.state.value = ConnectionState.Failed(device, CameraFailure.CameraNotFound)
         show()
@@ -612,6 +626,10 @@ private class ScriptedClient : CameraClient {
                 setting(SettingKind.Metering, 0x8001L to "Multi", 0x8004L to "Spot"),
                 setting(SettingKind.FocusArea, 1L to "Wide", 2L to "Zone"),
                 setting(SettingKind.PhotoFormat, 4L to "RAW + HEIF", 3L to "JPEG"),
+                setting(SettingKind.PictureProfile, 0L to "Off", 7L to "PP7", 8L to "PP8", 11L to "PP11"),
+                setting(SettingKind.CreativeLook, 1L to "ST", 2L to "PT", 3L to "NT", 4L to "VV"),
+                (-9..9).map { SettingOption(it.toLong() and 0xff, if (it > 0) "+$it" else "$it") }
+                    .let { CameraSetting(SettingKind.LookContrast, it[9], it) },
                 setting(SettingKind.VideoFormat, 11L to "XAVC HS 4K", 8L to "XAVC S 4K"),
                 CameraSetting(SettingKind.Flash, SettingOption(2, "Off"), emptyList()),
                 setting(SettingKind.ShutterSpeed, 1L to "1/250", 2L to "1/500"),
