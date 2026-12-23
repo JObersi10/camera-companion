@@ -1,6 +1,7 @@
 package io.github.jobersi10.cameracompanion.ui
 
 import android.content.res.Resources
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraFailure
@@ -13,7 +14,7 @@ fun ConnectionState.describe(resources: Resources): String = when (this) {
     ConnectionState.Disconnected -> resources.getString(R.string.failed_title)
     is ConnectionState.Connecting -> resources.getString(step.text)
     is ConnectionState.Connected -> resources.getString(R.string.connected)
-    is ConnectionState.Reconnecting -> resources.getString(R.string.reconnecting, attempt, maxAttempts)
+    is ConnectionState.Reconnecting -> resources.getString(R.string.reconnecting)
     is ConnectionState.Failed -> resources.getString(failure.text)
 }
 
@@ -87,4 +88,30 @@ val SettingGroup.title
         SettingGroup.Video -> R.string.group_video
         SettingGroup.Flash -> R.string.group_flash
         SettingGroup.Remote -> R.string.group_remote
+    }
+
+/** Null for settings that only appear in the full list. */
+@get:DrawableRes
+val SettingKind.icon
+    get() = when (this) {
+        SettingKind.ExposureMode -> R.drawable.ic_mode
+        SettingKind.ShutterSpeed -> R.drawable.ic_shutter_speed
+        SettingKind.Aperture -> R.drawable.ic_aperture
+        SettingKind.Iso -> R.drawable.ic_iso
+        SettingKind.ExposureCompensation -> R.drawable.ic_exposure
+        SettingKind.WhiteBalance -> R.drawable.ic_white_balance
+        SettingKind.FocusMode -> R.drawable.ic_focus
+        SettingKind.DriveMode -> R.drawable.ic_drive
+        else -> null
+    }
+
+@get:DrawableRes
+val SettingGroup.icon
+    get() = when (this) {
+        SettingGroup.Exposure -> R.drawable.ic_exposure
+        SettingGroup.Focus -> R.drawable.ic_focus
+        SettingGroup.Photo -> R.drawable.ic_camera
+        SettingGroup.Video -> R.drawable.ic_video
+        SettingGroup.Flash -> R.drawable.ic_flash
+        SettingGroup.Remote -> R.drawable.ic_mode
     }

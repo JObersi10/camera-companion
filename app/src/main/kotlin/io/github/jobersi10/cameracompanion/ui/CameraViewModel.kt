@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
@@ -13,8 +14,10 @@ import io.github.jobersi10.cameracompanion.analyzeFrame
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CameraTilt
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
@@ -34,16 +37,23 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlin.math.abs
 
 data class SearchState(val cameras: List<CameraDevice> = emptyList(), val failure: CameraFailure? = null)
 
-class MonitorFrame(val picture: ImageBitmap, val marks: ImageBitmap?, val histogram: FloatArray?)
+class MonitorFrame(
+    val picture: ImageBitmap,
+    val marks: ImageBitmap?,
+    val histogram: FloatArray?,
+    val boxes: List<FocusBox>,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
@@ -65,7 +75,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), SearchState())
 
-    val isImporting = repository.importer.state.map { it.isRunning }
+    val isImporting = repository.isCardBusy
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Runs only while the remote screen is visible, and never during an import. */
@@ -74,6 +84,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
         .distinctUntilChanged()
         .flatMapLatest { available -> if (available) client.liveView() else emptyFlow() }
+        .onEach(::logTilt)
         .mapNotNull { process(it, monitor.value) }
         .retryWhen { error, _ ->
             delay(2_000)
@@ -128,16 +139,27 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { if (!block()) messageQueue.send(R.string.command_refused) }
     }
 
+    private var lastTilt: CameraTilt? = null
+
+    /** Which axis is which has to be learned from a real camera before the picture can turn by itself. */
+    private fun logTilt(frame: LiveViewFrame) {
+        val tilt = frame.tilt ?: return
+        val last = lastTilt
+        if (last != null && abs(tilt.x - last.x) < 15 && abs(tilt.y - last.y) < 15 && abs(tilt.z - last.z) < 15) return
+        lastTilt = tilt
+        Log.i("CameraTilt", "x=${tilt.x} y=${tilt.y} z=${tilt.z}")
+    }
+
     private fun process(frame: LiveViewFrame, options: MonitorOptions): MonitorFrame? {
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
         val picture = bitmap.asImageBitmap()
-        if (!options.zebra && !options.peaking && !options.histogram) return MonitorFrame(picture, null, null)
+        if (!options.zebra && !options.peaking && !options.histogram) return MonitorFrame(picture, null, null, frame.boxes)
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         val analysis = analyzeFrame(pixels, bitmap.width, bitmap.height, options)
         val marks = analysis.marks?.let {
             Bitmap.createBitmap(it, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
-        return MonitorFrame(picture, marks, analysis.histogram)
+        return MonitorFrame(picture, marks, analysis.histogram, frame.boxes)
     }
 }

@@ -19,8 +19,8 @@ interface CameraLibrary {
     /** Emits a growing list, newest first, and completes when the whole card has been read. */
     fun shots(): Flow<List<CameraShot>>
 
-    /** Encoded image bytes, or null if the camera has none. */
-    suspend fun thumbnail(file: CameraFile): ByteArray?
+    /** Encoded image bytes, or null if the camera has none. [isLarge] asks for a screen-sized version. */
+    suspend fun thumbnail(file: CameraFile, isLarge: Boolean = false): ByteArray?
 
     /** Delivers the original file in order, piece by piece, starting at byte [offset]. */
     suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit)

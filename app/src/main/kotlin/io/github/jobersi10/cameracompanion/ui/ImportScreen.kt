@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion.ui
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -32,13 +34,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,7 +51,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,6 +79,7 @@ fun ImportScreen(viewModel: ImportViewModel) {
     val imported by viewModel.imported.collectAsStateWithLifecycle()
     val choice by viewModel.choice.collectAsStateWithLifecycle()
     val shots = (card as? CardState.Listed)?.shots.orEmpty()
+    var previewed by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
         topBar = {
@@ -115,14 +124,45 @@ fun ImportScreen(viewModel: ImportViewModel) {
             CardState.NoCard -> Message(R.string.import_no_card, insets)
             CardState.Failed -> Message(R.string.import_failed, insets, viewModel::refresh)
             is CardState.Listed -> when {
-                state.shots.isNotEmpty() -> ShotGrid(state, insets, viewModel, selection) { shot ->
-                    remember(shot, imported, choice) { viewModel.isImported(shot) }
-                }
+                state.shots.isNotEmpty() -> ShotGrid(
+                    state, insets, viewModel, selection,
+                    isImported = { shot -> remember(shot, imported, choice) { viewModel.isImported(shot) } },
+                    onPreview = { previewed = it.id },
+                )
 
                 state.isComplete -> Message(R.string.import_empty, insets, viewModel::refresh)
                 else -> Message(R.string.import_reading, insets, isBusy = true)
             }
         }
+    }
+
+    val previewIndex = shots.indexOfFirst { it.id == previewed }
+    if (previewIndex >= 0) {
+        ShotPreview(
+            shots, previewIndex, viewModel,
+            isBusy = progress.isRunning,
+            onImport = { viewModel.import(viewModel.filesToImport(shots, setOf(it.id))) },
+            onClose = { previewed = null },
+        )
+    }
+}
+
+@Composable
+private fun AutoImportRow(viewModel: ImportViewModel) {
+    val isOn by viewModel.isAutoImportOn.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = viewModel::setAutoImport)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(stringResource(R.string.auto_import), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.auto_import_body),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(isOn, onCheckedChange = null)
     }
 }
 
@@ -148,15 +188,27 @@ private fun ShotGrid(
     viewModel: ImportViewModel,
     selection: Set<Long>,
     isImported: @Composable (CameraShot) -> Boolean,
+    onPreview: (CameraShot) -> Unit,
 ) {
     val days = remember(state.shots) { state.shots.groupBy { it.day } }
+    val grid = rememberLazyGridState()
     LazyVerticalGrid(
         GridCells.Adaptive(112.dp),
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().dragToSelect(grid, state.shots.map { it.id }, selection, viewModel::select),
+        grid,
         contentPadding = insets,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        item(key = "auto import", span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                AutoImportRow(viewModel)
+                Text(
+                    stringResource(R.string.import_hint), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         days.forEach { (day, shots) ->
             item(key = day.toString(), span = { GridItemSpan(maxLineSpan) }, contentType = "day") {
                 Text(
@@ -166,7 +218,9 @@ private fun ShotGrid(
                 )
             }
             items(shots, key = { it.id }, contentType = { "shot" }) { shot ->
-                ShotCell(shot, viewModel, shot.id in selection, isImported(shot))
+                ShotCell(shot, viewModel, shot.id in selection, isImported(shot)) {
+                    if (selection.isEmpty()) onPreview(shot) else viewModel.toggle(shot)
+                }
             }
         }
         if (!state.isComplete) {
@@ -188,13 +242,27 @@ private val CameraShot.typeLabel
     }
 
 @Composable
-private fun ShotCell(shot: CameraShot, viewModel: ImportViewModel, isSelected: Boolean, isImported: Boolean) {
+private fun ShotCell(
+    shot: CameraShot,
+    viewModel: ImportViewModel,
+    isSelected: Boolean,
+    isImported: Boolean,
+    onClick: () -> Unit,
+) {
     val thumbnail by produceState(viewModel.cachedThumbnail(shot), shot.id) { value = viewModel.thumbnail(shot) }
     Box(
         Modifier
             .aspectRatio(1f)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .toggleable(isSelected) { viewModel.toggle(shot) },
+            .semantics {
+                selected = isSelected
+                // Screen readers cannot drag, so selecting is offered as an action of its own.
+                onLongClick {
+                    viewModel.toggle(shot)
+                    true
+                }
+            }
+            .clickable(onClick = onClick),
     ) {
         thumbnail?.let {
             Image(

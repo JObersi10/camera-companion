@@ -27,15 +27,24 @@ data class ImportState(
 class Importer(private val scope: CoroutineScope, private val store: PhotoStore) {
     private val mutableState = MutableStateFlow(ImportState())
     val state = mutableState.asStateFlow()
+    private val queue = ArrayDeque<CameraFile>()
     private var job: Job? = null
 
-    fun start(client: CameraClient, files: List<CameraFile>) {
-        if (state.value.isRunning || files.isEmpty()) return
-        mutableState.value = ImportState(total = files.size, current = files.first())
+    /** Adds to a running import, or starts a new one. Call from the main thread. */
+    fun add(client: CameraClient, files: List<CameraFile>) {
+        val new = files.filter { it !in queue && it != state.value.current }
+        if (new.isEmpty()) return
+        queue += new
+        if (state.value.isRunning) {
+            mutableState.update { it.copy(total = it.total + new.size) }
+            return
+        }
+        mutableState.value = ImportState(total = new.size, current = queue.first())
         job = scope.launch {
             try {
-                files.forEach { copy(client, it) }
+                while (true) copy(client, queue.removeFirstOrNull() ?: break)
             } finally {
+                queue.clear()
                 mutableState.update { it.copy(current = null) }
             }
         }

@@ -19,9 +19,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraCapabilities
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
@@ -32,6 +32,7 @@ import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.MediaKind
@@ -46,6 +47,7 @@ import io.github.jobersi10.cameracompanion.ui.PhotoViewer
 import io.github.jobersi10.cameracompanion.ui.ViewerItem
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -127,16 +129,16 @@ class ScreensTest {
     }
 
     @Test
-    fun `picking a setting sends it`() {
+    fun `turning the wheel sends the value it stops on`() {
         connect()
         show()
         waitFor("f/2.8")
-        compose.onNodeWithText("f/2.8", useUnmergedTree = true).performClick()
-        waitFor("f/5.6")
-        save("setting")
-        compose.onNodeWithText("f/5.6").performClick()
-        compose.waitForIdle()
-        assertEquals(listOf(SettingKind.Aperture to 560L), client.changes)
+        compose.onNodeWithContentDescription("Aperture").performClick()
+        waitFor("f/4")
+        save("wheel")
+        compose.onNodeWithText("f/4").performClick()
+        compose.waitUntil(10_000) { client.changes.isNotEmpty() }
+        assertEquals(listOf(SettingKind.Aperture to 400L), client.changes)
     }
 
     @Test
@@ -144,7 +146,7 @@ class ScreensTest {
         connect()
         show()
         waitFor("f/2.8")
-        compose.onNodeWithText("Mode", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Mode").performClick()
         waitFor("Set mode from phone")
         save("mode")
         compose.onNodeWithText("Set mode from phone").performClick()
@@ -158,7 +160,7 @@ class ScreensTest {
         connect()
         show()
         waitFor("f/2.8")
-        compose.onNodeWithText("All settings").performScrollTo().performClick()
+        compose.onNodeWithText("All settings").performClick()
         waitFor("RAW + HEIF")
         save("all-settings")
         compose.onNodeWithText("File format").performClick()
@@ -182,23 +184,47 @@ class ScreensTest {
     fun `monitoring tools open`() {
         connect()
         show()
-        compose.onNodeWithContentDescription("Monitoring tools").performClick()
+        compose.onNodeWithText("Monitor").performClick()
         waitFor("Focus peaking")
         compose.onNodeWithText("Grid").performClick()
         compose.onNodeWithText("Histogram").performClick()
         save("monitor")
     }
 
-    @Test
-    fun `import lists shots by day and counts the selection`() {
+    private fun openImport() {
         connect()
         show()
         openTab("Import")
         waitFor("HIF+RAW")
-        compose.onNodeWithText("Select new").performClick()
-        waitFor("12 selected")
-        waitFor("MB)")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("DSC0.HIF")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `tapping a photo previews it before importing`() {
+        openImport()
+        compose.onNodeWithContentDescription("DSC0.HIF").performClick()
+        waitFor("Import this photo")
+        save("preview")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Import this photo").assertDoesNotExist()
+    }
+
+    @Test
+    fun `holding selects and dragging selects more`() {
+        openImport()
+        val target = compose.onNodeWithContentDescription("DSC4.HIF").fetchSemanticsNode().boundsInRoot.center
+        val start = compose.onNodeWithContentDescription("DSC0.HIF").fetchSemanticsNode().boundsInRoot.center
+        compose.onAllNodes(isRoot()).onFirst().performTouchInput {
+            down(start)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(10) { moveTo(start + (target - start) * ((it + 1) / 10f)) }
+            up()
+        }
+        waitFor("5 selected")
         save("import")
+        compose.onNodeWithContentDescription("DSC4.HIF").performClick()
+        waitFor("4 selected")
     }
 
     @Test
@@ -245,6 +271,7 @@ class ScreensTest {
 
 private class ScriptedClient : CameraClient {
     override val state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+    override val cardChanges = MutableSharedFlow<Unit>()
     val focused = mutableListOf<Pair<Float, Float>>()
     val changes = mutableListOf<Pair<SettingKind, Long>>()
 
@@ -283,7 +310,11 @@ private class ScriptedClient : CameraClient {
     }
 
     override fun liveView(): Flow<LiveViewFrame> = flow {
-        emit(LiveViewFrame(picture(Color.rgb(60, 90, 120))))
+        val boxes = listOf(
+            FocusBox(BoxKind.FocusPoint, true, 0.5f, 0.5f, 0.1f, 0.15f),
+            FocusBox(BoxKind.Tracking, false, 0.62f, 0.5f, 0.32f, 0.46f),
+        )
+        emit(LiveViewFrame(picture(Color.rgb(60, 90, 120)), boxes))
         awaitCancellation()
     }
 
@@ -299,7 +330,7 @@ private class ScriptedClient : CameraClient {
         },
     )
 
-    override suspend fun thumbnail(file: CameraFile) = picture(Color.HSVToColor(floatArrayOf(file.id * 15f % 360, 0.4f, 0.7f)))
+    override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = picture(Color.HSVToColor(floatArrayOf(file.id * 15f % 360, 0.4f, 0.7f)))
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) = Unit
     override fun connect(device: CameraDevice) = Unit
     override fun disconnect() = Unit

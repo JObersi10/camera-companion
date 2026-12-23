@@ -1,41 +1,35 @@
 package io.github.jobersi10.cameracompanion.sony.protocol
 
+import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
 
-/** Splits Sony's preview stream into JPEG images. Each frame starts with a 16-byte offset table. */
+/** Splits Sony's preview stream into frames. Each frame starts with a 16-byte offset table. */
 internal class LiveViewReader(stream: InputStream) {
     private val input = DataInputStream(stream.buffered(64 * 1024))
 
-    fun next(): ByteArray {
+    fun next(): LiveViewFrame {
         val imageOffset = readLength()
         val imageSize = readLength()
         val focusOffset = readLength()
         val focusSize = readLength()
         val imageEnd = imageOffset.toLong() + imageSize
-        val focusEnd = if (focusSize == 0) 0L else focusOffset.toLong() + focusSize
-        if (imageOffset < HEADER_BYTES || imageSize == 0 || maxOf(imageEnd, focusEnd) > MAX_FRAME_BYTES) {
-            throw IOException("Malformed live view frame")
-        }
-        skipFully(imageOffset - HEADER_BYTES)
-        val image = ByteArray(imageSize).also(input::readFully)
-        skipFully((focusEnd - imageEnd).coerceAtLeast(0).toInt())
-        return image
+        val focusEnd = if (focusSize == 0) imageEnd else focusOffset.toLong() + focusSize
+        val end = maxOf(imageEnd, focusEnd)
+        val hasBadOffset = imageOffset < HEADER_BYTES || focusSize > 0 && focusOffset < HEADER_BYTES
+        if (hasBadOffset || imageSize == 0 || end > MAX_FRAME_BYTES) throw IOException("Malformed live view frame")
+
+        val frame = ByteArray((end - HEADER_BYTES).toInt()).also(input::readFully)
+        fun part(offset: Int, size: Int) = frame.copyOfRange(offset - HEADER_BYTES, offset - HEADER_BYTES + size)
+        val focus = if (focusSize == 0) null else parseFocusInfo(part(focusOffset, focusSize))
+        return LiveViewFrame(part(imageOffset, imageSize), focus?.boxes.orEmpty(), focus?.tilt)
     }
 
     private fun readLength(): Int {
         val value = Integer.reverseBytes(input.readInt())
         if (value < 0) throw IOException("Malformed live view frame")
         return value
-    }
-
-    private fun skipFully(count: Int) {
-        var left = count
-        while (left > 0) {
-            val skipped = input.skipBytes(left)
-            if (skipped > 0) left -= skipped else { input.readByte(); left-- }
-        }
     }
 
     private companion object {

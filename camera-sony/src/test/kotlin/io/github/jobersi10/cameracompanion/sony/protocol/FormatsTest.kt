@@ -1,5 +1,8 @@
 package io.github.jobersi10.cameracompanion.sony.protocol
 
+import io.github.jobersi10.cameracompanion.core.BoxKind
+import io.github.jobersi10.cameracompanion.core.CameraTilt
+import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,5 +98,41 @@ class FormatsTest {
         assertEquals(75, parseProperties(range(2500, 9900, 100), emptySet())[0xd20f]?.options?.size)
         assertEquals(0, parseProperties(range(0, 60000, 1), emptySet())[0xd20f]?.options?.size)
         assertEquals("5500 K", label(SettingKind.ColorTemperature, 5500))
+    }
+
+    private fun boxList(vararg boxes: List<Int>) =
+        littleEndian(16) { putInt(640); putInt(480); putShort(boxes.size.toShort()) } +
+            boxes.fold(ByteArray(0)) { all, (status, x, y, height, width) ->
+                all + littleEndian(24) {
+                    putShort(1); putShort(status.toShort()); putInt(0)
+                    putInt(x); putInt(y); putInt(height); putInt(width)
+                }
+            }
+
+    private fun focusInfo() = ByteArray(16) +
+        littleEndian(24) { putInt(2); putInt(0); putInt(-3); putInt(90); putInt(7); putInt(0) } +
+        boxList() + boxList(listOf(2, 320, 240, 48, 64)) + boxList(listOf(1, 64, 48, 96, 128)) + boxList()
+
+    @Test
+    fun `focus boxes and tilt are read from a live view frame`() {
+        val info = parseFocusInfo(focusInfo())!!
+        assertEquals(CameraTilt(-3, 90, 7), info.tilt)
+        assertEquals(
+            listOf(
+                FocusBox(BoxKind.FocusPoint, true, 0.5f, 0.5f, 0.1f, 0.1f),
+                FocusBox(BoxKind.Face, false, 0.1f, 0.1f, 0.2f, 0.2f),
+            ),
+            info.boxes,
+        )
+    }
+
+    @Test
+    fun `broken focus data never costs the picture`() {
+        assertNull(parseFocusInfo(focusInfo().copyOf(70)))
+        val picture = byteArrayOf(1, 2, 3)
+        val frame = littleEndian(16) { putInt(16); putInt(3); putInt(19); putInt(5) } + picture + ByteArray(5)
+        val result = LiveViewReader(ByteArrayInputStream(frame)).next()
+        assertEquals(listOf<Byte>(1, 2, 3), result.jpeg.toList())
+        assertTrue(result.boxes.isEmpty())
     }
 }

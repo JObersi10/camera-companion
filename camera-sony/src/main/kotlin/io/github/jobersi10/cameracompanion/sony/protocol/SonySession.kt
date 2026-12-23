@@ -21,13 +21,17 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,6 +99,17 @@ internal class SonySession private constructor(
     private val mutableStatus = MutableStateFlow(CameraStatus())
     val status = mutableStatus.asStateFlow()
 
+    private val mutableCardChanges =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The card's own update time is the main signal. Finished photos cover cameras that lack it. */
+    val cardChanges: Flow<Unit> = merge(
+        mutableCardChanges,
+        connection.events
+            .filter { it.code == EventCode.CAPTURE_COMPLETE || it.code == EventCode.SONY_CAPTURE_COMPLETE }
+            .map { },
+    )
+
     @Volatile
     private var hasTakenModeDial = false
 
@@ -137,7 +152,10 @@ internal class SonySession private constructor(
             connection.transact(Operation.GET_ALL_PROPERTIES, scope)
         }
         val fresh = parseProperties(reply.data?.takeIf { reply.isOk } ?: return, extended.controls)
+        val previousCardUpdate = properties[Property.CARD_UPDATE_TIME]?.number
         properties = if (onlyChanged) properties + fresh else fresh
+        val cardUpdate = properties[Property.CARD_UPDATE_TIME]?.number
+        if (previousCardUpdate != null && cardUpdate != previousCardUpdate) mutableCardChanges.tryEmit(Unit)
         mutableStatus.value = properties.toStatus()
     }
 
@@ -200,9 +218,9 @@ internal class SonySession private constructor(
         emitAll(library.shots())
     }
 
-    suspend fun thumbnail(file: CameraFile): ByteArray? {
+    suspend fun thumbnail(file: CameraFile, isLarge: Boolean): ByteArray? {
         awaitLiveViewEnd()
-        return library.thumbnail(file)
+        return library.thumbnail(file, isLarge)
     }
 
     suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {
@@ -287,7 +305,7 @@ internal class SonySession private constructor(
                 openWithRetry(enableLiveView()).use { opened ->
                     stream.set(opened)
                     val reader = LiveViewReader(opened)
-                    while (true) send(LiveViewFrame(reader.next()))
+                    while (true) send(reader.next())
                 }
             } catch (error: IOException) {
                 close(error)

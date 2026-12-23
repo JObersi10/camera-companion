@@ -28,6 +28,7 @@ class ResumingDownloadTest {
     private inner class Client(val failAt: MutableList<Long>) : CameraClient {
         override val state = MutableStateFlow<ConnectionState>(connected)
         override val status = MutableStateFlow(CameraStatus())
+        override val cardChanges = emptyFlow<Unit>()
         override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {
             offsets += offset
             var position = offset
@@ -47,7 +48,7 @@ class ResumingDownloadTest {
         override suspend fun cancelFocus() = Unit
         override suspend fun setRecording(isRecording: Boolean) = false
         override fun shots(): Flow<List<CameraShot>> = emptyFlow()
-        override suspend fun thumbnail(file: CameraFile): ByteArray? = null
+        override suspend fun thumbnail(file: CameraFile, isLarge: Boolean): ByteArray? = null
     }
 
     @Test

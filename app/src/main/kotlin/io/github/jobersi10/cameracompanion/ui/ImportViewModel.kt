@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.IOException
 
 sealed interface CardState {
@@ -82,6 +83,7 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     private val mutableSelection = MutableStateFlow(emptySet<Long>())
     val selection = mutableSelection.asStateFlow()
 
+    fun select(shots: Set<Long>) = mutableSelection.update { shots }
     fun toggle(shot: CameraShot) = mutableSelection.update { if (shot.id in it) it - shot.id else it + shot.id }
     fun clearSelection() = mutableSelection.update { emptySet() }
 
@@ -100,26 +102,39 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
         .filterNot { (it.name to it.size) in imported.value }
 
     fun import(files: List<CameraFile>) {
-        importer.start(client, files)
+        importer.add(client, files)
         clearSelection()
     }
 
-    fun retry() = importer.start(client, progress.value.failed)
+    fun retry() = importer.add(client, progress.value.failed)
     fun cancelImport() = importer.cancel()
     fun dismissProgress() = importer.dismiss()
     fun refresh() = refreshes.update { it + 1 }
+
+    val isAutoImportOn = repository.preferences.isAutoImportOn
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAutoImport(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setAutoImport(isOn) }
+    }
+
+    /** RAW files hold no preview the camera can send on its own, so another version is preferred. */
+    private fun viewableFile(shot: CameraShot) =
+        shot.files.firstOrNull { it.kind == MediaKind.Jpeg } ?: shot.files.firstOrNull { it.kind == MediaKind.Heif } ?: shot.files.first()
+
+    suspend fun preview(shot: CameraShot): Bitmap? = load(shot, isLarge = true, SCREEN_SIZE) ?: thumbnail(shot)
+
+    private suspend fun load(shot: CameraShot, isLarge: Boolean, maxSize: Int): Bitmap? = try {
+        client.thumbnail(viewableFile(shot), isLarge)?.let { PhotoDecoder.decode(it, maxSize) }
+    } catch (_: IOException) {
+        null
+    }
 
     fun cachedThumbnail(shot: CameraShot): Bitmap? = thumbnails.get(shot.id)
 
     suspend fun thumbnail(shot: CameraShot): Bitmap? {
         thumbnails.get(shot.id)?.let { return it }
-        val file = shot.files.firstOrNull { it.kind == MediaKind.Jpeg } ?: shot.files.first()
-        val bytes = try {
-            client.thumbnail(file)
-        } catch (_: IOException) {
-            null
-        }
-        return bytes?.let { PhotoDecoder.decode(it, THUMBNAIL_SIZE) }?.also { thumbnails.put(shot.id, it) }
+        return load(shot, isLarge = false, THUMBNAIL_SIZE)?.also { thumbnails.put(shot.id, it) }
     }
 
     private companion object {

@@ -43,9 +43,10 @@ internal class SonyLibrary(
         }
     }
 
-    override suspend fun thumbnail(file: CameraFile): ByteArray? {
+    override suspend fun thumbnail(file: CameraFile, isLarge: Boolean): ByteArray? {
         val reply = request(
-            Operation.GET_COMPRESSED_CONTENT, intArrayOf(file.id.toInt(), (file.id ushr 32).toInt(), THUMBNAIL),
+            Operation.GET_COMPRESSED_CONTENT,
+            intArrayOf(file.id.toInt(), (file.id ushr 32).toInt(), if (isLarge) SCREEN_SIZE else THUMBNAIL),
         )
         return reply.data?.takeIf { reply.isOk && it.isNotEmpty() }
     }
@@ -76,6 +77,7 @@ internal class SonyLibrary(
         const val SLOT = 1
         const val LOCAL_TIME = 1
         const val THUMBNAIL = 1
+        const val SCREEN_SIZE = 2
         const val PAGE = 200
         const val MAX_PAGE = 1000
         const val CHUNK_BYTES = 2L * 1024 * 1024

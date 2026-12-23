@@ -1,0 +1,70 @@
+package io.github.jobersi10.cameracompanion.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.core.CameraShot
+
+/** Looks at photos that are still on the camera. Swipe for the next one. */
+@Composable
+fun ShotPreview(
+    shots: List<CameraShot>,
+    startIndex: Int,
+    viewModel: ImportViewModel,
+    isBusy: Boolean,
+    onImport: (CameraShot) -> Unit,
+    onClose: () -> Unit,
+) {
+    val pager = rememberPagerState(startIndex) { shots.size }
+    var isZoomed by remember { mutableStateOf(false) }
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !isZoomed, key = { shots[it].id }) { page ->
+            PhotoPage(
+                shots[page].id, load = { viewModel.preview(shots[page]) }, isCurrent = page == pager.settledPage,
+                unreadable = R.string.preview_missing, onTap = { },
+                onZoomChange = { if (page == pager.currentPage) isZoomed = it },
+            )
+        }
+        val shot = shots.getOrNull(pager.currentPage) ?: return@Box
+        Row(
+            Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).statusBarsPadding().padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
+            Text(shot.files.joinToString("  ") { it.name }, color = Color.White, maxLines = 1)
+        }
+        Button(
+            onClick = { onImport(shot) },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
+            enabled = !isBusy && !viewModel.isImported(shot),
+        ) {
+            Text(stringResource(if (viewModel.isImported(shot)) R.string.imported else R.string.preview_import))
+        }
+    }
+}

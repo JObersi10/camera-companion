@@ -20,6 +20,7 @@ data class MonitorOptions(
     val zebra: Boolean = false,
     val peaking: Boolean = false,
     val histogram: Boolean = false,
+    val boxes: Boolean = true,
     val guide: FrameGuide? = null,
 )
 
@@ -43,12 +44,19 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             zebra = saved[ZEBRA] == true,
             peaking = saved[PEAKING] == true,
             histogram = saved[HISTOGRAM] == true,
+            boxes = saved[BOXES] != false,
             guide = FrameGuide.entries.firstOrNull { it.name == saved[GUIDE] },
         )
     }
 
     val importChoice: Flow<ImportChoice> = store.data.map { saved ->
         ImportChoice.entries.firstOrNull { it.name == saved[IMPORT_CHOICE] } ?: ImportChoice.All
+    }
+
+    val isAutoImportOn: Flow<Boolean> = store.data.map { it[AUTO_IMPORT] == true }
+
+    suspend fun setAutoImport(isOn: Boolean) {
+        store.edit { it[AUTO_IMPORT] = isOn }
     }
 
     val theme: Flow<Theme> = store.data.map { saved ->
@@ -65,6 +73,7 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             it[ZEBRA] = options.zebra
             it[PEAKING] = options.peaking
             it[HISTOGRAM] = options.histogram
+            it[BOXES] = options.boxes
             it[GUIDE] = options.guide?.name.orEmpty()
         }
     }
@@ -78,6 +87,8 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val ZEBRA = booleanPreferencesKey("monitor_zebra")
         val PEAKING = booleanPreferencesKey("monitor_peaking")
         val HISTOGRAM = booleanPreferencesKey("monitor_histogram")
+        val BOXES = booleanPreferencesKey("monitor_boxes")
+        val AUTO_IMPORT = booleanPreferencesKey("auto_import")
         val GUIDE = stringPreferencesKey("monitor_guide")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")

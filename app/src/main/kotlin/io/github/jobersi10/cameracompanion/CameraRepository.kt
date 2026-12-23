@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -33,6 +34,13 @@ class CameraRepository(private val context: Context, testClient: CameraClient? =
     val photos = PhotoStore(context)
     val importer = Importer(scope, photos)
     val gpsLink = SonyLocationLink(context)
+    private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice) {
+        importer.add(client, it)
+    }
+
+    /** True while the card is in use, when live view has to wait. */
+    val isCardBusy: Flow<Boolean> =
+        combine(importer.state, autoImporter.isReading) { state, isReading -> state.isRunning || isReading }
 
     val discovery = SonyCameraDiscovery(context)
 
@@ -42,6 +50,7 @@ class CameraRepository(private val context: Context, testClient: CameraClient? =
     }
 
     init {
+        scope.launch { autoImporter.run() }
         scope.launch {
             client.state.filterIsInstance<ConnectionState.Connected>().collect { connected ->
                 context.dataStore.edit {

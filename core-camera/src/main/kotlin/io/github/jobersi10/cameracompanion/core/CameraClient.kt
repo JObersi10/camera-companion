@@ -58,8 +58,12 @@ enum class CaptureResult {
     Uncertain,
 }
 
-/** One compressed preview frame, as received from the camera. */
-class LiveViewFrame(val jpeg: ByteArray)
+/** One compressed preview frame, with what the camera reported about it. */
+class LiveViewFrame(
+    val jpeg: ByteArray,
+    val boxes: List<FocusBox> = emptyList(),
+    val tilt: CameraTilt? = null,
+)
 
 interface CameraDiscovery {
     /** Scans while collected. Emits the cameras seen so far. */
@@ -69,6 +73,9 @@ interface CameraDiscovery {
 interface CameraClient : CameraLibrary {
     val state: StateFlow<ConnectionState>
     val status: StateFlow<CameraStatus>
+
+    /** Emits when the memory card may hold something new. */
+    val cardChanges: Flow<Unit>
 
     fun connect(device: CameraDevice)
     fun disconnect()

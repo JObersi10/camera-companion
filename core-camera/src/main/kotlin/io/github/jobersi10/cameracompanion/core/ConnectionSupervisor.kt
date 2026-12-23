@@ -4,11 +4,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
- * Runs [session] until it ends, reconnecting after a drop. A first connection that never
+ * Runs [session] until it ends, reconnecting once after a drop and then leaving it to the user. A first connection that never
  * succeeded is not retried, because the user is watching and can act on the reason.
  */
 class ConnectionSupervisor(
-    private val maxAttempts: Int = 6,
+    private val maxAttempts: Int = 1,
     private val backoffMillis: (attempt: Int) -> Long = { attempt -> minOf(1_000L shl (attempt - 1), 15_000L) },
 ) {
     suspend fun run(

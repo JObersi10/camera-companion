@@ -26,6 +26,7 @@ internal object Property {
     const val WIFI_POWER_OFF_AVAILABLE = 0xd296
     const val WIFI_DIRECT_OFF_AVAILABLE = 0xd12b
     const val CARD_LIST_AVAILABLE = 0xd1d4
+    const val CARD_UPDATE_TIME = 0xd1d6
 }
 
 private const val NO_LIMIT = 0xffffffffL

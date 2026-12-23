@@ -31,7 +31,7 @@
     <string name="step_starting_wifi">Turning on the camera’s Wi-Fi…</string>
     <string name="step_joining_wifi">Joining the camera’s Wi-Fi. Android may ask you to confirm.</string>
     <string name="step_opening">Starting remote control…</string>
-    <string name="reconnecting">Connection lost. Reconnecting, attempt %1$d of %2$d…</string>
+    <string name="reconnecting">Connection lost. Trying once to reconnect…</string>
     <string name="failed_title">Not connected</string>
     <string name="failure_permission">Bluetooth permission is missing.</string>
     <string name="failure_bluetooth_off">Bluetooth is off.</string>
@@ -63,7 +63,7 @@
     <string name="battery_description">Camera battery %1$d percent</string>
     <string name="photos_left">%1$d left</string>
     <string name="no_card">No card</string>
-    <string name="monitor">Monitoring tools</string>
+    <string name="monitor">Monitor</string>
     <string name="monitor_grid">Grid</string>
     <string name="monitor_zebra">Zebra</string>
     <string name="monitor_peaking">Focus peaking</string>
@@ -107,6 +107,15 @@
     <string name="group_flash">Flash</string>
     <string name="group_remote">Remote control</string>
     <string name="all_settings">All settings</string>
+    <string name="more">More</string>
+    <string name="rotate_picture">Rotate</string>
+    <string name="monitor_boxes">Focus boxes</string>
+    <string name="mode_dial_give_back">Give control back to camera</string>
+    <string name="auto_import">Import new photos automatically</string>
+    <string name="auto_import_body">While the camera is connected, even in the background. Live view pauses for each import.</string>
+    <string name="preview_import">Import this photo</string>
+    <string name="preview_missing">The camera has no preview of this photo.</string>
+    <string name="import_hint">Tap to preview. Hold to select, then drag to select more.</string>
     <string name="setting_locked">The camera does not allow changing this right now.</string>
     <string name="mode_dial_body">The dial on the camera sets the mode. You can let this phone decide instead until you disconnect.</string>
     <string name="mode_dial_take">Set mode from phone</string>

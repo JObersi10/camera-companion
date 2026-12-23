@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -28,13 +29,30 @@ import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.FrameGuide
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.core.BoxKind
+import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
 
-/** The live picture with its overlays. [focusPoint] and the tap position run from 0 to 1. */
+/** Quarter turns clockwise. Converts between the picture as the camera sends it and as it is shown. */
+@JvmInline
+value class Turn(val quarters: Int) {
+    val isSideways get() = quarters % 2 != 0
+    fun next() = Turn((quarters + 1) % 4)
+
+    fun toPicture(shown: Offset): Offset = when (quarters) {
+        1 -> Offset(shown.y, 1 - shown.x)
+        2 -> Offset(1 - shown.x, 1 - shown.y)
+        3 -> Offset(1 - shown.y, shown.x)
+        else -> shown
+    }
+}
+
+/** The live picture with its overlays. [focusPoint] and the tap position run from 0 to 1 in the camera's picture. */
 @Composable
 fun MonitorView(
     frame: MonitorFrame,
     options: MonitorOptions,
+    turn: Turn,
     focusPoint: Offset?,
     focus: FocusState,
     onTap: ((Offset) -> Unit)?,
@@ -42,27 +60,57 @@ fun MonitorView(
 ) {
     val description = stringResource(R.string.live_view)
     val currentOnTap by rememberUpdatedState(onTap)
+    val currentTurn by rememberUpdatedState(turn)
     val picture = frame.picture
-    Box(modifier.aspectRatio(picture.width.toFloat() / picture.height)) {
+    val ratio = picture.width.toFloat() / picture.height
+    Box(modifier.aspectRatio(if (turn.isSideways) 1 / ratio else ratio)) {
         Canvas(
             Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = description }
                 .pointerInput(Unit) {
                     detectTapGestures { position ->
-                        currentOnTap?.invoke(Offset(position.x / size.width, position.y / size.height))
+                        val shown = Offset(position.x / size.width, position.y / size.height)
+                        currentOnTap?.invoke(currentTurn.toPicture(shown))
                     }
                 },
         ) {
-            val target = IntSize(size.width.toInt(), size.height.toInt())
-            drawImage(picture, dstSize = target)
-            frame.marks?.let { drawImage(it, dstSize = target) }
+            val area = if (turn.isSideways) Size(size.height, size.width) else size
+            withTransform({
+                translate(center.x - area.width / 2, center.y - area.height / 2)
+                rotate(turn.quarters * 90f, Offset(area.width / 2, area.height / 2))
+            }) {
+                val target = IntSize(area.width.toInt(), area.height.toInt())
+                drawImage(picture, dstSize = target)
+                frame.marks?.let { drawImage(it, dstSize = target) }
+                if (options.boxes) frame.boxes.forEach { drawBox(it, area) }
+                // The camera draws its own box once it has reacted to the tap.
+                if (focusPoint != null && (frame.boxes.isEmpty() || !options.boxes)) drawFocusPoint(focusPoint, focus, area)
+            }
             if (options.grid) drawGrid()
             options.guide?.let { drawGuide(it) }
-            focusPoint?.let { drawFocusPoint(it, focus) }
         }
         frame.histogram?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(8.dp)) }
     }
+}
+
+private val FocusedGreen = Color(0xff4cd964)
+private val TrackingYellow = Color(0xffffcc00)
+
+private fun DrawScope.drawBox(box: FocusBox, area: Size) {
+    val color = when {
+        box.isFocused -> FocusedGreen
+        box.kind == BoxKind.Tracking -> TrackingYellow
+        else -> Color.White.copy(alpha = 0.8f)
+    }
+    val boxSize = Size(box.width * area.width, box.height * area.height)
+    drawRoundRect(
+        color,
+        topLeft = Offset(box.centerX * area.width - boxSize.width / 2, box.centerY * area.height - boxSize.height / 2),
+        size = boxSize,
+        cornerRadius = CornerRadius(3.dp.toPx()),
+        style = Stroke((if (box.kind == BoxKind.FocusPoint) 1.5.dp else 2.5.dp).toPx()),
+    )
 }
 
 private fun DrawScope.drawGrid() {
@@ -89,16 +137,16 @@ private fun DrawScope.drawGuide(guide: FrameGuide) {
     }
 }
 
-private fun DrawScope.drawFocusPoint(point: Offset, focus: FocusState) {
+private fun DrawScope.drawFocusPoint(point: Offset, focus: FocusState, area: Size) {
     val color = when (focus) {
-        FocusState.Focused -> Color(0xff4cd964)
+        FocusState.Focused -> FocusedGreen
         FocusState.Failed -> Color(0xffff3b30)
         FocusState.Idle, FocusState.Searching -> Color.White
     }
     val side = 56.dp.toPx()
     drawRoundRect(
         color,
-        topLeft = Offset(point.x * size.width - side / 2, point.y * size.height - side / 2),
+        topLeft = Offset(point.x * area.width - side / 2, point.y * area.height - side / 2),
         size = Size(side, side),
         cornerRadius = CornerRadius(8.dp.toPx()),
         style = Stroke(2.dp.toPx()),

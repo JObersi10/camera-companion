@@ -84,7 +84,7 @@ import java.io.IOException
 /** [saved] is set for photos this app imported, which are the only ones it can delete. */
 data class ViewerItem(val uri: Uri, val isVideo: Boolean = false, val saved: SavedPhoto? = null)
 
-private const val SCREEN_SIZE = 1600
+const val SCREEN_SIZE = 1600
 private const val MAX_ZOOM = 8f
 
 @Composable
@@ -111,7 +111,7 @@ fun PhotoViewer(
                 VideoPage(item.uri)
             } else {
                 PhotoPage(
-                    item.uri, isCurrent = page == pager.settledPage,
+                    item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = page == pager.settledPage,
                     onTap = { showsControls = !showsControls },
                     onZoomChange = { if (page == pager.currentPage) isZoomed = it },
                 )
@@ -167,17 +167,24 @@ private sealed interface Picture {
     data class Ready(val bitmap: Bitmap) : Picture
 }
 
+/** One zoomable picture. [load] gets the wanted length of the longer side. */
 @Composable
-private fun PhotoPage(uri: Uri, isCurrent: Boolean, onTap: () -> Unit, onZoomChange: (Boolean) -> Unit) {
-    val context = LocalContext.current
+fun PhotoPage(
+    key: Any,
+    load: suspend (maxSize: Int) -> Bitmap?,
+    isCurrent: Boolean,
+    unreadable: Int = R.string.photo_unreadable,
+    onTap: () -> Unit,
+    onZoomChange: (Boolean) -> Unit,
+) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val isZoomed = scale > 1.01f
     var needsFullSize by remember { mutableStateOf(false) }
 
     // A screen-sized version appears first. The original replaces it once the user zooms in.
-    val picture by produceState<Picture>(Picture.Loading, uri, needsFullSize) {
-        val bitmap = PhotoDecoder.decode(context, uri, if (needsFullSize) PhotoDecoder.FULL_SIZE else SCREEN_SIZE)
+    val picture by produceState<Picture>(Picture.Loading, key, needsFullSize) {
+        val bitmap = load(if (needsFullSize) PhotoDecoder.FULL_SIZE else SCREEN_SIZE)
         if (bitmap != null) value = Picture.Ready(bitmap)
         else if (value !is Picture.Ready) value = Picture.Unreadable
     }
@@ -233,7 +240,7 @@ private fun PhotoPage(uri: Uri, isCurrent: Boolean, onTap: () -> Unit, onZoomCha
     ) {
         when (val state = picture) {
             Picture.Loading -> CircularProgressIndicator(color = Color.White)
-            Picture.Unreadable -> Text(stringResource(R.string.photo_unreadable), color = Color.White)
+            Picture.Unreadable -> Text(stringResource(unreadable), color = Color.White)
             is Picture.Ready -> Image(
                 state.bitmap.asImageBitmap(), null,
                 Modifier.fillMaxSize().graphicsLayer {

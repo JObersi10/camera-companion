@@ -25,10 +25,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -54,6 +57,9 @@ class SonyCameraClient(
     override val state = mutableState.asStateFlow()
     private val mutableStatus = MutableStateFlow(CameraStatus())
     override val status = mutableStatus.asStateFlow()
+    private val mutableCardChanges =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val cardChanges = mutableCardChanges.asSharedFlow()
 
     private var job: Job? = null
 
@@ -99,7 +105,7 @@ class SonyCameraClient(
     }
 
     override fun shots(): Flow<List<CameraShot>> = flow { emitAll(requireSession().shots()) }
-    override suspend fun thumbnail(file: CameraFile) = requireSession().thumbnail(file)
+    override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = requireSession().thumbnail(file, isLarge)
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =
         requireSession().download(file, offset, write)
 
@@ -157,6 +163,7 @@ class SonyCameraClient(
             Log.i(TAG, "Connected: ${opened.capabilities}")
             coroutineScope {
                 val updates = launch { opened.status.collect { mutableStatus.value = it } }
+                val cardUpdates = launch { opened.cardChanges.collect { mutableCardChanges.emit(Unit) } }
                 val watcher = launch {
                     try {
                         opened.watchStatus()
@@ -170,6 +177,7 @@ class SonyCameraClient(
                     connection.closed.onAwait { }
                 }
                 updates.cancel()
+                cardUpdates.cancel()
                 watcher.cancel()
             }
         } catch (cancelled: CancellationException) {
