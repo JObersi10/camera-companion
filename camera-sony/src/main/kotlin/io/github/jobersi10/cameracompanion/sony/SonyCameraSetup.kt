@@ -8,6 +8,8 @@ import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.SetupResult
 import io.github.jobersi10.cameracompanion.core.WifiBand
 import io.github.jobersi10.cameracompanion.core.WifiBands
+import io.github.jobersi10.cameracompanion.link.GattClient
+import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.protocol.BAND_SETTING
 import io.github.jobersi10.cameracompanion.sony.protocol.CLOCK_SETTING
 import io.github.jobersi10.cameracompanion.sony.protocol.bandMessage
@@ -97,7 +99,7 @@ class SonyCameraSetup(private val context: Context) : CameraSetup {
             context.requireBluetoothPermissions()
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
                 ?: return SetupResult.Unreachable
-            GattClient(context, adapter.getRemoteDevice(deviceId)).use { gatt ->
+            sonyGatt(context, adapter.getRemoteDevice(deviceId)).use { gatt ->
                 gatt.connect()
                 block(gatt)
             }

@@ -237,9 +237,10 @@ internal class SonySession private constructor(
     }
 
     suspend fun change(kind: SettingKind, option: SettingOption): Boolean {
-        val property = properties[kind.property]?.takeIf { it.isWritable } ?: return false
+        val code = kind.property ?: return false
+        val property = properties[code]?.takeIf { it.isWritable } ?: return false
         if (option.value !in property.options) return false
-        val isAccepted = send(Operation.SET_PROPERTY, kind.property, property.encode(option.value)).isOk
+        val isAccepted = send(Operation.SET_PROPERTY, code, property.encode(option.value)).isOk
         if (isAccepted && kind == SettingKind.ModeControl) hasTakenModeDial = option.value != DIAL_DECIDES
         return isAccepted
     }

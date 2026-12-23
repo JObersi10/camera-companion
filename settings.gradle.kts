@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "sony-creators"
-include(":app", ":media", ":core-camera", ":camera-sony", ":gimbal-dji")
+include(":app", ":media", ":core-camera", ":camera-link", ":camera-sony", ":camera-gopro", ":gimbal-dji")

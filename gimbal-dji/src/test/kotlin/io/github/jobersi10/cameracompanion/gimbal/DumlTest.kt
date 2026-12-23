@@ -23,6 +23,15 @@ class DumlTest {
         assertEquals(null, DumlMessage(0xe5, 0x02, 1, 0, 0x0d, 0x02, payload.copyOf(8)).batteryPercent())
     }
 
+    @Test
+    fun `calibration is asked for like DJI's app does, and its progress is read`() {
+        val message = DumlMessage.decode(GimbalCommands.calibrate(1))!!
+        assertEquals(listOf(0x02, 0x04, 0x00, 0x04, 0x6a), message.run { listOf(source, target, type, commandSet, command) })
+        assertEquals("000101", message.payload.hex())
+        val progress = "0006012800000000".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertEquals(40, DumlMessage(0x04, 0x02, 1, 0, 0x04, 0x6e, progress).calibrationPercent())
+    }
+
     /** Messages recorded from DJI's own app, published by the rs4-remote project. */
     @Test
     fun `messages match recordings of the original app byte for byte`() {

@@ -12,6 +12,7 @@ import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraDiscovery
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.protocol.SONY_CAMERA_PREFIX
 import io.github.jobersi10.cameracompanion.sony.protocol.SONY_COMPANY_ID
 import io.github.jobersi10.cameracompanion.sony.protocol.parseAdvertisement

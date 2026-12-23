@@ -11,10 +11,14 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.CameraDiscovery
 import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
+import io.github.jobersi10.cameracompanion.gopro.GoProClient
+import io.github.jobersi10.cameracompanion.gopro.GoProDiscovery
+import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
@@ -51,10 +55,14 @@ class CameraRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val preferences = AppPreferences(context.dataStore)
-    val client: CameraClient = testClient ?: SonyCameraClient(
-        context, scope, clientName = "Camera Companion", clientId = ::clientId,
-        shouldSetClock = { preferences.isClockSyncOn.first() },
-    )
+    val client: CameraClient = testClient ?: run {
+        val sony = SonyCameraClient(
+            context, scope, clientName = "Camera Companion", clientId = ::clientId,
+            shouldSetClock = { preferences.isClockSyncOn.first() },
+        )
+        val goPro = GoProClient(context, scope)
+        AnyCameraClient(scope, sony) { if (it.isGoPro) goPro else sony }
+    }
     val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
     val luts = LutStore(context)
     val photos = PhotoStore(context)
@@ -75,7 +83,10 @@ class CameraRepository(
     val isCardBusy: Flow<Boolean> =
         combine(importer.state, autoImporter.isReading) { state, isReading -> state.isRunning || isReading }
 
-    val discovery = SonyCameraDiscovery(context)
+    val discovery: CameraDiscovery = object : CameraDiscovery {
+        private val brands = listOf(SonyCameraDiscovery(context), GoProDiscovery(context))
+        override fun discover() = combine(brands.map { it.discover() }) { lists -> lists.flatMap { it } }
+    }
 
     val lastCamera: Flow<CameraDevice?> = context.dataStore.data.map { stored ->
         val id = stored[LAST_ID] ?: return@map null
@@ -115,7 +126,7 @@ class CameraRepository(
      * lets it use the location again only once the app is on screen.
      */
     suspend fun resumeLocationTagging() {
-        lastCamera.first()?.let { preferences.adoptOldLocationSwitch(it.id) }
+        lastCamera.first()?.takeUnless { it.isGoPro }?.let { preferences.adoptOldLocationSwitch(it.id) }
         val isWanted = preferences.locationCameras.first().isNotEmpty()
         if (isWanted && GpsTaggingService.states.value.isEmpty() && GpsTaggingService.hasPermissions(context)) {
             GpsTaggingService.start(context)

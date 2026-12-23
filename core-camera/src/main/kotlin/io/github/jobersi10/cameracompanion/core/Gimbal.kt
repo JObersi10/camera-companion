@@ -10,7 +10,10 @@ enum class GimbalState {
 data class GimbalAngles(val pan: Float, val tilt: Float)
 
 /** What the connected gimbal reports about itself. [isStuck] means it does not turn although it was told to. */
-data class GimbalReport(val angles: GimbalAngles? = null, val isStuck: Boolean = false, val refusedCenter: Boolean = false, val isAsleep: Boolean = false, val batteryPercent: Int? = null)
+data class GimbalReport(val angles: GimbalAngles? = null, val isStuck: Boolean = false, val refusedCenter: Boolean = false, val isAsleep: Boolean = false, val batteryPercent: Int? = null,
+    /** How far it is with adapting its motors to the camera, or null when it is not doing that. */
+    val calibrationPercent: Int? = null,
+)
 
 /** [isKnownToWork] is false for models that nobody has tried with this app. */
 data class GimbalDevice(val id: String, val name: String, val isKnownToWork: Boolean)
@@ -36,6 +39,9 @@ interface Gimbal {
 
     /** Lets the axes be turned by hand, and keeps them where they are left. */
     fun setPushMode(isOn: Boolean)
+
+    /** Adapts the motors to the weight of the camera, which shakes it for about half a minute. */
+    fun calibrate()
 
     /** Asleep, the motors are off and the camera hangs loose, but the connection stays. */
     fun setAsleep(isAsleep: Boolean)

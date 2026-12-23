@@ -15,6 +15,7 @@ import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.SetupResult
 import io.github.jobersi10.cameracompanion.core.WifiBand
 import io.github.jobersi10.cameracompanion.core.WifiBands
+import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,11 +31,13 @@ import kotlinx.coroutines.launch
 data class TaskState(val isRunning: Boolean = false, val message: Int? = null, val isProblem: Boolean = false)
 
 class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
-    val cameras = repository.knownCameras.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Clock, networks, LUTs and locations use Sony's own messages. */
+    private val sonyCameras = repository.knownCameras.map { known -> known.filterNot { it.isGoPro } }
+    val cameras = sonyCameras.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val chosenId = MutableStateFlow<String?>(null)
 
     /** The camera that is being set up. Without a choice, it is the last used one. */
-    val camera = combine(repository.knownCameras, chosenId) { known, id -> known.firstOrNull { it.id == id } ?: known.firstOrNull() }
+    val camera = combine(sonyCameras, chosenId) { known, id -> known.firstOrNull { it.id == id } ?: known.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val isConnected = repository.client.state.map { it is ConnectionState.Connected }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)

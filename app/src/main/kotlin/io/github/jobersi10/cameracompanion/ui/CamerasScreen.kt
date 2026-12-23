@@ -75,6 +75,7 @@ import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.modelPicture
 import java.io.File
@@ -203,7 +204,7 @@ private fun MainCamera(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(device.name, style = MaterialTheme.typography.headlineSmall)
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
-                    LocationLine(device.id)
+                    if (device.isGoPro) Text(stringResource(R.string.gopro_beta), style = MaterialTheme.typography.bodySmall) else LocationLine(device.id)
                 }
             }
             if (isActive) {
@@ -311,6 +312,7 @@ private fun CameraCard(device: CameraDevice, canConnect: Boolean, onConnect: () 
                 }
                 if (device.isPaired) StatusLine(stringResource(status), isGood = true)
                 else Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
+                if (device.isGoPro) Text(stringResource(R.string.gopro_beta), style = MaterialTheme.typography.bodySmall)
             }
             FilledTonalButton(onConnect, enabled = canConnect) { Text(stringResource(R.string.connect)) }
         }

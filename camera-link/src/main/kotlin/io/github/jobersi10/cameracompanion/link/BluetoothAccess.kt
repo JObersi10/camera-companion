@@ -1,4 +1,4 @@
-package io.github.jobersi10.cameracompanion.sony
+package io.github.jobersi10.cameracompanion.link
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -15,7 +15,7 @@ import io.github.jobersi10.cameracompanion.core.CameraFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal fun Context.requireBluetoothPermissions() {
+fun Context.requireBluetoothPermissions() {
     val missing = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         .any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     if (missing) throw CameraException(CameraFailure.MissingPermission, "Bluetooth permission is missing")
@@ -23,7 +23,7 @@ internal fun Context.requireBluetoothPermissions() {
 
 /** Pairs using Android's own dialog. The user also has to accept on the camera. */
 @SuppressLint("MissingPermission")
-internal suspend fun BluetoothDevice.ensureBonded(context: Context) {
+suspend fun BluetoothDevice.ensureBonded(context: Context) {
     if (bondState == BluetoothDevice.BOND_BONDED) return
     val bonded = CompletableDeferred<Boolean>()
     val receiver = object : BroadcastReceiver() {

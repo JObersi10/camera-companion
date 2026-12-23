@@ -8,8 +8,8 @@ val lookNumbers = listOf(
     SettingKind.LookSaturation, SettingKind.LookSharpness, SettingKind.LookSharpnessRange, SettingKind.LookClarity,
 )
 
-/** [isQuick] marks what photographers change between shots. */
-enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false) {
+/** [isQuick] marks what photographers change between shots, and [isActionCamera] what only those cameras have. */
+enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false, val isActionCamera: Boolean = false) {
     ExposureMode(SettingGroup.Exposure, isQuick = true),
     ShutterSpeed(SettingGroup.Exposure, isQuick = true),
     Aperture(SettingGroup.Exposure, isQuick = true),
@@ -40,6 +40,9 @@ enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false) {
     RawType(SettingGroup.Photo),
     PhotoSize(SettingGroup.Photo),
     AspectRatio(SettingGroup.Photo),
+    Resolution(SettingGroup.Video, isActionCamera = true),
+    FieldOfView(SettingGroup.Video, isActionCamera = true),
+    Stabilization(SettingGroup.Video, isActionCamera = true),
     VideoFormat(SettingGroup.Video),
     VideoFrameRate(SettingGroup.Video),
     VideoQuality(SettingGroup.Video),
@@ -84,4 +87,6 @@ data class CameraStatus(
     /** Null when the camera does not say. */
     val isCardReady: Boolean? = null,
     val luts: LutStatus? = null,
+    /** What to keep at hand for this camera, if that differs from [SettingKind.isQuick]. */
+    val quickKinds: Set<SettingKind>? = null,
 )

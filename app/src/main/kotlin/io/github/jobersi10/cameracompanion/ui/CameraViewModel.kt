@@ -222,6 +222,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun connectGimbal(device: GimbalDevice) = gimbal.connect(device)
     fun centerGimbal() = gimbal.center()
 
+    fun calibrateGimbal() {
+        setTracking(false)
+        route?.cancel()
+        gimbal.calibrate()
+    }
+
     fun setGimbalAsleep(isAsleep: Boolean) {
         if (isAsleep) {
             setTracking(false)

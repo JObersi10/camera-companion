@@ -6,8 +6,11 @@ import android.content.Context
 import android.location.Location
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.protocol.locationPacket
 import io.github.jobersi10.cameracompanion.sony.protocol.wantsTimeZone
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +18,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.Instant
-import java.time.ZoneId
 
 /**
  * Sends the phone's position to a paired camera over Bluetooth, so that the camera writes it into
@@ -40,7 +41,7 @@ class SonyLocationLink(private val context: Context) {
     }
 
     private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
-        GattClient(context, device).use { gatt ->
+        sonyGatt(context, device).use { gatt ->
             gatt.connect(waitForDevice = true)
             // Older cameras lack these two switches and accept positions straight away.
             gatt.write(LOCK, ENABLE)

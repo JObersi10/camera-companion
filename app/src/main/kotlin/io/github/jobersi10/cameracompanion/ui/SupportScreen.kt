@@ -52,6 +52,8 @@ fun SupportScreen(connection: ConnectionState, status: CameraStatus, onClose: ()
         add(R.string.support_lut_select, status.luts?.canSelect == true)
         SettingKind.entries.forEach { kind ->
             val setting = status.settings.firstOrNull { it.kind == kind }
+            // On other cameras, a cross for these would only confuse.
+            if (setting == null && kind.isActionCamera) return@forEach
             val support = if (setting == null) Support.No else if (setting.options.isEmpty()) Support.Locked else Support.Yes
             add(Entry(kind.title, support, if (support == Support.Locked) likelyLockReason(kind, status) else null))
         }

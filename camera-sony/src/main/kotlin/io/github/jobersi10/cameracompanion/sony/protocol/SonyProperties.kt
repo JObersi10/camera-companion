@@ -37,8 +37,10 @@ internal object Property {
 
 private const val NO_LIMIT = 0xffffffffL
 
-internal val SettingKind.property
+/** Null for settings that Sony cameras do not have. */
+internal val SettingKind.property: Int?
     get() = when (this) {
+        SettingKind.Resolution, SettingKind.FieldOfView, SettingKind.Stabilization -> null
         SettingKind.ExposureMode -> Property.EXPOSURE_MODE
         SettingKind.ShutterSpeed -> Property.SHUTTER_SPEED
         SettingKind.Aperture -> Property.F_NUMBER

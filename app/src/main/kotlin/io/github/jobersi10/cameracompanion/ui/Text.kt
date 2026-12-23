@@ -78,6 +78,9 @@ val SettingKind.title
         SettingKind.RawType -> R.string.setting_raw_type
         SettingKind.PhotoSize -> R.string.setting_photo_size
         SettingKind.AspectRatio -> R.string.setting_aspect
+        SettingKind.Resolution -> R.string.setting_resolution
+        SettingKind.FieldOfView -> R.string.setting_view
+        SettingKind.Stabilization -> R.string.setting_stabilization
         SettingKind.VideoFormat -> R.string.setting_video_format
         SettingKind.VideoFrameRate -> R.string.setting_frame_rate
         SettingKind.VideoQuality -> R.string.setting_video_quality
@@ -114,6 +117,10 @@ val SettingKind.icon
         SettingKind.WhiteBalance -> R.drawable.ic_white_balance
         SettingKind.FocusMode -> R.drawable.ic_focus
         SettingKind.DriveMode -> R.drawable.ic_drive
+        SettingKind.Resolution, SettingKind.VideoFrameRate -> R.drawable.ic_video
+        SettingKind.FieldOfView -> R.drawable.ic_focus
+        SettingKind.Stabilization -> R.drawable.ic_gimbal
+        SettingKind.PhotoFormat -> R.drawable.ic_library
         else -> null
     }
 

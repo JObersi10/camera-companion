@@ -302,6 +302,21 @@ class ScreensTest {
     }
 
     @Test
+    fun `calibration asks first and shows its progress`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        openGimbal()
+        compose.onNodeWithText("Calibrate").performScrollTo().performClick()
+        assertEquals(null, gimbal.report.value.calibrationPercent)
+        compose.onNodeWithText("Start").performClick()
+        waitFor("Calibrating, 40%")
+        save("gimbal-calibrating")
+        gimbal.report.value = gimbal.report.value.copy(calibrationPercent = null)
+        compose.onNodeWithText("Sleep").assertExists()
+    }
+
+    @Test
     fun `gimbal goes to sleep and wakes up again`() {
         connect()
         show()
@@ -611,6 +626,10 @@ private class ScriptedGimbal : Gimbal {
     }
 
     override fun center() = Unit
+    override fun calibrate() {
+        report.value = report.value.copy(calibrationPercent = 40)
+    }
+
     override fun setAsleep(isAsleep: Boolean) {
         report.value = report.value.copy(isAsleep = isAsleep)
     }

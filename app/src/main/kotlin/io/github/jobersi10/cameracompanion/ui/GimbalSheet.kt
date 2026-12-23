@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -143,6 +144,11 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
                         Button({ viewModel.setGimbalAsleep(false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_wake)) }
                         Text(stringResource(R.string.gimbal_asleep_body), style = MaterialTheme.typography.bodyMedium)
                         QuietButton(viewModel::disconnectGimbal) { Text(stringResource(R.string.disconnect)) }
+                    } else if (report.calibrationPercent != null) {
+                        val percent = report.calibrationPercent!!
+                        Text(stringResource(R.string.gimbal_calibrating, percent), style = MaterialTheme.typography.titleMedium)
+                        LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.gimbal_calibrating_body), style = MaterialTheme.typography.bodyMedium)
                     } else {
                         FilledTonalButton({ viewModel.setGimbalAsleep(true) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_sleep)) }
                         ReadyControls(viewModel, tracking)
@@ -252,10 +258,27 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         Switch(isPushModeOn, onCheckedChange = null)
     }
     Positions(viewModel, isEnabled = !tracking.isOn)
+    Calibration(viewModel::calibrateGimbal)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuietButton(viewModel::centerGimbal, enabled = !tracking.isOn) { Text(stringResource(R.string.gimbal_center)) }
         QuietButton(viewModel::disconnectGimbal) { Text(stringResource(R.string.disconnect)) }
     }
+}
+
+/** Asks first, because the camera is shaken and has to be balanced and free. */
+@Composable
+private fun Calibration(onStart: () -> Unit) {
+    var isAsking by remember { mutableStateOf(false) }
+    Text(stringResource(R.string.gimbal_calibration), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.gimbal_calibration_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    QuietButton({ isAsking = true }) { Text(stringResource(R.string.gimbal_calibrate)) }
+    if (isAsking) AlertDialog(
+        onDismissRequest = { isAsking = false },
+        title = { Text(stringResource(R.string.gimbal_calibration)) },
+        text = { Text(stringResource(R.string.gimbal_calibration_ask)) },
+        confirmButton = { Button({ isAsking = false; onStart() }) { Text(stringResource(R.string.gimbal_calibration_start)) } },
+        dismissButton = { QuietButton({ isAsking = false }) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 private val PLACES = listOf(1f / 3, 0.5f, 2f / 3)

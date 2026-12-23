@@ -43,6 +43,7 @@ internal fun settingLabels(kind: SettingKind, value: Long): String? = when (kind
     SettingKind.LiveViewQuality -> mapOf(3L to "Lowest", 1L to "Low", 2L to "High")[value]
     SettingKind.ShutterSpeed, SettingKind.Aperture, SettingKind.Iso,
     SettingKind.ExposureCompensation, SettingKind.ColorTemperature, SettingKind.CreativeLook,
+    SettingKind.Resolution, SettingKind.FieldOfView, SettingKind.Stabilization,
     SettingKind.LookContrast, SettingKind.LookHighlights, SettingKind.LookShadows, SettingKind.LookFade,
     SettingKind.LookSaturation, SettingKind.LookSharpness, SettingKind.LookSharpnessRange, SettingKind.LookClarity -> null
 }

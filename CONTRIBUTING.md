@@ -15,7 +15,7 @@ project actually is rather than where the long-term vision describes.
 2. **Phases are real gates.** Don't start Phase *N+1* work in a PR until
    Phase *N*'s exit criteria (see ROADMAP.md) are met and documented. A
    connectivity feature with no device test is not done.
-3. **Keep `camera-sony` isolated.** Nothing outside `core-camera`'s
+3. **Keep every brand in its own module** (`camera-sony`, `camera-gopro`). Nothing outside `core-camera`'s
    interfaces and `camera-sony`'s implementation should know Sony-specific
    details (command IDs, BLE UUIDs, JSON shapes). This is what lets a second
    camera vendor be added later without a rewrite.

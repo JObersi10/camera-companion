@@ -16,6 +16,7 @@ kotlin {
 }
 dependencies {
     api(project(":core-camera"))
+    implementation(project(":camera-link"))
     implementation(libs.coroutines.android)
     implementation(libs.androidx.core)
     testImplementation(libs.junit)

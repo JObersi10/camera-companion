@@ -21,6 +21,9 @@ import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.link.CameraNetwork
+import io.github.jobersi10.cameracompanion.link.ensureBonded
+import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.protocol.PtpIpConnection
 import io.github.jobersi10.cameracompanion.sony.protocol.SonySession
 import java.io.FilterInputStream
@@ -145,7 +148,7 @@ class SonyCameraClient(
             step(ConnectionStep.Pairing)
             bluetoothDevice.ensureBonded(context)
             step(ConnectionStep.FindingCamera)
-            GattClient(context, bluetoothDevice).use { gatt ->
+            sonyGatt(context, bluetoothDevice).use { gatt ->
                 gatt.connect()
                 step(ConnectionStep.StartingWifi)
                 val credentials = gatt.startCameraWifi()

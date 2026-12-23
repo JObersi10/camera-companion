@@ -89,7 +89,7 @@ fun SettingsPanel(
     onSelect: (SettingKind) -> Unit,
     onChange: (SettingKind, SettingOption) -> Unit,
 ) {
-    val quick = status.settings.filter { it.kind.isQuick }
+    val quick = status.settings.filter { status.quickKinds?.contains(it.kind) ?: it.kind.isQuick }
     if (quick.isEmpty()) return
     var isModeOpen by remember { mutableStateOf(false) }
     val modeControl = status.settings.firstOrNull { it.kind == SettingKind.ModeControl }

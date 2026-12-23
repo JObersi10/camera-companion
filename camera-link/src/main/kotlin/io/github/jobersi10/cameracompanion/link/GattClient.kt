@@ -1,4 +1,4 @@
-package io.github.jobersi10.cameracompanion.sony
+package io.github.jobersi10.cameracompanion.link
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -18,17 +18,27 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Android allows one GATT operation at a time, so each call waits for the previous reply. */
+/**
+ * Android allows one GATT operation at a time, so each call waits for the previous reply. Characteristics
+ * are named by the first 32 bits of their ID, and only looked for in [services].
+ */
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-internal class GattClient(private val context: Context, private val device: BluetoothDevice) : AutoCloseable {
+class GattClient(
+    private val context: Context,
+    private val device: BluetoothDevice,
+    private val services: Set<UUID>,
+) : AutoCloseable {
     private class Reply(val status: Int, val value: ByteArray? = null)
 
     private val operations = Mutex()
@@ -68,12 +78,15 @@ internal class GattClient(private val context: Context, private val device: Blue
         }
     }
 
-    private val answers = MutableSharedFlow<Pair<Int, ByteArray>>(extraBufferCapacity = 16)
+    private val answers = MutableSharedFlow<Pair<Int, ByteArray>>(extraBufferCapacity = 64)
     private val BluetoothGattCharacteristic.shortId get() = (uuid.mostSignificantBits ushr 32).toInt()
 
     fun has(shortId: Int) = find(shortId) != null
 
-    private suspend fun listen(shortId: Int, isOn: Boolean): Boolean {
+    /** What the camera sends on [shortId], once [listen] has turned it on. */
+    fun messages(shortId: Int): Flow<ByteArray> = answers.filter { it.first == shortId }.map { it.second }
+
+    suspend fun listen(shortId: Int, isOn: Boolean): Boolean {
         val characteristic = find(shortId) ?: return false
         val descriptor = characteristic.getDescriptor(CLIENT_CONFIGURATION) ?: return false
         return perform(OPERATION_TIMEOUT_MILLIS) {
@@ -139,8 +152,8 @@ internal class GattClient(private val context: Context, private val device: Blue
     }
 
     private fun find(shortId: Int): BluetoothGattCharacteristic? =
-        gatt?.services.orEmpty().filter { it.uuid in SONY_SERVICES }.flatMap { it.characteristics }.firstOrNull {
-            it.uuid.mostSignificantBits ushr 32 == shortId.toLong()
+        gatt?.services.orEmpty().filter { it.uuid in services }.flatMap { it.characteristics }.firstOrNull {
+            it.shortId == shortId
         }
 
     suspend fun read(shortId: Int): ByteArray? {
@@ -175,11 +188,6 @@ internal class GattClient(private val context: Context, private val device: Blue
     }
 
     private companion object {
-        /** Camera control, and location. */
-        val SONY_SERVICES: Set<UUID> = setOf(
-            UUID.fromString("8000cc00-cc00-ffff-ffff-ffffffffffff"),
-            UUID.fromString("8000dd00-dd00-ffff-ffff-ffffffffffff"),
-        )
         val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val DISCONNECTED = -1
         const val MTU = 158

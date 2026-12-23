@@ -89,6 +89,14 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         commands += GimbalCommands.pushMode(isOn, ::next)
     }
 
+    @Volatile
+    private var calibrationHeardMillis = 0L
+
+    override fun calibrate() {
+        movement = Movement(0f, 0f, 0)
+        commands += GimbalCommands.calibrate(next())
+    }
+
     override fun setAsleep(isAsleep: Boolean) {
         movement = Movement(0f, 0f, 0)
         commands += GimbalCommands.sleep(next(), isAsleep)
@@ -132,9 +140,13 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
                 link.write(it)
                 delay(INTERVAL_MILLIS)
             }
+            // If the end was missed, the controls must not stay locked.
+            if (mutableReport.value.calibrationPercent != null && SystemClock.elapsedRealtime() - calibrationHeardMillis > CALIBRATION_SILENCE_MILLIS) {
+                mutableReport.update { it.copy(calibrationPercent = null) }
+            }
             val now = movement
             val isFresh = SystemClock.elapsedRealtime() - now.atMillis < STALE_MILLIS
-            val shouldMove = isFresh && !mutableReport.value.isAsleep && (now.pan != 0f || now.tilt != 0f)
+            val shouldMove = isFresh && mutableReport.value.run { !isAsleep && calibrationPercent == null } && (now.pan != 0f || now.tilt != 0f)
             if (shouldMove) {
                 link.write(GimbalCommands.sticks(next(), now.pan, now.tilt))
                 synchronized(movementCheck) { movementCheck.onSent(now.pan, now.tilt) }
@@ -155,6 +167,10 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
                 Log.i(TAG, if (isAsleep) "Asleep" else "Awake")
                 mutableReport.update { it.copy(isAsleep = isAsleep, isStuck = false) }
             }
+        }
+        message.calibrationPercent()?.let { percent ->
+            calibrationHeardMillis = SystemClock.elapsedRealtime()
+            mutableReport.update { it.copy(calibrationPercent = percent.takeIf { it < 100 }) }
         }
         message.batteryPercent()?.let { percent -> mutableReport.update { it.copy(batteryPercent = percent) } }
         val angles = message.angles() ?: return
@@ -200,6 +216,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         val KNOWN_NAME = Regex("""^DJI RS ?4 ?MINI""", RegexOption.IGNORE_CASE)
         const val SEARCH_MILLIS = 12_000L
         const val INTERVAL_MILLIS = 66L
+        const val CALIBRATION_SILENCE_MILLIS = 20_000L
         const val STALE_MILLIS = 400L
         const val FAREWELL_MILLIS = 150L
     }

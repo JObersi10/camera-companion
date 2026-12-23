@@ -9,7 +9,9 @@ files it points to.
 | Path | What it holds |
 |---|---|
 | `core-camera` | Camera-neutral interfaces, reconnection, resuming downloads, subject tracking. Plain Kotlin. |
-| `camera-sony` | Bluetooth, Wi-Fi, PTP/IP, live view, settings, card access, GPS link |
+| `camera-link` | Bluetooth and Wi-Fi access shared by all camera brands |
+| `camera-sony` | PTP/IP, live view, settings, card access, GPS link |
+| `camera-gopro` | GoPro HERO9 and newer, never tried with a real one |
 | `gimbal-dji` | DJI Ronin gimbals over Bluetooth, tested with the RS 4 Mini |
 | `media` | HIF decoding (libheif, C++), ARW previews, photo details |
 | `app` | Interface, services, import queue, photo storage, editor |
@@ -32,7 +34,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.13.0, newest first:
+Version 0.14.0, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
@@ -98,7 +100,10 @@ this cannot be built with what is known. What follows is the plan if that change
 
 ### 6. Other cameras and accessories
 
-- **GoPro is a good first one.** GoPro publishes an official interface for
+- **GoPro is built (0.14.0), but nobody has tried it.** It connects, shoots,
+  records, changes the main settings and imports. Live view is missing. See
+  `TECHNICAL_RESEARCH.md` §13. `AnyCameraClient` picks the brand.
+- **Why GoPro was first.** GoPro publishes an official interface for
   Bluetooth, Wi-Fi and USB (`gopro/OpenGoPro`), with shutter, settings and
   preview, for HERO9 and newer. It says MIT, but check the licence file. Needs
   somebody with a GoPro to test.
@@ -109,7 +114,7 @@ this cannot be built with what is known. What follows is the plan if that change
 
 ### 7. Asked for earlier
 
-1. **Ronin settings.** Sleep and wake are built (0.13.0) from the owner's own
+1. **Ronin settings.** Sleep, wake, battery and motor calibration are built (0.14.0) from the owner's own
    recording. Follow speed, deadband and the rest are in it too, but which number
    is which has to be asked. See `TECHNICAL_RESEARCH.md`.
    - How to record on the owner's Samsung phone: set the Bluetooth HCI snoop log to

@@ -607,6 +607,8 @@ what the camera focuses on.
   second, and the lowest bit of its fifth byte is 1 while it sleeps. Recorded from
   DJI's app on an RS 4 Mini, three times each. An axis error puts it to sleep too:
   the fifth byte is then `21`, and the same wake command clears it.
+- **Motor calibration:** `04/6A` with `00 01 01`. The gimbal then sends `04/6E` every
+  few seconds with the percentage as its fourth byte, up to 100 after 27 seconds.
 - **Battery:** `0D/02` arrives about once a second without asking. It holds the
   voltage in millivolts after the first byte, and the percentage as byte 21.
 - **Track with key points,** recorded but not built yet. `04/62` starting with `0A`
@@ -628,3 +630,18 @@ what the camera focuses on.
 The app steers with speeds, not positions, so an error can only cause a slow
 turn. It stops within half a second if live view, the subject or the app stops
 responding, and it never searches for a lost subject.
+
+## 13. GoPro
+
+Built from the published Open GoPro description (`gopro/OpenGoPro`, MIT) for HERO9
+and newer. **Never tried with a camera.** Only facts were used, no code.
+
+- Bluetooth service `FEA6`. Messages are cut into packets of 20 bytes, see
+  `GoProMessages.kt`. `17 01 01` starts the camera's Wi-Fi, whose name and password
+  are read from `b5f90002` and `b5f90003`. `5B 01 42` every three seconds keeps it
+  awake. `32` followed by numbers of settings asks which values they accept.
+- Everything else is HTTP on `10.5.5.9:8080`: state, settings, mode, shutter, media
+  list, thumbnails and files.
+- The preview is H.264 in an MPEG transport stream over UDP port 8554. The app
+  cannot show that yet. It would need a small stream reader and `MediaCodec`.
+- HERO8 and older use another interface and are not supported.

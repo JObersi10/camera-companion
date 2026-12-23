@@ -101,6 +101,10 @@ internal fun DumlMessage.isAsleep(): Boolean? =
 internal fun DumlMessage.batteryPercent(): Int? =
     if (commandSet == 0x0d && command == 0x02 && payload.size >= 21) payload[20].toInt().takeIf { it in 0..100 } else null
 
+/** Sent every few seconds while the motors adapt to the camera, ending with 100. */
+internal fun DumlMessage.calibrationPercent(): Int? =
+    if (commandSet == 0x04 && command == 0x6e && payload.size >= 4) payload[3].toInt().takeIf { it in 0..100 } else null
+
 /** Notices when the gimbal stays where it is although it keeps being told to turn. */
 internal class MovementCheck {
     private var last: GimbalAngles? = null
@@ -163,6 +167,9 @@ internal object GimbalCommands {
     /** Recorded from the buttons in DJI's app. */
     fun sleep(sequence: Int, isAsleep: Boolean): ByteArray =
         DumlMessage(0x02, GIMBAL, sequence, 0x40, 0x04, 0x0f, byteArrayOf(0x23, 1, if (isAsleep) 1 else 0)).encode()
+
+    /** Recorded from the calibration button in DJI's app. */
+    fun calibrate(sequence: Int): ByteArray = DumlMessage(0x02, GIMBAL, sequence, 0x00, 0x04, 0x6a, byteArrayOf(0, 1, 1)).encode()
 
     /** Angles go out in tenths of a degree and the time in tenths of a second, within limits that are safe for a camera. */
     fun goTo(sequence: Int, angles: GimbalAngles, seconds: Float): ByteArray {
