@@ -10,9 +10,7 @@ designed so other Sony Alpha bodies — and in principle other brands — can
 be added later without rewriting the app.
 
 > **Project status: working prototype.** Connecting, live view and the shutter
-> have worked on a real camera. Touch focus, camera settings, video and photo
-> import are built but not yet tried on one. See `ROADMAP.md`. If you're
-> picking this project up fresh, read `HANDOFF.md` first.
+> have worked on a real camera. See `ROADMAP.md` for the rest.
 
 ## Project name
 
@@ -48,14 +46,14 @@ Sony code, assets, or SDK material is included — see `CONTRIBUTING.md`.
 ## Supported cameras
 
 Only the α6700 is targeted so far, and testing has only just begun. See
-`CAMERA_COMPATIBILITY.md` for exactly what's confirmed vs. merely claimed
+`docs/camera-compatibility.md` for exactly what's confirmed vs. merely claimed
 by third-party prior art.
 
 ## Supported file formats (planned)
 
 JPEG/JPG, PNG, WebP, HEIF/HEIC, Sony HIF, Sony ARW (RAW), MP4 with
 H.264/AVC and H.265/HEVC including Sony XAVC containers — with documented
-limitations; see `TECHNICAL_RESEARCH.md` §4 for the real, researched
+limitations; see `docs/early-research.md` §4 for the real, researched
 caveats (Sony's 10-bit HIF is not guaranteed to decode on all Android
 devices; 10-bit HEVC XAVC HS hardware decode is not guaranteed on all
 Android hardware). This project does not claim universal compatibility
@@ -96,7 +94,7 @@ is signed with a temporary key, so uninstall the app before switching to one.
 
 ## Known limitations
 
-See `TECHNICAL_RESEARCH.md` for the full, sourced list. The headline ones:
+See `docs/early-research.md` for the full, sourced list. The headline ones:
 
 - Sony has **not published an Android SDK or API** for the α6700 (its
   Camera Remote SDK is PC/Linux-only) and the Creators' App's own protocol
@@ -117,4 +115,4 @@ protocol/hardware support, keeping the Sony-specific code isolated in
 ## License
 
 GPL-3.0-only. See `LICENSE`. Third-party dependencies and their licenses
-are tracked in `THIRD_PARTY_LICENSES.md`.
+are tracked in `docs/third-party-licenses.md`.

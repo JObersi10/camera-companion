@@ -41,6 +41,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -76,22 +77,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.GpsState
 import io.github.jobersi10.cameracompanion.GpsTaggingService
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.blackmagic.isBlackmagic
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import io.github.jobersi10.cameracompanion.internet
+import io.github.jobersi10.cameracompanion.link.bluetoothPermissions
+import io.github.jobersi10.cameracompanion.link.hasBluetoothPermissions
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.modelPicture
 import io.github.jobersi10.cameracompanion.ownPicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private val bluetoothPermissions = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-
-private fun Context.hasBluetoothPermissions() =
-    bluetoothPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,7 +107,9 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSet
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(title = { Text(stringResource(R.string.cameras_title)) }, scrollBehavior = scrollBehavior)
+            LargeTopAppBar(title = { Text(stringResource(R.string.cameras_title)) }, actions = {
+                IconButton({ viewModel.setTakesOpen(true) }) { Icon(painterResource(R.drawable.ic_takes), stringResource(R.string.takes)) }
+            }, scrollBehavior = scrollBehavior)
         },
     ) { insets ->
         if (isAllowed) {
@@ -120,6 +121,14 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSet
         }
     }
 }
+
+/** Brands that are not as well tested as Sony say so. */
+private val CameraDevice.note
+    get() = when {
+        isGoPro -> R.string.gopro_beta
+        isBlackmagic -> R.string.blackmagic_beta
+        else -> null
+    }
 
 /** What the user needs to know about a camera. The words never contradict each other. */
 private enum class CameraPresence(val text: Int) {
@@ -191,7 +200,7 @@ private fun CameraMenu(device: CameraDevice, onSetup: (CameraDevice) -> Unit, on
     ) {
         content()
         DropdownMenu(isOpen, { isOpen = false }) {
-            DropdownMenuItem({ Text(setupTitle(null)) }, { isOpen = false; onSetup(device) })
+            if (!device.isBlackmagic) DropdownMenuItem({ Text(setupTitle(null)) }, { isOpen = false; onSetup(device) })
             DropdownMenuItem({ Text(stringResource(R.string.camera_forget)) }, { isOpen = false; asksToForget = true })
         }
     }
@@ -246,7 +255,7 @@ private fun MainCamera(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(device.name, style = MaterialTheme.typography.headlineSmall)
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
-                    if (device.isGoPro) Text(stringResource(R.string.gopro_beta), style = MaterialTheme.typography.bodySmall) else LocationLine(device.id)
+                    device.note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) } ?: LocationLine(device.id)
                 }
             }
             if (isActive) {
@@ -359,7 +368,7 @@ private fun CameraCard(device: CameraDevice, canConnect: Boolean, onConnect: () 
                 }
                 if (device.isPaired) StatusLine(stringResource(status), isGood = true)
                 else Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
-                if (device.isGoPro) Text(stringResource(R.string.gopro_beta), style = MaterialTheme.typography.bodySmall)
+                device.note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
             }
             FilledTonalButton(onConnect, enabled = canConnect) { Text(stringResource(R.string.connect)) }
         }
@@ -409,7 +418,7 @@ private fun PermissionCard(onChanged: () -> Unit) {
     }
     MessageCard(
         title = stringResource(R.string.permission_title),
-        body = stringResource(R.string.permission_body),
+        body = stringResource(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) R.string.permission_body else R.string.permission_body_location),
         action = stringResource(if (isBlocked) R.string.open_settings else R.string.permission_allow),
         onAction = {
             if (isBlocked) {

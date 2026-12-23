@@ -14,3 +14,12 @@ local.properties
 *.keystore
 
 .cxx/
+
+# Notes for the assistant that works on this project
+/HANDOFF.md
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+hs_err_pid*.log
+replay_pid*.log
+nohup.out

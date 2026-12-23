@@ -12,9 +12,14 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- Only for spoken notes, which Android turns into text on the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- Lets the app offer Samsung's gallery for editing when it is installed. -->
     <queries>
         <package android:name="com.sec.android.gallery3d" />
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
     <!-- Cameras serve their preview over plain HTTP on their own Wi-Fi. Apart from that, the app only

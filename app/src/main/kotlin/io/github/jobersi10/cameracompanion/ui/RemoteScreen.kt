@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -128,6 +129,11 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
         }
     }
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val isFullScreen by viewModel.isFullScreen.collectAsStateWithLifecycle()
+    if (isFullScreen && state is ConnectionState.Connected) {
+        FullScreenLive(viewModel, state, status, snackbar)
+        return
+    }
     val window = LocalWindowInfo.current.containerSize
     // In landscape the picture needs the height, so the controls hold what the bar would show.
     val hasTopBar = window.height >= window.width || state !is ConnectionState.Connected
@@ -179,7 +185,7 @@ fun StatusLine(text: String, isGood: Boolean) = Row(
 }
 
 @Composable
-private fun StatusText(status: CameraStatus) = Row(
+fun StatusText(status: CameraStatus) = Row(
     Modifier.padding(end = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -285,6 +291,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
     val panel = @Composable {
+        if (status.isRecording) MarkRow(viewModel.takes)
         SettingsPanel(
             status, selected, onSelect = { selected = it }, onChange = viewModel::change,
             onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true },
@@ -293,6 +300,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
             onOpenMonitor = { isMonitorOpen = true },
             onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
             onOpenAll = { areAllSettingsOpen = true },
+            onOpenTakes = { viewModel.setTakesOpen(true) },
         )
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -342,15 +350,18 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
 }
 
 @Composable
-private fun LiveView(
+fun LiveView(
     viewModel: CameraViewModel,
     state: ConnectionState.Connected,
     status: CameraStatus,
     tracking: TrackingState,
+    /** Without them the picture belongs to another page. */
+    hasButtons: Boolean = true,
 ) {
     val frame by viewModel.liveView.collectAsStateWithLifecycle(null)
     val options by viewModel.monitor.collectAsStateWithLifecycle()
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
+    val isFullScreen by viewModel.isFullScreen.collectAsStateWithLifecycle()
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var hasTapped by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -408,12 +419,13 @@ private fun LiveView(
             phoneSince?.let { RecordingTime(stringResource(R.string.live_recording_short), secondsSince(it)) }
             if (status.isRecording) RecordingTime(null, status.recordingSeconds ?: cameraSince?.let { secondsSince(it) } ?: 0)
         }
-        IconButton({ viewModel.setLocked(true) }, Modifier.align(Alignment.BottomEnd)) {
-            Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White)
+        if (!isFullScreen && hasButtons) Row(Modifier.align(Alignment.BottomEnd)) {
+            IconButton({ viewModel.setLocked(true) }) { Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White) }
+            IconButton({ viewModel.setFullScreen(true) }) { Icon(painterResource(R.drawable.ic_full_screen), stringResource(R.string.full_screen), tint = Color.White) }
         }
     }
     // Below the picture, so that nothing of it is hidden.
-    Scopes(current)
+    if (!isFullScreen && hasButtons) Scopes(current)
     }
 }
 
@@ -469,7 +481,7 @@ private fun ShutterRow(
 private val RecordRed = Color(0xffe5342b)
 
 @Composable
-private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
+fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
     val label = stringResource(if (isRecording) R.string.record_stop else R.string.record_start)
     val side by animateDpAsState(if (isRecording) 22.dp else 40.dp, bouncy(), label = "record size")
     val corner by animateDpAsState(if (isRecording) 6.dp else 20.dp, label = "record shape")
@@ -481,7 +493,7 @@ private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
+fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.shutter)
     var isPressed by remember { mutableStateOf(false) }
@@ -521,10 +533,11 @@ private fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
 }
 
 @Composable
-private fun ToolRow(onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+private fun ToolRow(onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit, onOpenTakes: () -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         Tool(R.drawable.ic_monitor, R.string.monitor, onOpenMonitor)
         if (onOpenLook != null) Tool(R.drawable.ic_look, R.string.group_look, onOpenLook)
+        Tool(R.drawable.ic_takes, R.string.takes, onOpenTakes)
         // Short, so that three fit next to each other. The full name is for screen readers.
         Tool(R.drawable.ic_more, R.string.more, onOpenAll, description = R.string.all_settings)
     }
@@ -540,7 +553,7 @@ private fun Tool(icon: Int, title: Int, onClick: () -> Unit, description: Int = 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit, onClose: () -> Unit) {
+fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
             Text(stringResource(setting.kind.title), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)

@@ -51,7 +51,7 @@ fun clock(seconds: Int): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(title: Int, onClose: () -> Unit, content: @Composable () -> Unit) =
+fun Sheet(title: Int, onClose: () -> Unit, content: @Composable () -> Unit) =
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
@@ -64,7 +64,7 @@ private fun Sheet(title: Int, onClose: () -> Unit, content: @Composable () -> Un
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Chips(title: Int, options: List<T>, chosen: T, onChoose: (T) -> Unit, label: @Composable (T) -> String) {
+fun <T> Chips(title: Int, options: List<T>, chosen: T, onChoose: (T) -> Unit, label: @Composable (T) -> String) {
     Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { FilterChip(it == chosen, { onChoose(it) }, { Text(label(it)) }) }
@@ -72,7 +72,7 @@ private fun <T> Chips(title: Int, options: List<T>, chosen: T, onChoose: (T) -> 
 }
 
 @Composable
-private fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 fun TimeLapseSheet(viewModel: CameraViewModel, onClose: () -> Unit) = Sheet(R.string.time_lapse, onClose) {

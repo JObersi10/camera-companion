@@ -1,6 +1,8 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
@@ -24,9 +26,12 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.ConnectionState
@@ -47,7 +54,12 @@ import io.github.jobersi10.cameracompanion.core.ConnectionState
 fun CompanionTheme(isDark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     MaterialTheme(
-        colorScheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
+        colorScheme = when {
+            // Colours from the wallpaper came with Android 12.
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> if (isDark) darkColorScheme() else lightColorScheme()
+            isDark -> dynamicDarkColorScheme(context)
+            else -> dynamicLightColorScheme(context)
+        },
         shapes = roundShapes,
         typography = boldType,
         content = content,
@@ -86,11 +98,27 @@ fun CompanionApp(
     // The cameras page can be opened while a camera stays connected.
     var isListOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(connection) { if (connection is ConnectionState.Connecting) isListOpen = false }
-    val isShooting = tab == Tab.Remote && connection is ConnectionState.Connected && !isListOpen
+    val areTakesOpen by camera.areTakesOpen.collectAsStateWithLifecycle()
+    val isShooting = !areTakesOpen && tab == Tab.Remote && connection is ConnectionState.Connected && !isListOpen
 
     // Always dark while shooting, so that the app does not distort how bright the picture looks.
-    val showsDark = isDark || isShooting
+    val showsDark = isDark || isShooting || areTakesOpen && connection is ConnectionState.Connected
     val activity = LocalActivity.current
+    val wantsFullScreen by camera.isFullScreen.collectAsStateWithLifecycle()
+    val isFullScreen = isShooting && wantsFullScreen
+    val isWidePicture = camera.isPictureWide.collectAsStateWithLifecycle().value
+    DisposableEffect(activity, isFullScreen, isWidePicture) {
+        if (activity == null || !isFullScreen) return@DisposableEffect onDispose { }
+        // The phone turns to where the picture is largest, even while its rotation is locked.
+        activity.requestedOrientation = if (isWidePicture) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            bars.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
     LaunchedEffect(activity, showsDark) {
         val window = activity?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -101,7 +129,7 @@ fun CompanionApp(
 
     CompanionTheme(showsDark) { Surface(Modifier.fillMaxSize()) {
         // Nothing runs behind the setup page, so live view stops while it is open.
-        if (isSetupOpen) SetupScreen(setup) { isSetupOpen = false } else BoxWithConstraints {
+        if (isSetupOpen) SetupScreen(setup) { isSetupOpen = false } else if (areTakesOpen) TakesScreen(camera) { camera.setTakesOpen(false) } else BoxWithConstraints {
             val isWide = maxWidth > maxHeight
             // In landscape the live view gets the whole screen.
             val showsNavigation = !(isWide && isShooting)
@@ -140,7 +168,7 @@ fun CompanionApp(
             } else {
                 Column {
                     Box(Modifier.weight(1f).consumeWindowInsets(NavigationBarDefaults.windowInsets)) { content() }
-                    NavigationBar {
+                    if (!isFullScreen) NavigationBar {
                         Tab.entries.forEach {
                             NavigationBarItem(
                                 selected = tab == it,

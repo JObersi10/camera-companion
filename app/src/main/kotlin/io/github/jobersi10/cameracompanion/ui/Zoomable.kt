@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val HOLD_MILLIS = 280L
 
 /** How a photo is enlarged and moved. Shared between two photos, both show the same part. */
 @Stable
@@ -105,6 +108,15 @@ class ZoomState {
         return if (x in 0f..1f && y in 0f..1f) Offset(x, y) else null
     }
 
+    /** Like [placeInPhoto], but also beside the photo. */
+    fun placeUnlimited(point: Offset) = if (fitted.width <= 0) Offset.Zero else Offset(
+        (point.x - space.width / 2 - offset.x * space.width) / (fitted.width * scale) + 0.5f,
+        (point.y - space.height / 2 - offset.y * space.height) / (fitted.height * scale) + 0.5f,
+    )
+
+    /** How long the longer side of the photo is without enlarging it, in pixels of the screen. */
+    val shownLongSide get() = max(fitted.width, fitted.height)
+
     /** The reverse of [placeInPhoto]. */
     fun placeOnScreen(place: Offset) = Offset(
         (place.x - 0.5f) * fitted.width * scale + space.width / 2 + offset.x * space.width,
@@ -112,14 +124,25 @@ class ZoomState {
     )
 }
 
+/** What one finger does on a photo instead of moving it. Two fingers still enlarge the photo. */
+class DragHandler(
+    /** Returns whether there is something to drag here. */
+    val onStart: (Offset) -> Boolean, val onMove: (Offset) -> Unit,
+    /** Not called with true when a second finger interrupted. */
+    val onEnd: (isComplete: Boolean) -> Unit,
+)
+
 /** Shows [picture] with [marks] on it. Two fingers enlarge it, a double tap switches between everything and every pixel. */
 @Composable
 fun Zoomable(
     picture: Bitmap, zoom: ZoomState, modifier: Modifier = Modifier, marks: Bitmap? = null, description: String? = null,
+    drag: DragHandler? = null, onHold: ((Boolean) -> Unit)? = null,
     onTap: (Offset) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val latestTap by rememberUpdatedState(onTap)
+    val latestDrag by rememberUpdatedState(drag)
+    val latestHold by rememberUpdatedState(onHold)
     val size = Size(picture.width.toFloat(), picture.height.toFloat())
     val latestSize by rememberUpdatedState(size)
     var space by remember { mutableStateOf(Size.Zero) }
@@ -133,14 +156,39 @@ fun Zoomable(
             .pointerInput(zoom) {
                 detectTapGestures(
                     onTap = { latestTap(it) },
+                    onPress = {
+                        val hold = latestHold ?: return@detectTapGestures
+                        val isShort = withTimeoutOrNull(HOLD_MILLIS) { tryAwaitRelease() } != null
+                        if (!isShort) {
+                            hold(true)
+                            tryAwaitRelease()
+                            hold(false)
+                        }
+                    },
                     onDoubleTap = { point -> scope.launch { zoom.animateTo(if (zoom.isZoomed) 1f else zoom.actualScale.coerceAtLeast(2f), point) } },
                 )
             }
             .pointerInput(zoom) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val first = awaitFirstDown(requireUnconsumed = false)
+                    val handler = latestDrag
+                    var isDragging = handler?.onStart(first.position) == true
                     do {
                         val event = awaitPointerEvent()
+                        if (isDragging) {
+                            val finger = event.changes.firstOrNull { it.id == first.id }
+                            if (event.changes.count { it.pressed } > 1 || finger == null) {
+                                handler?.onEnd(false)
+                                isDragging = false
+                            } else {
+                                if (!finger.pressed) handler?.onEnd(true)
+                                else if (finger.positionChanged()) {
+                                    handler?.onMove(finger.position)
+                                    finger.consume()
+                                }
+                                continue
+                            }
+                        }
                         // One finger on a photo that is not enlarged turns the page.
                         if (zoom.isZoomed || event.changes.count { it.pressed } > 1) {
                             val factor = event.calculateZoom()

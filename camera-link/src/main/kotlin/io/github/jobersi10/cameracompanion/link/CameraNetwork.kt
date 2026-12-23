@@ -9,11 +9,12 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
+import java.net.Inet4Address
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.Inet4Address
 
 /** Not a data class, so the password can never end up in a log through toString(). */
 class WifiCredentials(val ssid: String, val password: String, val bssid: String?)
@@ -83,7 +84,7 @@ class CameraNetwork private constructor(
         private fun gateway(properties: LinkProperties): String? = properties.routes
             .firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
             ?.gateway?.hostAddress
-            ?: properties.dhcpServerAddress?.hostAddress
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) properties.dhcpServerAddress?.hostAddress else null
 
         private fun unicastAddress(bssid: String?): MacAddress? = try {
             bssid?.trim('\u0000', ' ')?.let(MacAddress::fromString)

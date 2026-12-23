@@ -7,6 +7,7 @@ How this app talks to cameras and gimbals, written down so that others can build
 | [Sony over Bluetooth](sony-bluetooth.md) | Finding, pairing, starting Wi-Fi, clock, location, networks | α6700 |
 | [Sony over Wi-Fi](sony-wifi.md) | PTP/IP: live view, shutter, settings, files, LUTs, timecode | α6700 |
 | [GoPro](gopro.md) | HERO5 to HERO8, and the published interface of HERO9 and newer | HERO7 Black |
+| [Blackmagic](blackmagic.md) | Settings and recording over Bluetooth, from the published manual | Nothing yet |
 | [DJI Ronin](dji-ronin.md) | Turning, exact moves, sleep, battery, calibration | RS 4 Mini |
 | [Sony's photo files](sony-files.md) | What is inside HIF and ARW, and how to open it well | α6700 |
 

@@ -10,7 +10,7 @@ android {
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "io.github.jobersi10.cameracompanion"
-        minSdk = 31
+        minSdk = 29
         targetSdk = 36
         versionCode = 26
         versionName = "0.19.0"
@@ -52,8 +52,10 @@ kotlin {
 }
 dependencies {
     implementation(project(":core-camera"))
+    implementation(project(":camera-link"))
     implementation(project(":camera-sony"))
     implementation(project(":camera-gopro"))
+    implementation(project(":camera-blackmagic"))
     implementation(project(":gimbal-dji"))
     implementation(project(":gestures"))
     implementation(project(":tracking"))

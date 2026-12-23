@@ -98,6 +98,18 @@ sealed interface MaskShape {
         }
     }
 
+    /** Things of one colour around a point, fading out with the distance. [aspect] keeps the area round. */
+    data class Point(val x: Float, val y: Float, val size: Float, val red: Int, val green: Int, val blue: Int, val aspect: Float) : MaskShape {
+        private val color = ColorRange(red, green, blue, 0.32f)
+        override fun at(x: Float, y: Float, r: Float, g: Float, b: Float): Float {
+            // [size] is a part of the longer side.
+            val across = (x - this.x) * min(1f, aspect)
+            val down = (y - this.y) * min(1f, 1 / aspect)
+            val near = soft((1 - hypot(across, down) / max(size, 0.01f)) * 1.6f)
+            return if (near == 0f) 0f else near * color.at(x, y, r, g, b)
+        }
+    }
+
     /** Everything between two levels of brightness, from 0 to 1. */
     data class LightRange(val from: Float, val until: Float, val fade: Float = 0.12f) : MaskShape {
         override fun at(x: Float, y: Float, r: Float, g: Float, b: Float): Float {
@@ -210,6 +222,7 @@ internal fun MaskShape.toJson(): JSONObject = JSONObject().also { json ->
         }))
         is MaskShape.Found -> json.put("type", "found").put("kind", kind.name).put("grid", grid.toText())
         is MaskShape.ColorRange -> json.put("type", "color").put("rgb", JSONArray(listOf(red, green, blue))).put("reach", reach.toDouble())
+        is MaskShape.Point -> json.put("type", "point").put("at", floats(x, y, size, aspect)).put("rgb", JSONArray(listOf(red, green, blue)))
         is MaskShape.LightRange -> json.put("type", "light").put("at", floats(from, until, fade))
     }
 }
@@ -227,6 +240,7 @@ internal fun maskOfJson(json: JSONObject): MaskShape? {
         )
         "found" -> MaskGrid.ofText(json.getString("grid"))?.let { MaskShape.Found(FoundKind.valueOf(json.getString("kind")), it) }
         "color" -> json.getJSONArray("rgb").let { MaskShape.ColorRange(it.getInt(0), it.getInt(1), it.getInt(2), json.getDouble("reach").toFloat()) }
+        "point" -> json.getJSONArray("rgb").let { MaskShape.Point(at()[0], at()[1], at()[2], it.getInt(0), it.getInt(1), it.getInt(2), at()[3]) }
         "light" -> at().let { MaskShape.LightRange(it[0], it[1], it[2]) }
         else -> null
     }

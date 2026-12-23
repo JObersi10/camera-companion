@@ -82,14 +82,14 @@ import io.github.jobersi10.cameracompanion.InspectionOptions
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.Rating
 import io.github.jobersi10.cameracompanion.SavedPhoto
-import io.github.jobersi10.cameracompanion.exportJpeg
+import io.github.jobersi10.cameracompanion.exportCopy
 import io.github.jobersi10.cameracompanion.inspect
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDetails
 import io.github.jobersi10.cameracompanion.media.readPhotoDetails
 import io.github.jobersi10.cameracompanion.saveJpegCopy
 import io.github.jobersi10.cameracompanion.saveJpegForEditing
-import io.github.jobersi10.cameracompanion.saveJpegTo
+import io.github.jobersi10.cameracompanion.saveCopyTo
 import io.github.jobersi10.cameracompanion.saveOriginalTo
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -118,6 +118,7 @@ fun PhotoViewer(
     var showsDetails by remember { mutableStateOf(false) }
     var asksToDelete by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf<ViewerItem?>(null) }
     var isInspecting by remember { mutableStateOf(false) }
     var isComparing by remember { mutableStateOf(false) }
     var other by remember { mutableStateOf<Int?>(null) }
@@ -142,7 +143,7 @@ fun PhotoViewer(
         } else HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoom.isZoomed && !isComparing, key = { items[it].uri.toString() }) { page ->
             val item = items[page]
             val isCurrent = page == pager.currentPage
-            if (item.isVideo) VideoPage(item.uri)
+            if (item.isVideo) VideoPage(item.uri) { playing = item }
             else PhotoPage(
                 item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = isCurrent,
                 zoom = if (isCurrent) zoom else remember { ZoomState() }, turns = if (isCurrent) turns else 0, isMirrored = isCurrent && isMirrored,
@@ -205,6 +206,7 @@ fun PhotoViewer(
         }
     }
 
+    playing?.let { video -> VideoPlayer(video.uri, video.saved?.name, items.filter { it.isVideo && it.uri != video.uri }) { playing = null } }
     if (isEditing) PhotoEditor(current.uri, current.saved?.name) { isEditing = false }
     if (showsDetails) FactsSheet(current.uri, current.saved?.name) { showsDetails = false }
     if (asksToDelete) {
@@ -337,7 +339,7 @@ private fun Bitmap.forInspection(): Bitmap {
 private const val INSPECTION_SIZE = 2400
 
 @Composable
-private fun VideoPage(uri: Uri) {
+private fun VideoPage(uri: Uri, onPlay: () -> Unit) {
     val context = LocalContext.current
     val preview by produceState<Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) {
@@ -350,7 +352,7 @@ private fun VideoPage(uri: Uri) {
     }
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        FilledIconButton({ context.play(uri) }, Modifier.size(72.dp)) {
+        FilledIconButton(onPlay, Modifier.size(72.dp)) {
             Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
         }
     }
@@ -375,7 +377,7 @@ private fun SaveButton(item: ViewerItem) {
         }
     }
     val jpegPicker = rememberLauncherForActivityResult(CreateDocument("image/jpeg")) { target ->
-        if (target != null) save(R.string.saved_there) { saveJpegTo(context, item.uri, target) }
+        if (target != null) save(R.string.saved_there) { saveCopyTo(context, item.uri, target) }
     }
     val originalPicker = rememberLauncherForActivityResult(CreateDocument(type)) { target ->
         if (target != null) save(R.string.saved_there) { saveOriginalTo(context, item.uri, target) }
@@ -484,7 +486,7 @@ private fun ShareButton(item: ViewerItem) {
                 isMenuOpen = false
                 isConverting = true
                 scope.launch {
-                    val jpeg = exportJpeg(context, item.uri, item.saved?.name)
+                    val jpeg = exportCopy(context, item.uri, item.saved?.name)
                     isConverting = false
                     if (jpeg != null) context.share(jpeg, "image/jpeg")
                     else Toast.makeText(context, R.string.share_jpeg_failed, Toast.LENGTH_LONG).show()
@@ -506,13 +508,4 @@ private fun Context.share(uri: Uri, type: String) {
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     startActivity(Intent.createChooser(send, null))
-}
-
-private fun Context.play(uri: Uri) {
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        startActivity(view)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, R.string.no_app, Toast.LENGTH_LONG).show()
-    }
 }

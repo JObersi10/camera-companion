@@ -3,19 +3,30 @@ package io.github.jobersi10.cameracompanion
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.jobersi10.cameracompanion.blackmagic.BlackmagicClient
+import io.github.jobersi10.cameracompanion.blackmagic.BlackmagicDiscovery
+import io.github.jobersi10.cameracompanion.blackmagic.isBlackmagic
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraDiscovery
 import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.takes.CardClip
+import io.github.jobersi10.cameracompanion.core.takes.TakeLogger
+import io.github.jobersi10.cameracompanion.core.takes.matchClips
+import io.github.jobersi10.cameracompanion.edit.EditStore
+import io.github.jobersi10.cameracompanion.edit.MaskFinder
+import io.github.jobersi10.cameracompanion.edit.PartFinder
 import io.github.jobersi10.cameracompanion.gestures.HandFinder
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
 import io.github.jobersi10.cameracompanion.gopro.GoProClient
@@ -29,14 +40,19 @@ import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
 import io.github.jobersi10.cameracompanion.tracking.SubjectFinder
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,10 +85,22 @@ class CameraRepository(
             shouldSetClock = { preferences.isClockSyncOn.first() },
         )
         val goPro = GoProClient(context, scope, shouldSetClock = { preferences.isClockSyncOn.first() })
-        AnyCameraClient(scope, sony) { if (it.isGoPro) goPro else sony }
+        val blackmagic = BlackmagicClient(context, scope)
+        AnyCameraClient(scope, sony) {
+            when {
+                it.isGoPro -> goPro
+                it.isBlackmagic -> blackmagic
+                else -> sony
+            }
+        }
     }
     val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
     val luts = LutStore(context)
+    val edits = EditStore(context)
+
+    /** Notes every recording of the connected camera. */
+    val takes = TakeLogger(scope, TakeStore(context), SystemClock::elapsedRealtime, System::currentTimeMillis)
+    fun createPartFinder(): PartFinder = MaskFinder(context)
     val overlay = OverlayStore(context)
     val recorder = LiveRecorder(context)
     val photos = PhotoStore(context)
@@ -92,12 +120,14 @@ class CameraRepository(
         importer.add(client, it)
     }
 
+    private val isMatching = MutableStateFlow(false)
+
     /** True while the card is in use, when live view has to wait. */
     val isCardBusy: Flow<Boolean> =
-        combine(importer.state, autoImporter.isReading) { state, isReading -> state.isRunning || isReading }
+        combine(importer.state, autoImporter.isReading, isMatching) { state, isReading, isMatching -> state.isRunning || isReading || isMatching }
 
     val discovery: CameraDiscovery = object : CameraDiscovery {
-        private val brands = listOf(SonyCameraDiscovery(context), GoProDiscovery(context))
+        private val brands = listOf(SonyCameraDiscovery(context), GoProDiscovery(context), BlackmagicDiscovery(context))
         override fun discover() = combine(brands.map { it.discover() }) { lists -> lists.flatMap { it } }
     }
 
@@ -118,6 +148,7 @@ class CameraRepository(
 
     init {
         scope.launch { autoImporter.run() }
+        scope.launch { takes.run(client.state, client.status) }
         scope.launch { TransferNotifier(context).run(importer.state) }
         scope.launch {
             client.state.filterIsInstance<ConnectionState.Connected>().collect { connected ->
@@ -148,11 +179,34 @@ class CameraRepository(
      * lets it use the location again only once the app is on screen.
      */
     suspend fun resumeLocationTagging() {
-        lastCamera.first()?.takeUnless { it.isGoPro }?.let { preferences.adoptOldLocationSwitch(it.id) }
+        lastCamera.first()?.takeUnless { it.isGoPro || it.isBlackmagic }?.let { preferences.adoptOldLocationSwitch(it.id) }
         val isWanted = preferences.locationCameras.first().isNotEmpty()
         if (isWanted && GpsTaggingService.states.value.isEmpty() && GpsTaggingService.hasPermissions(context)) {
             GpsTaggingService.start(context)
         }
+    }
+
+    /** Looks on the card for the videos of takes that have none yet. Returns how many were found, or null if the card cannot be read. */
+    suspend fun matchTakes(): Int? {
+        val camera = (client.state.value as? ConnectionState.Connected)?.takeIf { it.capabilities.canImport }?.device ?: return null
+        isMatching.value = true
+        val shots = try {
+            client.shots().last()
+        } catch (_: IOException) {
+            return null
+        } catch (_: NoSuchElementException) {
+            return null
+        } finally {
+            isMatching.value = false
+        }
+        val known = takes.sessions.value.mapNotNullTo(HashSet()) { it.clip }
+        val clips = shots.flatMap { shot -> shot.files.filter { it.kind == MediaKind.Video && it.name !in known }.map { CardClip(it.name, shot.takenAtMillis, it.clip) } }
+            .sortedByDescending { it.takenAtMillis }
+        val open = takes.sessions.value.filter { !it.isRunning && it.clip == null && it.cameraId == camera.id }
+        // Cameras note their own local time.
+        val found = matchClips(open, clips) { it + ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(it)).totalSeconds * 1000L }
+        found.forEach { (id, clip) -> takes.change(id) { it.copy(clip = clip.name, details = clip.details) } }
+        return found.size
     }
 
     fun connect(device: CameraDevice) {

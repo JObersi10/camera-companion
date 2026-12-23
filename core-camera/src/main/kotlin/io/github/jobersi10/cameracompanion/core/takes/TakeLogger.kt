@@ -112,7 +112,6 @@ class TakeLogger(
                 if (it.id != session.id) it else it.copy(
                     startedAtMillis = it.startedAtMillis - shift,
                     markers = it.markers.map { marker -> marker.copy(atMillis = (marker.atMillis + shift).coerceAtLeast(0)) },
-                    voices = it.voices.map { voice -> voice.copy(atMillis = voice.atMillis + shift) },
                 )
             }
         }
@@ -123,7 +122,7 @@ class TakeLogger(
         val duration = (now - startedAt).coerceAtLeast(0)
         finder = null
         // Pressed by accident, and nobody marked anything.
-        if (duration < SHORTEST_MILLIS && session.markers.isEmpty() && session.voices.isEmpty()) return remove(session)
+        if (duration < SHORTEST_MILLIS && session.markers.isEmpty()) return remove(session)
         put(session.copy(durationMillis = duration))
         mutableNext.value = session.scene to session.take + 1
     }

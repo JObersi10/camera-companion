@@ -7,7 +7,7 @@ android {
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     ndkVersion = "28.2.13676358"
     defaultConfig {
-        minSdk = 31
+        minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         consumerProguardFiles("consumer-rules.pro")

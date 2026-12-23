@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -20,6 +21,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import io.github.jobersi10.cameracompanion.link.bluetoothPermissions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +76,7 @@ class GpsTaggingService : LifecycleService() {
     private suspend fun run() {
         val repository = (application as CompanionApplication).cameras
         getSystemService(LocationManager::class.java).requestLocationUpdates(
-            LocationManager.FUSED_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper(),
         )
         repository.preferences.locationCameras.collectLatest { ids ->
             if (ids.isEmpty()) return@collectLatest stopSelf()
@@ -134,10 +136,8 @@ class GpsTaggingService : LifecycleService() {
         private val mutableStates = MutableStateFlow(emptyMap<String, GpsState>())
         val states = mutableStates.asStateFlow()
 
-        val permissions = arrayOf(
-            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
-        )
+        val permissions =
+            (bluetoothPermissions + Manifest.permission.ACCESS_COARSE_LOCATION + Manifest.permission.ACCESS_FINE_LOCATION).distinct().toTypedArray()
 
         fun hasPermissions(context: Context) =
             permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }

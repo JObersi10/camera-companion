@@ -46,24 +46,42 @@ class PhotoStore(private val context: Context) {
                 MediaKind.Heif -> HIDDEN.also { hideFolder() }
                 else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
-            val uri = resolver.insert(collection, ContentValues().apply {
-                put(MediaColumns.DISPLAY_NAME, file.name)
-                put(MediaColumns.MIME_TYPE, file.kind.mimeType)
-                put(MediaColumns.RELATIVE_PATH, if (collection == HIDDEN) HIDDEN_FOLDER else FOLDER)
-                put(MediaColumns.IS_PENDING, 1)
-            }) ?: throw IOException("Android refused to create the file")
-            var isSaved = false
-            try {
-                val stream = resolver.openOutputStream(uri, "w") ?: throw IOException("Cannot write the file")
-                stream.use { output -> download { bytes -> withContext(Dispatchers.IO) { output.write(bytes) } } }
-                val published = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
-                if (published != 1) throw IOException("Android did not publish the file")
-                isSaved = true
-            } finally {
-                if (!isSaved) withContext(NonCancellable) { resolver.delete(uri, null, null) }
-            }
-            uri
+            create(collection, file.name, file.kind.mimeType, download)
         }
+
+    /** Puts a finished copy next to the imported photos. */
+    suspend fun add(copy: File, mimeType: String): Uri = withContext(Dispatchers.IO) {
+        create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, copy.name, mimeType) { write ->
+            copy.inputStream().use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    write(buffer.copyOf(count))
+                }
+            }
+        }
+    }
+
+    private suspend fun create(collection: Uri, name: String, mimeType: String, download: suspend (write: suspend (ByteArray) -> Unit) -> Unit): Uri {
+        val uri = resolver.insert(collection, ContentValues().apply {
+            put(MediaColumns.DISPLAY_NAME, name)
+            put(MediaColumns.MIME_TYPE, mimeType)
+            put(MediaColumns.RELATIVE_PATH, if (collection == HIDDEN) HIDDEN_FOLDER else FOLDER)
+            put(MediaColumns.IS_PENDING, 1)
+        }) ?: throw IOException("Android refused to create the file")
+        var isSaved = false
+        try {
+            val stream = resolver.openOutputStream(uri, "w") ?: throw IOException("Cannot write the file")
+            stream.use { output -> download { bytes -> withContext(Dispatchers.IO) { output.write(bytes) } } }
+            val published = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
+            if (published != 1) throw IOException("Android did not publish the file")
+            isSaved = true
+        } finally {
+            if (!isSaved) withContext(NonCancellable) { resolver.delete(uri, null, null) }
+        }
+        return uri
+    }
 
     /** Everything this installation imported, newest first. Needs no permission. */
     val photos: Flow<List<SavedPhoto>> = callbackFlow {

@@ -43,6 +43,11 @@ class GattClient(
 
     private val operations = Mutex()
 
+    /** Completes when the camera of the last [connect] is gone. */
+    @Volatile
+    var lost = CompletableDeferred<Unit>()
+        private set
+
     @Volatile
     private var pending: CompletableDeferred<Reply>? = null
     private var gatt: BluetoothGatt? = null
@@ -51,7 +56,10 @@ class GattClient(
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> reply(status)
-                BluetoothProfile.STATE_DISCONNECTED -> reply(DISCONNECTED)
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    reply(DISCONNECTED)
+                    lost.complete(Unit)
+                }
             }
         }
 
@@ -139,6 +147,7 @@ class GattClient(
         // The first attempt often fails with a transient radio error, so try again before giving up.
         repeat(CONNECT_ATTEMPTS) {
             close()
+            lost = CompletableDeferred()
             val connected = perform(if (waitForDevice) Long.MAX_VALUE else CONNECT_TIMEOUT_MILLIS) {
                 gatt = device.connectGatt(context, waitForDevice, callback, BluetoothDevice.TRANSPORT_LE)
                 gatt != null

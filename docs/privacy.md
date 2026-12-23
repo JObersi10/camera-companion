@@ -1,0 +1,35 @@
+# Privacy
+
+**This app collects nothing.** There is no account, no statistics, no crash reporting and no server of ours.
+
+## What leaves the phone
+
+| What | Where to | When |
+|---|---|---|
+| Shutter, settings and similar commands | Your camera or gimbal | While you use it |
+| The time and, if you turn it on, your location | Your camera | Clock and location tagging |
+| A request for a picture of your camera model | Sony's server for its camera apps, over HTTPS | Once per model, if the phone has internet |
+
+The request to Sony holds the name of the model, such as "ILCE-6700", and nothing about you. Like any website,
+Sony's server sees the internet address it comes from. GoPro and other cameras are drawn by the app itself.
+
+## What stays on the phone
+
+- Photos and videos you import, in the phone's normal storage.
+- Your edits, presets, ratings and take logs, in the app's own storage. Deleting the app deletes them.
+- The Wi-Fi names and passwords of your cameras, also in the app's own storage, which other apps cannot read.
+- Everything the neural networks look at. They run on the phone.
+
+When you share or export a photo, you choose whether its location goes along.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| Nearby devices (Android 12 and newer) or location (Android 10 and 11) | Finding cameras over Bluetooth |
+| Location | Only for writing it into photos, and only once you turn that on |
+| Notifications | Showing an import or a connection that goes on in the background |
+| Microphone | Only for voice notes in the take logger, and only once you record one |
+
+Everything here can be checked: the app is open source. If you find something else, please
+[tell us](security.md).

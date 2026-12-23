@@ -1,0 +1,62 @@
+# For agents that work on this project
+
+Camera Companion is an open-source Android app that controls cameras and gimbals, imports their photos and
+edits them. Start here, then read [ROADMAP.md](ROADMAP.md) for what is open and
+[docs/protocols](docs/protocols/README.md) for how the devices talk.
+
+## Modules
+
+| Module | What it does | Depends on |
+| --- | --- | --- |
+| `core-camera` | Pure Kotlin. What every camera has in common, subject tracking, photo series, takes and timecodes | – |
+| `camera-link` | Bluetooth and Wi-Fi plumbing shared by all cameras | `core-camera` |
+| `camera-sony`, `camera-gopro`, `camera-blackmagic` | One brand each, behind `CameraClient` | `camera-link` |
+| `gimbal-dji` | DJI RS gimbals over Bluetooth | `core-camera` |
+| `tracking` | Neural networks on ONNX Runtime: following a subject, cutting it out | `core-camera` |
+| `gestures` | MediaPipe: raised hands, selecting what was tapped. Google's statistics are removed here | `core-camera` |
+| `media` | JPEG, HIF and RAW decoding (C++ with libheif, libde265 and LibRaw), metadata | – |
+| `app` | Screens in Jetpack Compose, the photo editor in `edit/`, the video player in `video/` | all |
+
+A new brand is a new module that implements `CameraClient`. The app only learns about it in `AnyCameraClient.kt`.
+
+## Building
+
+JDK 17, Android SDK 36, NDK 28.2 and CMake 3.22.1. The first build downloads the C++ libraries.
+
+```bash
+./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :camera-blackmagic:testReleaseUnitTest :gimbal-dji:testReleaseUnitTest \
+  :media:testReleaseUnitTest :tracking:testReleaseUnitTest :app:testDebugUnitTest \
+  :app:lintRelease :app:assembleRelease
+```
+
+`ScreensTest` draws every screen with Robolectric and saves pictures to `app/build/screens/`. Look at them after
+changing a screen. `FakeCamera.kt` speaks Sony's protocol, so connections are tested without a camera.
+
+## Rules
+
+- **Keep out of people's personal files.** Never search for, open, copy or show photos, videos, backups or
+  messages on someone's computer or phone unless they gave permission for exactly that. Test with drawn or
+  public pictures.
+- **Nothing is sent anywhere.** No statistics, crash reports or accounts. Neural networks run on the phone. A
+  new library must not phone home; check what it brings along.
+- **No code, pictures or names of files from the camera makers' apps.** Describe protocols in your own words in
+  `docs/protocols`, and mark what was tried on a real device and what was only read somewhere.
+- **Nothing private in commits, tests or docs**: no names of someone's camera or phone, serial numbers, network
+  names, addresses, file paths from a computer, or photos.
+- Send a gimbal only the commands in [docs/protocols/dji-ronin.md](docs/protocols/dji-ronin.md). An unknown
+  one could move it or change its firmware settings.
+- Originals are never changed. Edits are kept as numbers and saved as copies.
+- Buttons keep their shape and size when pressed. Scopes stay below the live view, not on it.
+- Texts live in `strings.xml`, in plain English, so that the app is easy to translate.
+- Say plainly in the docs what has not been tried on a real device.
+- Keep the root of the repository short. Everything that explains something belongs in `docs/`.
+
+## Things that cost time before
+
+- A GoPro HERO5 to HERO8 answers nothing useful until it is told that pairing is complete. Choose modes with
+  `sub_mode`, because the plain mode command ends in the wrong one.
+- A camera's Wi-Fi has no internet. Anything that needs it has to wait or use mobile data.
+- Sony cameras refuse settings that do not fit the current mode. Offer only what the camera lists.
+- Android cannot show Sony's HIF files, so they are kept out of the gallery and decoded by `media`.
+- In release builds R8 removes what is only found by name from C++. The `consumer-rules.pro` files protect it.
+- MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.

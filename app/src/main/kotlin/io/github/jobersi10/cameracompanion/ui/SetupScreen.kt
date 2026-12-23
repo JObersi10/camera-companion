@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.LutFile
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.blackmagic.isBlackmagic
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.LutSlot
@@ -90,6 +91,10 @@ fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val deviceSettings by viewModel.deviceSettings.collectAsStateWithLifecycle()
+            if (camera?.isBlackmagic == true) {
+                Text(stringResource(R.string.setup_blackmagic), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                return@Column
+            }
             if (camera?.isGoPro == true) {
                 val settings = deviceSettings
                 Text(

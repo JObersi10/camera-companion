@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import io.github.jobersi10.cameracompanion.core.CameraException
@@ -15,10 +16,15 @@ import io.github.jobersi10.cameracompanion.core.CameraFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Before Android 12, looking for Bluetooth devices counted as finding out where the phone is. */
+val bluetoothPermissions: List<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+fun Context.hasBluetoothPermissions() = bluetoothPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
 fun Context.requireBluetoothPermissions() {
-    val missing = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        .any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-    if (missing) throw CameraException(CameraFailure.MissingPermission, "Bluetooth permission is missing")
+    if (!hasBluetoothPermissions()) throw CameraException(CameraFailure.MissingPermission, "Bluetooth permission is missing")
 }
 
 /** Pairs using Android's own dialog. The user also has to accept on the camera. */

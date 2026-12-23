@@ -1,12 +1,9 @@
 package io.github.jobersi10.cameracompanion
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
-import io.github.jobersi10.cameracompanion.core.CameraFile
-import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.media.DeepDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.copyPhotoDetails
@@ -16,9 +13,9 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Saves an edited JPEG next to the imported photos. The original is never changed. */
-suspend fun saveEditedCopy(context: Context, photo: Uri, name: String?, edits: PhotoEdits): Boolean =
-    saveCopy(context, photo, baseName(name) + "-edited", edits) != null
+/** Saves an edited copy next to the imported photos. The original is never changed. */
+suspend fun saveEditedCopy(context: Context, photo: Uri, name: String?, edits: PhotoEdits, options: ExportOptions = ExportOptions()): Boolean =
+    saveCopy(context, photo, baseName(name) + "-edited", edits, options) != null
 
 suspend fun saveJpegCopy(context: Context, photo: Uri, name: String?): Boolean =
     saveCopy(context, photo, baseName(name), PhotoEdits()) != null
@@ -31,9 +28,9 @@ suspend fun saveJpegForEditing(context: Context, photo: Uri, name: String?): Uri
     return earlier ?: saveCopy(context, photo, copyName, PhotoEdits())
 }
 
-/** Writes a JPEG to a place that the user picked. */
-suspend fun saveJpegTo(context: Context, photo: Uri, target: Uri, edits: PhotoEdits = PhotoEdits()): Boolean {
-    val copy = writeJpeg(context, photo, "save-as", edits) ?: return false
+/** Writes a copy to a place that the user picked. */
+suspend fun saveCopyTo(context: Context, photo: Uri, target: Uri, edits: PhotoEdits = PhotoEdits(), options: ExportOptions = ExportOptions()): Boolean {
+    val copy = writeCopy(context, photo, "save-as", edits, options) ?: return false
     return try {
         copyTo(context, target) { copy.inputStream() }
     } finally {
@@ -61,22 +58,10 @@ private suspend fun copyTo(context: Context, target: Uri, open: () -> InputStrea
 
 private fun baseName(name: String?) = name?.substringBeforeLast('.') ?: "photo"
 
-private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits): Uri? {
-    val copy = writeJpeg(context, photo, name, edits) ?: return null
-    val file = CameraFile(id = 0, name = copy.name, kind = MediaKind.Jpeg, size = copy.length())
+private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits, options: ExportOptions = ExportOptions()): Uri? {
+    val copy = writeCopy(context, photo, name, edits, options) ?: return null
     return try {
-        PhotoStore(context).save(file) { write ->
-            withContext(Dispatchers.IO) {
-                copy.inputStream().use { input ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        write(buffer.copyOf(count))
-                    }
-                }
-            }
-        }
+        PhotoStore(context).add(copy, options.format.mimeType)
     } catch (error: IOException) {
         Log.w(TAG, "Copy not saved", error)
         null
@@ -85,26 +70,28 @@ private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: 
     }
 }
 
-/** Makes a full-size JPEG copy for sharing. Only the latest copy is kept, in the app's cache. */
-suspend fun exportJpeg(context: Context, photo: Uri, name: String?): Uri? =
-    writeJpeg(context, photo, baseName(name), PhotoEdits())
+/** Makes a copy for sharing. Only the latest one is kept, in the app's cache. */
+suspend fun exportCopy(context: Context, photo: Uri, name: String?, edits: PhotoEdits = PhotoEdits(), options: ExportOptions = ExportOptions()): Uri? =
+    writeCopy(context, photo, baseName(name), edits, options)
         ?.let { FileProvider.getUriForFile(context, "${context.packageName}.shared", it) }
 
 private const val TAG = "JpegExport"
 
-private suspend fun writeJpeg(context: Context, photo: Uri, name: String, edits: PhotoEdits): File? {
+private suspend fun writeCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits, options: ExportOptions): File? {
+    val table = edits.lut?.let { LutStore(context).table(it) }
     // An untouched copy looks best the way the camera made it. Edits start from everything the file holds.
-    val developed = if (edits.isUnchanged) null else DeepDecoder.full(context, photo) { edits.applyTo(it) }
+    val developed = if (edits.isUnchanged) null else DeepDecoder.full(context, photo) { edits.applyTo(it, table).limitedTo(options.maxSize) }
     val bitmap = developed ?: PhotoDecoder.decode(context, photo, PhotoDecoder.FULL_SIZE) ?: return null
     return withContext(Dispatchers.IO) {
         try {
-            val edited = if (developed != null || edits.isUnchanged) bitmap else edits.applyTo(bitmap)
+            val edited = if (developed != null || edits.isUnchanged) bitmap else edits.applyTo(bitmap, table)
             val folder = File(context.cacheDir, "shared")
             folder.deleteRecursively()
             folder.mkdirs()
-            val file = File(folder, "$name.jpg")
-            file.outputStream().use { edited.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            copyPhotoDetails(context, photo, file)
+            val file = File(folder, "$name.${options.format.ending}")
+            file.outputStream().buffered().use { edited.limitedTo(options.maxSize).writeAs(options.format, options.quality, it) }
+            // Android can write details into all formats but TIFF.
+            if (options.keepsDetails && options.format != ExportFormat.Tiff) copyPhotoDetails(context, photo, file, options.keepsPlace)
             file
         } catch (error: IOException) {
             Log.w(TAG, "Conversion failed", error)

@@ -65,6 +65,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { mutableHasMoveFailed.value = repository.photos.hideOlder(photos) > 0 }
     }
 
+    val edits = repository.edits
     val ratings = repository.preferences.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     fun rate(uri: Uri, rating: Rating?) {
         viewModelScope.launch { repository.preferences.rate(uri, rating) }

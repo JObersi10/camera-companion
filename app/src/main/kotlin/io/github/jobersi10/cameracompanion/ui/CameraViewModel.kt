@@ -117,6 +117,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val searchRequests = MutableStateFlow(0)
 
     val connection = client.state
+    val takes = repository.takes
+    suspend fun matchTakes() = repository.matchTakes()
+    private val mutableAreTakesOpen = MutableStateFlow(false)
+    val areTakesOpen = mutableAreTakesOpen.asStateFlow()
+    fun setTakesOpen(isOpen: Boolean) {
+        mutableAreTakesOpen.value = isOpen
+    }
+
     val status = client.status
     val lastCamera = repository.lastCamera.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val models = repository.models.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
@@ -257,6 +265,18 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** While locked, the screen ignores touches. Buttons on the phone keep working. */
     private val mutableIsLocked = MutableStateFlow(false)
     val isLocked = mutableIsLocked.asStateFlow()
+    private val mutableIsFullScreen = MutableStateFlow(false)
+    private val mutableIsPictureWide = MutableStateFlow(true)
+
+    /** As it is shown, after turning. */
+    val isPictureWide = mutableIsPictureWide.asStateFlow()
+
+    /** Only the live view, over the whole screen. */
+    val isFullScreen = mutableIsFullScreen.asStateFlow()
+    fun setFullScreen(isOn: Boolean) {
+        mutableIsFullScreen.value = isOn
+    }
+
     fun setLocked(isLocked: Boolean) {
         mutableIsLocked.value = isLocked
     }
@@ -615,6 +635,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (options.isSaving && !mutableTracking.value.isOn && recorder.since.value == null && now - lastShownMillis < SAVING_MILLIS) return null
         lastShownMillis = now
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
+        mutableIsPictureWide.value = (bitmap.width > bitmap.height) != mutableTracking.value.turn.isSideways
         updateTurn(frame.tilt)
         follow(frame.boxes, bitmap)
         watchForHand(frame.boxes, bitmap)

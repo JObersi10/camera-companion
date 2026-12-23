@@ -29,8 +29,10 @@ jobs:
           ./gradlew --continue
           :core-camera:test
           :camera-sony:testReleaseUnitTest
+          :camera-blackmagic:testReleaseUnitTest
           :gimbal-dji:testReleaseUnitTest
           :media:testReleaseUnitTest
+          :tracking:testReleaseUnitTest
           :app:testDebugUnitTest
       - name: Check and build
         run: ./gradlew :app:lintRelease :app:assembleRelease

@@ -1,0 +1,28 @@
+# Release notes
+
+## 0.19.0
+
+**Edit photos without leaving the app.** The editor is new from the ground up:
+
+- **Auto** fixes light, colour and a slanted horizon with one tap.
+- **Subject**, **Sky** and **Blur background** select by themselves. Or tap any object, set a control point, paint, or
+  use gradients, colours and brightness.
+- Curves, colour mixer, grading wheels, noise, perspective, grain, LUTs, and presets you can share.
+- Undo everything, keep several versions of one photo, and edit many photos at once.
+- RAW and HIF keep all their shades. Export as JPEG, PNG or TIFF.
+
+**Takes.** Every recording is noted by itself. Mark it good, bad or favourite while you watch, speak a note, and send
+the day to DaVinci Resolve with coloured markers.
+
+**A video player for judging takes:** frame by frame, jog wheel, shuttle, loops, LUT preview, sound levels, the camera's
+timecode, and two takes next to each other.
+
+**Also new:**
+
+- Full screen live view, with one button that brings the controls back
+- Inspecting, comparing and rating photos, and all of their metadata
+- Hold a camera to set it up or to forget it
+- Blackmagic cameras over Bluetooth, which nobody could try yet
+- Android 10 and 11
+
+**Good to know:** much of this has only been tested on a computer so far. The live view of older GoPros still stutters.

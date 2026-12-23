@@ -3,12 +3,13 @@ package io.github.jobersi10.cameracompanion.media
 import android.content.Context
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class PhotoDetails(
     val camera: String?,
@@ -20,7 +21,7 @@ data class PhotoDetails(
 suspend fun readPhotoDetails(context: Context, uri: Uri): PhotoDetails? = withContext(Dispatchers.IO) {
     try {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-            val exif = ExifInterface(descriptor.fileDescriptor)
+            val exif = ExifInterface(FileInputStream(descriptor.fileDescriptor))
             PhotoDetails(
                 camera = exif.text(ExifInterface.TAG_MODEL),
                 lens = exif.text(ExifInterface.TAG_LENS_MODEL),
@@ -35,12 +36,12 @@ suspend fun readPhotoDetails(context: Context, uri: Uri): PhotoDetails? = withCo
     }
 }
 
-/** Copies when, where and how a photo was taken into a new JPEG. */
-fun copyPhotoDetails(context: Context, from: Uri, to: File) {
+/** Copies how and when a photo was taken into a new JPEG or PNG, and where if [withPlace]. */
+fun copyPhotoDetails(context: Context, from: Uri, to: File, withPlace: Boolean = true) {
     context.contentResolver.openFileDescriptor(from, "r")?.use { descriptor ->
-        val source = ExifInterface(descriptor.fileDescriptor)
+        val source = ExifInterface(FileInputStream(descriptor.fileDescriptor))
         val target = ExifInterface(to)
-        COPIED_TAGS.forEach { tag -> source.getAttribute(tag)?.let { target.setAttribute(tag, it) } }
+        COPIED_TAGS.filter { withPlace || !it.startsWith("GPS") }.forEach { tag -> source.getAttribute(tag)?.let { target.setAttribute(tag, it) } }
         target.saveAttributes()
     }
 }

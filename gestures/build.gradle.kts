@@ -6,7 +6,7 @@ android {
     namespace = "io.github.jobersi10.cameracompanion.gestures"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     defaultConfig {
-        minSdk = 31
+        minSdk = 29
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {

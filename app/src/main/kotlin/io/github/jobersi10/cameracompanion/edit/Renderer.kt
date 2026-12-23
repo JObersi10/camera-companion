@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import io.github.jobersi10.cameracompanion.ColorTable
 import io.github.jobersi10.cameracompanion.PhotoEdits
 import io.github.jobersi10.cameracompanion.media.DeepPhoto
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -13,7 +14,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -69,9 +70,12 @@ internal class Geometry(private val edits: PhotoEdits, private val sourceWidth: 
     /** Pixels are only blended when they have to be, so that plain turning loses nothing. */
     val isExact = edits.angle == 0f && leanX == 0f && leanY == 0f
 
-    /** How much the photo has to be enlarged so that no corner stays empty. */
+    /**
+     * How much the photo has to be enlarged so that no corner stays empty. A frame chosen by hand was drawn on
+     * the whole photo without empty corners, so that is what counts then.
+     */
     private val scale: Float = if (isExact) 1f else listOf(-1f to -1f, 1f to -1f, -1f to 1f, 1f to 1f).maxOf { (x, y) ->
-        val (u, v) = lean(shiftX + x * width / 2, shiftY + y * height / 2)
+        val (u, v) = if (edits.frame != null) lean(x * uprightWidth / 2f, y * uprightHeight / 2f) else lean(shiftX + x * width / 2, shiftY + y * height / 2)
         max(abs(u * cosine + v * sine) / (uprightWidth / 2f), abs(v * cosine - u * sine) / (uprightHeight / 2f))
     }.coerceAtLeast(1f)
 
@@ -101,6 +105,28 @@ internal class Geometry(private val edits: PhotoEdits, private val sourceWidth: 
         }
         into[0] = (if (edits.isMirrored) -turnedX else turnedX) + sourceWidth / 2f - 0.5f
         into[1] = (if (edits.isUpsideDown) -turnedY else turnedY) + sourceHeight / 2f - 0.5f
+    }
+
+    /** The reverse of [map]: where a pixel of the original ends up in the result. */
+    fun find(sourceX: Float, sourceY: Float, into: FloatArray) {
+        val turnedX = (sourceX - sourceWidth / 2f + 0.5f).let { if (edits.isMirrored) -it else it }
+        val turnedY = (sourceY - sourceHeight / 2f + 0.5f).let { if (edits.isUpsideDown) -it else it }
+        var x = turnedX
+        var y = turnedY
+        when (edits.turns.mod(4)) {
+            1 -> { x = -turnedY; y = turnedX }
+            2 -> { x = -turnedX; y = -turnedY }
+            3 -> { x = turnedY; y = -turnedX }
+        }
+        if (!isExact) {
+            val u = (x * cosine - y * sine) * scale
+            val v = (x * sine + y * cosine) * scale
+            val depth = 1 / (1 - leanX * u / (uprightWidth / 2f) - leanY * v / (uprightHeight / 2f)).coerceAtLeast(0.05f)
+            x = u * depth
+            y = v * depth
+        }
+        into[0] = x - shiftX + width / 2f - 0.5f
+        into[1] = y - shiftY + height / 2f - 0.5f
     }
 
     private companion object {
@@ -352,6 +378,14 @@ internal fun fromHue(hue: Float, saturation: Float, light: Float, into: FloatArr
     }
 }
 
+/**
+ * Threads that only draw strips and never wait. With the shared ones, several photos drawn at once would take
+ * all threads to wait for strips that then have none left to run on.
+ */
+private val drawing by lazy {
+    Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(2, 8)) { Thread(it, "photo-edits").apply { isDaemon = true } }.asCoroutineDispatcher()
+}
+
 /** Works in all edits. Goes through the photo in strips, so that full-size photos fit into memory. */
 internal fun render(source: PixelSource, edits: PhotoEdits, table: ColorTable?): Bitmap {
     val geometry = Geometry(edits, source.width, source.height)
@@ -359,13 +393,13 @@ internal fun render(source: PixelSource, edits: PhotoEdits, table: ColorTable?):
     val height = geometry.height
     val needsSurroundings = edits.clarity != 0f || edits.dehaze != 0f || edits.locals.any { it.clarity != 0f || it.dehaze != 0f }
     val surroundings = if (needsSurroundings) Surroundings(source) else null
-    val strip = Strip(source, edits, geometry, Look(edits, table, surroundings), edits.locals.map { it to Look(it.asEdits, null, surroundings) })
+    val strip = Strip(source, edits, geometry, Look(edits, table, surroundings), edits.locals.map { Part(it, Look(it.asEdits, null, surroundings), if (it.blur > 0) SoftCopy(source, it) else null) })
     val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     runBlocking {
         coroutineScope {
             // As many strips at once as there are processor cores.
             for (group in (0 until height step STRIP_ROWS).chunked(Runtime.getRuntime().availableProcessors().coerceIn(2, 8))) {
-                group.map { top -> async(Dispatchers.Default) { top to strip.render(top, min(STRIP_ROWS, height - top)) } }
+                group.map { top -> async(drawing) { top to strip.render(top, min(STRIP_ROWS, height - top)) } }
                     .awaitAll().forEach { (top, colors) -> result.setPixels(colors, 0, width, 0, top, width, colors.size / width) }
             }
         }
@@ -373,15 +407,74 @@ internal fun render(source: PixelSource, edits: PhotoEdits, table: ColorTable?):
     return result
 }
 
+private class Part(val edit: LocalEdit, val look: Look, val soft: SoftCopy?)
+
+/**
+ * A small, strongly blurred copy of the part that [local] selects. What is not selected does not bleed into it,
+ * so that a sharp person gets no glow of their own colours in front of a blurred background.
+ */
+private class SoftCopy(source: PixelSource, local: LocalEdit) {
+    private val scale = max(1f, max(source.width, source.height) / 640f)
+    private val width = max(2, (source.width / scale).roundToInt())
+    private val height = max(2, (source.height / scale).roundToInt())
+    private val colors = FloatArray(width * height * 4)
+
+    init {
+        val color = FloatArray(3)
+        for (row in 0 until height) for (column in 0 until width) {
+            val x = ((column + 0.5f) * source.width / width).toInt().coerceAtMost(source.width - 1)
+            val y = ((row + 0.5f) * source.height / height).toInt().coerceAtMost(source.height - 1)
+            source.read(x, y, color, 0)
+            val weight = local.strength((column + 0.5f) / width, (row + 0.5f) / height, color[0], color[1], color[2]).let { it * it } + 0.0005f
+            val index = (row * width + column) * 4
+            for (part in 0..2) colors[index + part] = color[part] * weight
+            colors[index + 3] = weight
+        }
+        val radius = (local.blur * 14).roundToInt().coerceAtLeast(1)
+        val line = FloatArray(max(width, height))
+        repeat(3) {
+            for (part in 0..3) {
+                for (row in 0 until height) average(row * width * 4 + part, 4, width, radius, line)
+                for (column in 0 until width) average(column * 4 + part, width * 4, height, radius, line)
+            }
+        }
+    }
+
+    private fun average(start: Int, step: Int, count: Int, radius: Int, line: FloatArray) {
+        var sum = 0f
+        for (index in -radius..radius) sum += colors[start + index.coerceIn(0, count - 1) * step]
+        for (index in 0 until count) {
+            line[index] = sum / (2 * radius + 1)
+            sum += colors[start + min(index + radius + 1, count - 1) * step] - colors[start + max(index - radius, 0) * step]
+        }
+        for (index in 0 until count) colors[start + index * step] = line[index]
+    }
+
+    /** [x] and [y] are pixels of the original. Moves the pixel at [at] towards the blurred one. */
+    fun mix(pixels: FloatArray, at: Int, x: Float, y: Float, amount: Float) {
+        val placeX = (x / scale - 0.5f).coerceIn(0f, width - 1.001f)
+        val placeY = (y / scale - 0.5f).coerceIn(0f, height - 1.001f)
+        val left = placeX.toInt()
+        val top = placeY.toInt()
+        val u = placeX - left
+        val v = placeY - top
+        val index = (top * width + left) * 4
+        fun value(part: Int) = (colors[index + part] * (1 - u) + colors[index + 4 + part] * u) * (1 - v) +
+            (colors[index + width * 4 + part] * (1 - u) + colors[index + width * 4 + 4 + part] * u) * v
+        val weight = value(3)
+        for (part in 0..2) pixels[at + part] += (value(part) / weight - pixels[at + part]) * amount
+    }
+}
+
 private class Strip(
-    private val source: PixelSource, private val edits: PhotoEdits, private val geometry: Geometry, private val look: Look, private val locals: List<Pair<LocalEdit, Look>>,
+    private val source: PixelSource, private val edits: PhotoEdits, private val geometry: Geometry, private val look: Look, private val locals: List<Part>,
 ) {
     private val width = geometry.width
     private val height = geometry.height
 
     /** Distances in the original count for less when the photo is shown small, so that the preview shows what will be saved. */
     private val detail = max(1, (max(width, height) / 3000f).roundToInt())
-    private val needsAround = edits.noise > 0 || edits.colorNoise > 0 || edits.fringes > 0 || edits.sharpness > 0 || locals.any { it.first.sharpness != 0f || it.first.blur > 0 }
+    private val needsAround = edits.noise > 0 || edits.colorNoise > 0 || edits.fringes > 0 || edits.sharpness > 0 || locals.any { it.edit.sharpness != 0f }
     private val border = if (needsAround) AROUND * detail else 0
 
     fun render(top: Int, rows: Int): IntArray {
@@ -442,12 +535,11 @@ private class Strip(
         val b = input[middle + 2]
         val light = luma(r, g, b)
         var sharpness = edits.sharpness
-        var blur = 0f
-        for ((local, _) in locals) if (local.sharpness != 0f || local.blur > 0) {
+        for (part in locals) if (part.edit.sharpness != 0f) {
+            val local = part.edit
             val place = middle / 3 * 2
             val strength = local.strength(places[place] / source.width, places[place + 1] / source.height, r, g, b)
             sharpness += local.sharpness * strength
-            blur = max(blur, local.blur * strength)
         }
         var weights = 0f
         var smooth = 0f
@@ -473,7 +565,7 @@ private class Strip(
         var newLight = light + (smooth / weights - light) * edits.noise
         // Limited, so that hard edges get no glowing outlines.
         if (sharpness > 0) newLight += ((light - near / 4) * sharpness * 1.2f).coerceIn(-24f, 24f)
-        blur = max(blur, -sharpness).coerceIn(0f, 1f)
+        val blur = (-sharpness).coerceIn(0f, 1f)
         newLight += (plain / count - newLight) * blur
         // Coloured specks go by taking the colour from around, while the brightness stays sharp.
         val redness = (r - light) + (red / count - (r - light)) * max(edits.colorNoise, blur)
@@ -497,14 +589,16 @@ private class Strip(
 
     private fun finish(pixels: FloatArray, at: Int, x: Float, y: Float, column: Int, row: Int): Int {
         // Parts come first, so that a dark sky keeps the shades that brightening the whole photo would lose.
-        for ((local, localLook) in locals) {
-            if (localLook.changesNothing) continue
+        for (part in locals) {
+            val local = part.edit
+            if (part.look.changesNothing && part.soft == null) continue
             val r = pixels[at]
             val g = pixels[at + 1]
             val b = pixels[at + 2]
             val strength = local.strength(x / source.width, y / source.height, r, g, b)
             if (strength < 0.004f) continue
-            localLook.change(pixels, at, x, y)
+            part.soft?.mix(pixels, at, x, y, min(1f, local.blur * 4))
+            if (!part.look.changesNothing) part.look.change(pixels, at, x, y)
             pixels[at] = r + (pixels[at] - r) * strength
             pixels[at + 1] = g + (pixels[at + 1] - g) * strength
             pixels[at + 2] = b + (pixels[at + 2] - b) * strength
@@ -546,3 +640,43 @@ private class Strip(
 }
 
 private const val STRIP_ROWS = 128
+
+/**
+ * Paints what [local] selects in red over the edited photo, about [size] pixels large. Everything else is
+ * transparent. [photo] is the original.
+ */
+internal fun maskOverlay(photo: Bitmap, edits: PhotoEdits, local: LocalEdit, size: Int = 720): Bitmap {
+    val scale = min(1f, size / max(photo.width, photo.height).toFloat())
+    val small = if (scale >= 1) photo else Bitmap.createScaledBitmap(photo, max(2, (photo.width * scale).roundToInt()), max(2, (photo.height * scale).roundToInt()), true)
+    val source = bitmapSource(small)
+    val geometry = Geometry(edits, small.width, small.height)
+    val place = FloatArray(2)
+    val color = FloatArray(3)
+    val marks = IntArray(geometry.width * geometry.height)
+    for (row in 0 until geometry.height) for (column in 0 until geometry.width) {
+        geometry.map(column, row, place)
+        val x = place[0].coerceIn(0f, small.width - 1f)
+        val y = place[1].coerceIn(0f, small.height - 1f)
+        source.read(x.roundToInt(), y.roundToInt(), color, 0)
+        val strength = local.strength((x + 0.5f) / small.width, (y + 0.5f) / small.height, color[0], color[1], color[2])
+        marks[row * geometry.width + column] = ((strength * 150).roundToInt() shl 24) or 0xff2d55
+    }
+    return Bitmap.createBitmap(marks, geometry.width, geometry.height, Bitmap.Config.ARGB_8888)
+}
+
+/** Translates between places in the original and in the edited photo, both from 0 to 1. */
+internal class PlaceMap(edits: PhotoEdits, private val width: Int, private val height: Int) {
+    private val geometry = Geometry(edits, width, height)
+    private val place = FloatArray(2)
+
+    fun toOriginal(x: Float, y: Float): Pair<Float, Float> {
+        // Works on whole pixels, which is exact enough for a finger.
+        geometry.map((x * geometry.width).roundToInt(), (y * geometry.height).roundToInt(), place)
+        return (place[0] + 0.5f) / width to (place[1] + 0.5f) / height
+    }
+
+    fun toResult(x: Float, y: Float): Pair<Float, Float> {
+        geometry.find(x * width - 0.5f, y * height - 0.5f, place)
+        return (place[0] + 0.5f) / geometry.width to (place[1] + 0.5f) / geometry.height
+    }
+}

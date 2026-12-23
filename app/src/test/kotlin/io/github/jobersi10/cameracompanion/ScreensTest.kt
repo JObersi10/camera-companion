@@ -16,12 +16,15 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -259,6 +262,65 @@ class ScreensTest {
     }
 
     @Test
+    fun `a recording becomes a take that can be marked and exported`() {
+        connect()
+        client.status.value = CameraStatus(settings = client.status.value.settings, isRecording = false)
+        show()
+        waitForPicture()
+        compose.onNodeWithText("Good").assertDoesNotExist()
+        client.status.value = client.status.value.copy(isRecording = true, recordingSeconds = 0)
+        waitFor("Good")
+        compose.onNodeWithText("Good").performClick()
+        save("recording-marks")
+        client.status.value = client.status.value.copy(recordingSeconds = 3)
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 3_500)
+        compose.onNodeWithContentDescription("Takes").performScrollTo().performClick()
+        waitFor("Recording on")
+        save("takes-recording")
+        client.status.value = client.status.value.copy(isRecording = false, recordingSeconds = null)
+        waitFor("Marks now belong")
+        compose.onNodeWithText("Favourite").performClick()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Scene 1, take 1"))
+        save("takes")
+        compose.onNodeWithText("Export").performClick()
+        waitFor("Which takes")
+        save("takes-export")
+    }
+
+    @Test
+    fun `a video opens in the player with its tools`() {
+        val files = listOf("one", "two").map { Uri.fromFile(File(ApplicationProvider.getApplicationContext<CompanionApplication>().cacheDir, "$it.mp4").apply { writeBytes(ByteArray(64)) }) }
+        compose.setContent { CompanionTheme { PhotoViewer(files.map { ViewerItem(it, isVideo = true) }) { } } }
+        compose.onNodeWithContentDescription("Play video").performClick()
+        compose.onNodeWithContentDescription("Jog wheel, one notch is one frame").assertExists()
+        compose.onNodeWithContentDescription("Shuttle").assertExists()
+        compose.onNodeWithText("Loop from here").performScrollTo().performClick()
+        compose.onNodeWithText("Loop until here").assertExists()
+        save("video")
+        compose.onNodeWithContentDescription("One frame forward").performClick()
+        compose.onAllNodesWithContentDescription("Back").onLast().performClick()
+        compose.onNodeWithContentDescription("Shuttle").assertDoesNotExist()
+    }
+
+    @Test
+    fun `full screen shows only the picture and one button brings the rest back`() {
+        connect()
+        show()
+        waitForPicture()
+        compose.onNodeWithContentDescription("Full screen").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Import").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Take photo").assertExists()
+        save("full-screen")
+        compose.onNodeWithContentDescription("Hide buttons").performClick()
+        compose.onNodeWithContentDescription("Take photo").assertDoesNotExist()
+        save("full-screen-clean")
+        compose.onNodeWithContentDescription("Show buttons").performClick()
+        compose.onNodeWithContentDescription("Leave full screen").performClick()
+        compose.onNodeWithText("Import").assertExists()
+    }
+
+    @Test
     fun `picture turns with the camera and can be turned by hand`() {
         client.tilt = CameraTilt(-92, 32767, 4)
         connect()
@@ -450,17 +512,42 @@ class ScreensTest {
         compose.onNodeWithText("Save JPEG as…").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Edit").performClick()
         compose.onNodeWithText("Edit here").performClick()
-        waitFor("Exposure")
+        waitFor("Auto")
         compose.onNodeWithText("Auto").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         save("editor")
-        compose.onNodeWithText("Crop").performClick()
-        compose.onNodeWithText("Rotate").performClick()
-        compose.onNodeWithText("4:5").performClick()
+        fun page(name: String) = compose.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+        page("Light")
+        compose.onNodeWithContentDescription("Exposure").assertExists()
+        save("editor-light")
+        page("Curves")
+        save("editor-curves")
+        page("Mixer")
+        save("editor-mixer")
+        page("Grading")
+        save("editor-grading")
+        page("Parts")
+        save("editor-parts")
+        compose.onNodeWithText("Radial gradient").performScrollTo().performClick()
+        waitFor("Softness")
+        save("editor-radial")
+        compose.onNodeWithText("Done").performClick()
+        page("Crop")
+        compose.onNodeWithText("Rotate").performScrollTo().performClick()
+        compose.onNodeWithText("4:5").performScrollTo().performClick()
         save("editor-crop")
-        compose.onNodeWithText("Save").assertIsEnabled()
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Export").performClick()
+        waitFor("Longest side")
+        save("editor-export")
         compose.onNodeWithText("Save as…").assertIsEnabled()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst().performSemanticsAction(SemanticsActions.Dismiss)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Reset").performClick()
         compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Undo").performClick()
+        compose.onNodeWithText("Save").assertIsEnabled()
     }
 
     @Test
@@ -756,6 +843,7 @@ class ScreensTest {
         compose.waitForIdle()
         save("compare")
         compose.onNodeWithContentDescription("Details").performClick()
+        save("facts-before")
         waitFor("Image Width")
         save("facts")
     }

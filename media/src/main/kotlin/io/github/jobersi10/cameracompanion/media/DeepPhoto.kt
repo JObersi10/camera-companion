@@ -21,6 +21,27 @@ import kotlinx.coroutines.withContext
 class DeepPhoto(val width: Int, val height: Int, private val memory: ByteBuffer) {
     val pixels: ShortBuffer = memory.order(ByteOrder.nativeOrder()).asShortBuffer()
 
+    /** A copy whose longer side has at most [size] pixels, or null if this one is hardly larger. */
+    fun shrunk(size: Int): DeepPhoto? {
+        val scale = size / maxOf(width, height).toFloat()
+        if (scale >= 0.8f) return null
+        val newWidth = (width * scale).toInt().coerceAtLeast(1)
+        val newHeight = (height * scale).toInt().coerceAtLeast(1)
+        val copy = ByteBuffer.allocateDirect(newWidth * newHeight * 6).order(ByteOrder.nativeOrder())
+        val target = copy.asShortBuffer()
+        for (row in 0 until newHeight) for (column in 0 until newWidth) {
+            val x = ((column + 0.5f) / scale).toInt().coerceIn(0, width - 2)
+            val y = ((row + 0.5f) / scale).toInt().coerceIn(0, height - 2)
+            val at = (y * width + x) * 3
+            for (color in 0..2) {
+                val sum = (pixels.get(at + color).toInt() and 0xffff) + (pixels.get(at + 3 + color).toInt() and 0xffff) +
+                    (pixels.get(at + width * 3 + color).toInt() and 0xffff) + (pixels.get(at + width * 3 + 3 + color).toInt() and 0xffff)
+                target.put((row * newWidth + column) * 3 + color, (sum / 4).toShort())
+            }
+        }
+        return DeepPhoto(newWidth, newHeight, copy)
+    }
+
     /** Only for memory that the decoder took. The photo must not be used any more. */
     internal fun release() = DeepNative.free(memory)
 

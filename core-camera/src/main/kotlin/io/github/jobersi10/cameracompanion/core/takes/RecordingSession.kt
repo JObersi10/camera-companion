@@ -5,12 +5,6 @@ enum class MarkerKind { Good, Bad, Favourite, Review, Note }
 /** A moment in a recording. [atMillis] counts from the start of that recording, never from a clock. */
 data class RecordingMarker(val id: String, val atMillis: Long, val kind: MarkerKind, val note: String = "")
 
-/** Something that was said, between two moments of the recording. */
-data class TranscriptPart(val fromMillis: Long, val untilMillis: Long, val text: String)
-
-/** Sound that the phone recorded. [atMillis] is where it begins in the recording, which may be before its start. */
-data class VoiceRecording(val fileName: String, val atMillis: Long, val durationMillis: Long, val isTranscribed: Boolean = false)
-
 /** How well this phone knows when the recording began. */
 enum class StartSource {
     /** The camera reported it, within a fraction of a second. */
@@ -44,8 +38,6 @@ data class RecordingSession(
     /** What the camera was set to when the recording began, by the name of the setting. */
     val settings: Map<String, String> = emptyMap(),
     val markers: List<RecordingMarker> = emptyList(),
-    val transcript: List<TranscriptPart> = emptyList(),
-    val voices: List<VoiceRecording> = emptyList(),
 ) {
     val isRunning get() = durationMillis == null
     val length get() = details?.durationMillis ?: durationMillis ?: 0

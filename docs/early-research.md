@@ -1,8 +1,7 @@
 # Technical Research — Phase 0
 
 Status: Phase 0, research-only. No camera hardware and no Creators' App APK
-were available to this project while this document was written — see
-`HANDOFF.md` for exactly what's blocked and how to unblock it. Everything
+were available to this project while this document was written. Everything
 below is from public documentation and public open-source prior art, with
 confidence levels stated explicitly. Nothing here should be read as "this
 is confirmed to work" unless it says so.
@@ -95,7 +94,7 @@ never to "the SDK should support this."
 | Is α6700 on the SDK's device list? | Yes, added 2023-11-07; included in the June 2025 v2.00.00 update. Connectivity: USB / wired LAN / wireless LAN (to a *PC*, not a phone). | Medium-high. |
 | Legacy Camera Remote API (SSDP/JSON, `actTakePicture` etc.) on α6700 | Exists as a documented historical API family (third-party clients confirm it worked on older bodies). Sony has signaled it's being closed off as the new SDK takes over, but no dated "deprecated on body X" statement was found. | Low — current status on this specific body unconfirmed either way. |
 | Creators' App pairing flow | BLE-first pairing done from inside the app (not phone Bluetooth settings), then camera+app auto-connect over Wi-Fi; a Wi-Fi-only fallback exists where the camera hosts its own AP; a "shared access point" mode also exists. | High — Sony's own [help guide](https://helpguide.sony.net/ilc/2620/v1/en/contents/202h_register_smartphone.html) describes this at the user level. |
-| Creators' App protocol | No public API/protocol documentation. Closed/proprietary. | High confidence that it's undocumented; the protocol itself is the open question Phase 1 needs to resolve via the APK/traffic-capture work in `HANDOFF.md`. |
+| Creators' App protocol | No public API/protocol documentation. Closed/proprietary. | High confidence that it's undocumented; the protocol itself is the open question Phase 1 needs to resolve. |
 | BLE "Location Information Linkage" protocol | Documented by Sony only at the feature level (what it does), not the GATT/BLE level. However, **multiple independent open-source reimplementations exist and claim working protocol knowledge** — `anoulis/sony_camera_bluetooth_external_gps` and `finfinack/AlphaLoc` in particular. See §3. | Medium — the feature is real and third parties have working code against it; this project hasn't independently re-derived or tested that protocol yet. |
 | PTP/IP on α6700 | **Real, medium confidence** (revised — first pass called this unconfirmed). `jakkuh/sony-alpha-python` names the α6700 explicitly as a working target over Sony's PTP-IP "Camera Control" protocol (requires the camera's on-device "Remote Shoot Function" + username/password). Separately, Sony's "Camera Remote Command" toolkit (distinct from the PC-only SDK) added PTP-IP network control in 2024 as an officially-documented, OS-independent PTP extension, gated behind an application/license, not a public download. Not yet established whether these are the same channel Creators'-App/`alpha-gps` uses, or a separate one. | Medium — real and demonstrated, but the relationship between the channels is unresolved. |
 | BLE protocol detail (camera discovery, shutter opcodes) | Two independent technical write-ups give concrete bytes, not just "it exists": [gregleeds.com](https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/) documents shutter half-press/full-press opcodes (credited by multiple BLE-remote projects, though forks disagree on exact code→action mapping — read Leeds's original, not a fork, before trusting one); [gethypoxic.com](https://gethypoxic.com/blogs/technical/sony-camera-ble-control-protocol-di-remote-control) documents Sony's manufacturer ID `0x012D` in BLE advertisement data for discovery, and confirms the BLE service's role is specifically to **hand off to a Wi-Fi session** (independently matching what `alpha-gps` found) — and that it's disabled when the camera's own "Bluetooth Rmt Cnt" setting is on, which is a real gotcha to document in user-facing help text later. | Medium-high for the mechanism; the exact opcode table should be verified against real α6700 hardware before being hardcoded anywhere, since Leeds's write-up predates this camera. |
@@ -133,8 +132,7 @@ re-checked before being relied on in code.
 | `libgphoto2` / `gphoto2` | General camera PTP/MTP driver library | Cross-platform, LGPL | LGPL (GPL-3.0 compatible) | **α6700 support unconfirmed** — the project's own docs say its camera list is stale; needs a direct `gphoto2 --auto-detect` test against real hardware, not an assumption from the list |
 | `enlight3d/SonyArwView` | Windows shell extension: extracts the embedded JPEG preview from `.ARW` via TIFF/IFD tag walking, no RAW decode | Windows (C++/WIC/MSIX) | **No LICENSE file — all rights reserved**, code must not be reused | Not Android, not reusable as code — but its documented *technique* (walk IFD0→IFD1→SubIFDs, collect `JPEGInterchangeFormat` tags 0x0201/0x0202, validate by SOF dimensions, fall back to a `FFD8…FFD9` marker scan) is a standard, non-proprietary RAW-container technique, proven 17/17 on real α7 V files, and directly informs this project's own Stage-1 ARW preview extractor (§4) |
 
-**Action items for whoever picks this up next** (see `HANDOFF.md` for
-full detail): re-verify each "not yet verified" license/activity cell
+**Action items for whoever picks this up next**: re-verify each "not yet verified" license/activity cell
 against the repo's actual LICENSE file and commit history before writing
 any code that depends on or adapts from it, and read `anoulis`'s and
 `AlphaLoc`'s actual source (not just their README claims) before
@@ -302,7 +300,7 @@ the brief's explicit instruction not to blur simulated vs. real behavior.
 
 ## 7. Third-party dependency and licensing analysis
 
-See `THIRD_PARTY_LICENSES.md` for the running record. Summary of the
+See `docs/third-party-licenses.md` for the running record. Summary of the
 licensing-relevant decisions from this research pass:
 
 | Dependency | License | GPL-3.0 compatible? | Notes |
@@ -350,7 +348,7 @@ it stalls.
 
 Concrete steps, in order:
 
-1. **Unblock research inputs** (see `HANDOFF.md`): get the Creators' App
+1. **Unblock research inputs**: get the Creators' App
    APK and a physical α6700 (or at minimum a willing tester with one)
    attached to the working environment. This is now the *secondary* source
    of protocol truth, not the primary one — `alpha-gps` already did a large
@@ -387,7 +385,7 @@ Concrete steps, in order:
    on real hardware — don't assume this is free just because the happy
    path works.
 8. **Document everything confirmed and everything that failed** in
-   `CAMERA_COMPATIBILITY.md`, with firmware version and date, before
+   `docs/camera-compatibility.md`, with firmware version and date, before
    calling Phase 1 done.
 
 Do not add Phase 2+ scope (media viewer, importing, monitoring UI) inside

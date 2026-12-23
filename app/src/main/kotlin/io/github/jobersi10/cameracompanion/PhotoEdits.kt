@@ -16,7 +16,9 @@ import kotlin.math.pow
 
 enum class CropShape(val label: String, val ratio: Float) {
     Square("1:1", 1f), Portrait("4:5", 4f / 5), Classic("3:2", 3f / 2), ClassicUpright("2:3", 2f / 3),
-    Wide("16:9", 16f / 9), Story("9:16", 9f / 16),
+    Wide("16:9", 16f / 9), Story("9:16", 9f / 16);
+
+    fun turned() = entries.find { kotlin.math.abs(it.ratio * ratio - 1) < 0.01f }
 }
 
 /**
@@ -85,6 +87,18 @@ data class PhotoEdits(
         turns = turns, isMirrored = isMirrored, isUpsideDown = isUpsideDown, angle = angle, vertical = vertical, horizontal = horizontal,
         crop = crop, frame = frame, locals = locals,
     )
+
+    /** A quarter turn clockwise, together with the frame. */
+    fun turned() = copy(turns = (turns + 1) % 4, frame = frame?.run { CropFrame(1 - bottom, left, 1 - top, right) }, crop = crop?.turned())
+
+    /** Left and right swapped as the user sees them, no matter how the photo was turned before. */
+    fun mirrored() = if (turns % 2 == 0) copy(isMirrored = !isMirrored).leaningBack() else copy(isUpsideDown = !isUpsideDown).leaningBack()
+
+    /** Top and bottom swapped. */
+    fun flipped() = (if (turns % 2 == 0) copy(isUpsideDown = !isUpsideDown) else copy(isMirrored = !isMirrored))
+        .copy(angle = 0f - angle, vertical = 0f - vertical, frame = frame?.run { CropFrame(left, 1 - bottom, right, 1 - top) })
+
+    private fun leaningBack() = copy(angle = 0f - angle, horizontal = 0f - horizontal, frame = frame?.run { CropFrame(1 - right, top, 1 - left, bottom) })
 
     /** [table] belongs to [lut]. */
     fun applyTo(source: Bitmap, table: ColorTable? = null): Bitmap = if (isUnchanged) source else render(bitmapSource(source), this, table)

@@ -1,0 +1,58 @@
+# Changelog
+
+What changed for people who use the app. Technical details are in the
+[commits](https://github.com/JObersi10/sony-creators/commits).
+
+## 0.19.0 – not released
+
+### Added
+- New photo editor with masks, automatic selection, curves, mixer, grading, perspective, presets, history, versions and batch editing
+- Export as JPEG, PNG or TIFF, with a choice of size and whether the location goes along
+- Take logger with marks, notes and exports for DaVinci Resolve, Final Cut Pro and spreadsheets
+- Video player with jog wheel, shuttle, frame steps, loops, LUT, waveform, levels and comparison
+- Full screen live view
+- Photo inspection, comparison, ratings and complete metadata
+- Selecting several photos in the library
+- Blackmagic cameras over Bluetooth, not tried on a camera yet
+- Android 10 and 11
+
+### Changed
+- Time lapse and panorama moved from the accessories to the camera modes
+- Holding a camera in the list opens its setup and lets you forget it
+
+### Fixed
+- The burst button of older GoPros started a time lapse video
+
+## 0.18.0
+- RAW and HIF are developed with all their shades and take on the camera's own look
+- A neural network follows subjects
+- Guides to all protocols
+
+## 0.17.0
+- Time lapse, panorama, recording the live view, screen lock, volume buttons and game controllers
+- Protune and the GoPro's own setup page
+- Thermometer, vectorscope, and a photo over the live view
+
+## 0.16.0
+- Live view of GoPros
+- Raising a hand starts following
+
+## 0.14.0 to 0.15.4
+- GoPro HERO5 to HERO8, and HERO9 and newer
+- Calibrating the gimbal's motors
+- Pictures of Sony cameras, loaded from Sony once
+
+## 0.13.0
+- Gimbal: sleep, wake and battery
+
+## 0.12.0
+- Creative looks and picture profiles
+
+## 0.11.0 to 0.11.2
+- Bursts are grouped, locked settings explain why
+- Location per camera
+
+## Before
+- Connecting to Sony cameras, live view, shutter, settings, import, the first editor and viewer
+- DJI RS 4 Mini: turning, positions and following a subject
+- LUTs, camera setup, clock and location
