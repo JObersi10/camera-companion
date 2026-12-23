@@ -6,7 +6,7 @@ noticed when a version gets worse.
 | Date | Version | Phone | Time covered | In the background | Used | What happened |
 |---|---|---|---|---|---|---|
 | 2026-12-23 | 0.19.0 | Android 16, 5000 mAh | 2 h 15 min since charging | 1 h 18 min as a service | 13 mAh, **0.26 %** | Location was asked for every 5 seconds. 551 Wi-Fi scans and 41 wake-ups for it, 9 min awake, GPS below 1 min |
-| | 0.20.0 | | | | *not measured yet* | Expected: hardly any scans or wake-ups while no camera is on |
+| | 0.20.0 | | | | *not measured yet* | Expected: hardly any scans or wake-ups while no camera is on. The Bluetooth chip also looks for a camera that wants to send photos |
 
 "Used" is Android's own estimate for the app.
 

@@ -125,7 +125,7 @@ class SonyCameraClient(
         false
     }
 
-    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit) = try {
+    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Boolean) = try {
         session?.takeChosenPhotos({ Log.i(TAG, it) }, receive) == true
     } catch (error: IOException) {
         Log.w(TAG, "Chosen photos not taken", error)

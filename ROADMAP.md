@@ -20,6 +20,9 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 GoPro HERO9 and newer
 - 🔄 Blackmagic over Bluetooth: settings and recording
 - ⬜ Blackmagic over the network, with a picture
+- ✅ Receiving photos that were chosen on a Sony camera, with a notification
+- 🔄 The camera ends such a transfer by itself, and hears of it when the phone cancels
+- 🔄 Switching a Sony camera to 5 GHz before connecting
 - 🔄 Waking up when a Sony camera is switched on nearby, and importing in the background
 - ⬜ The same for GoPro and Blackmagic
 - ⬜ Sony over a USB cable
@@ -36,12 +39,14 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Time lapse and panorama
 - 🔄 GoPro live view that shows every picture that arrives
 - 🔄 Zoom and stabilisation of Sony cameras
+- ⬜ Controlling playback on the camera, and showing its warnings
 - ⬜ Pulling focus between two marked places
 
 ## Gimbal
 
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
-- 🔄 Following starts by raising a hand
+- ✅ Following starts by raising a hand
+- 🔄 Following that adapts to the lens at once, and tells people from posters
 - 🔄 Following with a neural network, as an experiment to choose
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and hardly late. Only an idea
 - ⬜ Other DJI gimbals

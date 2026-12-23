@@ -59,7 +59,11 @@ internal class FakeCamera(
     /** Name, format and size of what was chosen on the camera to be sent. */
     var chosen = emptyList<Triple<String, Int, Int>>()
 
-    fun stopOnCamera() = eventSocket.send(PacketType.EVENT, littleEndian(10) { putShort(0xc235.toShort()); putInt(0); putInt(2) })
+    var chosenAt = 1_700_000_000_000
+
+    fun stopOnCamera() = tellAboutChosen(2)
+    fun startOnCamera() = tellAboutChosen(1)
+    private fun tellAboutChosen(what: Int) = eventSocket.send(PacketType.EVENT, littleEndian(10) { putShort(0xc235.toShort()); putInt(0); putInt(what) })
 
     private fun chosenContents(): ByteArray {
         val entries = chosen.mapIndexed { index, (name, format, size) ->
@@ -70,7 +74,7 @@ internal class FakeCamera(
                 putInt(2); put(1); put(0); put(0); putInt(if (isVideo) 1 else 0)
             }
         }
-        return littleEndian(16) { putShort(1); putShort(0); putLong(1_700_000_000_000); putInt(chosen.size) } + entries.fold(ByteArray(0)) { all, entry -> all + entry }
+        return littleEndian(16) { putShort(1); putShort(0); putLong(chosenAt); putInt(chosen.size) } + entries.fold(ByteArray(0)) { all, entry -> all + entry }
     }
 
     fun openSocket() = Socket(server.inetAddress, server.localPort)
@@ -111,7 +115,7 @@ internal class FakeCamera(
                 sendData(id, contents(shots.filter { it.takenAt >= from }.sortedBy { it.takenAt }.take(parameters[2])))
             }
 
-            0x923d -> sendData(id, content.copyOfRange(parameters[2], parameters[2] + parameters[4]))
+            0x923d -> if (parameters[4] < 0) sendData(id, ByteArray(1)) else sendData(id, content.copyOfRange(parameters[2], parameters[2] + parameters[4]))
             0x923e -> sendData(id, byteArrayOf(1, 2, 3))
             0x923f -> sendData(id, chosenContents())
             0x9216 -> return respond(id, OK, vendorVersion)
@@ -124,6 +128,7 @@ internal class FakeCamera(
             })
         }
         respond(id, OK)
+        if (entry.startsWith("9207(d311")) stopOnCamera()
         if (code == 0x921b) {
             eventSocket.send(PacketType.EVENT, littleEndian(14) { putShort(0xc214.toShort()); putInt(0); putInt(lutResult); putInt(0x20000) })
         }
@@ -168,7 +173,7 @@ internal class FakeCamera(
     private fun imaging() = "<root><X_ServerVersion>$serverVersion</X_ServerVersion></root>".toByteArray()
 
     private fun extendedInfo() = ByteArray(2) + codes(0xd12b, 0xd278) + codes(
-        0xd2c1, 0xd2c2, 0xd2c8, 0xd2dd, 0xd2e4, 0xd308, 0xd30f, 0xd310, 0xd312, 0xd313,
+        0xd2c1, 0xd2c2, 0xd2c8, 0xd2dd, 0xd2e4, 0xd308, 0xd30f, 0xd310, 0xd311, 0xd312, 0xd313,
     )
 
     private fun properties(): ByteArray {

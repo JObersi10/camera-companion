@@ -108,10 +108,11 @@ interface CameraClient : CameraLibrary {
     suspend fun zoom(direction: Int): Boolean = false
 
     /**
-     * Takes the photos that were chosen on the camera. [receive] gets them and returns once they are on the phone. It is
-     * cancelled when the user stops the transfer on the camera. False if there was nothing to take.
+     * Takes the photos that were chosen on the camera. [receive] gets them and returns true once they are on the phone, or
+     * false when the user stopped it here, which the camera is told. It is cancelled when the user stops the transfer on
+     * the camera. Returns false if there was nothing to take, or not everything was taken.
      */
-    suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit): Boolean = false
+    suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Boolean): Boolean = false
 
     /** Sets the camera to this phone's time over the open connection. False when that is impossible. */
     suspend fun setClock(): Boolean = false

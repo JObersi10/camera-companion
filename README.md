@@ -56,6 +56,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 
 ### 🖼️ Import and view
 - JPEG, **HIF** and **RAW**, by day, with bursts grouped, and continued after a lost connection
+- **Choose photos on a Sony camera and send them**. A notification offers to receive them, and you see them arrive
 - Inspect sharpness and clipping, compare two photos, rate them, read all metadata
 - A **video player** with jog wheel, shuttle, frame steps, loops, LUT, sound levels, timecode, and two takes side by side
 

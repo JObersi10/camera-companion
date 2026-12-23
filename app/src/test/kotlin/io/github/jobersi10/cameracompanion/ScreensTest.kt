@@ -632,6 +632,7 @@ class ScreensTest {
         compose.onAllNodesWithText("Cancel").onLast().performClick()
         waitFor("Done")
         save("transfer-end")
+        assertEquals("the camera has to hear of it", false, client.wereAllTaken)
     }
 
     @Test
@@ -1275,9 +1276,9 @@ internal class ScriptedClient : CameraClient {
     /** Photos that were chosen on the camera, and a transfer that stops half way until it is let go. */
     var chosen = emptyList<CameraFile>()
     var halfWay: CompletableDeferred<Unit>? = null
-    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit): Boolean {
-        receive(chosen)
-        return true
+    var wereAllTaken: Boolean? = null
+    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Boolean): Boolean {
+        return receive(chosen).also { wereAllTaken = it }
     }
 
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {

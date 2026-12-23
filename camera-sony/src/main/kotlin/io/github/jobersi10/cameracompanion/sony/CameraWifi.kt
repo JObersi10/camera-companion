@@ -23,14 +23,17 @@ internal suspend fun GattClient.startCameraWifi(): WifiCredentials = withTimeout
     if (!write(WifiCharacteristic.TURN_ON, byteArrayOf(1))) {
         throw CameraException(CameraFailure.WifiStartFailed, "Camera did not accept the Wi-Fi command")
     }
+    val since = System.nanoTime()
     while (true) {
         // Some cameras do not report a status. Their credentials are readable regardless.
         val status = wifiStatus() ?: break
         if (status.state == CameraWifiState.On) break
-        if (status.state == CameraWifiState.Off && status.hasNoMemoryCard) {
+        // At first it can still tell about the time before.
+        val isFresh = System.nanoTime() - since > OLD_ERROR_NANOS
+        if (isFresh && status.state == CameraWifiState.Off && status.hasNoMemoryCard) {
             throw CameraException(CameraFailure.NoMemoryCard, "Camera has no memory card")
         }
-        if (status.state == CameraWifiState.Off && status.error > 1) {
+        if (isFresh && status.state == CameraWifiState.Off && status.error > 1) {
             throw CameraException(CameraFailure.WifiStartFailed, "Camera Wi-Fi error ${status.error}")
         }
         delay(STATUS_POLL_MILLIS)
@@ -56,3 +59,4 @@ private const val WIFI_OFF_TIMEOUT_MILLIS = 15_000L
 private suspend fun GattClient.wifiStatus() = read(WifiCharacteristic.STATUS)?.let(::parseWifiStatus)
 
 private const val STATUS_POLL_MILLIS = 500L
+private const val OLD_ERROR_NANOS = 2_000_000_000L

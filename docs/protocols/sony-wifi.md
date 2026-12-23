@@ -111,8 +111,13 @@ Reading in parts means that an import can go on after a lost connection.
    Each file has the slot (4), the photo (4) and the file (2) as in the catalogue, the length of the path (4) and the path,
    the format (4), the size (8), 32 bytes that name it, 1 byte that is 1 for a smaller copy, a number of marks (4) with
    1 byte each, 1 byte, and 4 bytes that say whether 20 more about a video follow.
-4. Press `0xD310`, and read the files with `0x923D` like any other.
+4. Press `0xD310`, and read the files with `0x923D` like any other. After each, `0x923D` with offset 0 and length `0x80000001`
+   says that it has arrived. Without that, the camera stays at 100 %.
 5. Release `0xD310` and then `0xD30F`. The camera shows that it is done.
+
+More photos can be chosen meanwhile. The camera then sends the event below with 1 again, and `0x923F` lists them too.
+
+To stop it from the phone, send `0xD311` with the value 0, wait for event `0xC235` with 2, and then do step 5.
 
 Event `0xC235` tells what happens on the camera: 1 started, 2 stopped, 3 paused. Standard commands for lists say that there
 is no memory card, also after `0x9212`. ✅

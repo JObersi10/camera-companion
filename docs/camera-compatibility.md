@@ -38,6 +38,7 @@
 | Stabilisation | 🔄 ² | 🔄 | ➖ |
 | Heat warning | ✅ | ➖ | ➖ |
 | Importing photos and videos | ✅ | ✅ | ➖ |
+| Photos chosen on the camera come to the phone | ✅ ⁵ | ➖ | ➖ |
 | Time lapse from the phone | 🔄 | 🔄 | ➖ |
 | Panorama with a DJI gimbal | 🔄 | 🔄 | ➖ |
 | Gimbal follows a subject | ✅ ³ | 🔄 | ➖ |
@@ -50,7 +51,8 @@
 ¹ Used to show about 5 of the 29 pictures that arrive each second. This has been rewritten, and is not tried yet.<br>
 ² Only if the camera offers it over Wi-Fi.<br>
 ³ With the DJI RS 4 Mini. The new tracker with a neural network is not tried on a gimbal yet.<br>
-⁴ A GoPro with GPS writes it by itself. The app only turns that on or off.
+⁴ A GoPro with GPS writes it by itself. The app only turns that on or off.<br>
+⁵ They arrive. That the camera ends the transfer by itself afterwards is built, but not confirmed yet.
 
 The photo editor and the video player work without a camera, with everything that is on the phone. Sony's HIF and ARW files open with all of their shades.
 
@@ -77,5 +79,6 @@ Do you write Kotlin? [How to add a brand](../CONTRIBUTING.md#add-a-camera-brand)
 
 Android 10 or newer with a 64-bit processor. Every version runs the same features.
 
+- While the phone shows its screen on a TV, it may not find the camera's Wi-Fi. End that first, or switch Wi-Fi off and on.
 - On **Android 10 and 11**, looking for cameras needs the location permission, because Android asks for it there. 🔄
 - Automatic colours need **Android 12**.

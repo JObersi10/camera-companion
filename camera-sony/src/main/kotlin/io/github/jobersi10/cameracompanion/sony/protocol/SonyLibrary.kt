@@ -68,6 +68,8 @@ internal class SonyLibrary(
             write(bytes)
             position += length
         }
+        // Tells the camera that this file has arrived. Without it, one that sends photos by itself stays at 100 % for ever.
+        request(Operation.GET_CONTENT_DATA, intArrayOf(file.id.toInt(), (file.id ushr 32).toInt(), 0, 0, HAS_ARRIVED))
     }
 
     private suspend fun data(operation: Int, vararg parameters: Int): ByteArray {
@@ -86,6 +88,7 @@ internal class SonyLibrary(
         const val PAGE = 200
         const val MAX_PAGE = 1000
         const val CHUNK_BYTES = 2L * 1024 * 1024
+        const val HAS_ARRIVED = 0x80000001.toInt()
     }
 }
 
@@ -129,9 +132,12 @@ internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
     }
 }
 
+internal class ChosenContents(val madeAt: Long, val files: List<CameraFile>)
+
 /** What was chosen on the camera to be sent. The numbers of the files are the same as in the catalogue. */
-internal fun parseChosenContents(data: ByteArray): List<CameraFile> = parse(data) {
-    skip(2 + 2 + 8)
+internal fun parseChosenContents(data: ByteArray): ChosenContents = parse(data) {
+    skip(2 + 2)
+    val madeAt = getLong()
     val count = getInt()
     checkProtocol(count in 0..100_000)
     List(count) {
@@ -156,7 +162,7 @@ internal fun parseChosenContents(data: ByteArray): List<CameraFile> = parse(data
             else -> null
         }
         cameraFile(slot, fileId, contentId, path, kind, size, clip = null)
-    }.filterNotNull()
+    }.let { ChosenContents(madeAt, it.filterNotNull()) }
 }
 
 private fun cameraFile(slot: Int, fileId: Int, contentId: Int, path: String, kind: MediaKind?, size: Long, clip: ClipDetails?): CameraFile? {

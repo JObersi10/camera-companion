@@ -24,14 +24,15 @@ class ChosenPhotos(
     val isTaking = mutableIsTaking.asStateFlow()
 
     suspend fun run() {
-        combine(client.state, client.status) { state, status -> state is ConnectionState.Connected && status.hasChosenPhotos }.distinctUntilChanged().collect { hasChosen ->
-            if (!hasChosen) return@collect
+        combine(client.state, client.status) { state, status -> status.chosenRound.takeIf { state is ConnectionState.Connected && status.hasChosenPhotos } }.distinctUntilChanged().collect { round ->
+            if (round == null) return@collect
             mutableIsTaking.value = true
             try {
                 client.takeChosenPhotos { files ->
                     try {
                         add(files)
-                        imports.first { !it.isRunning }
+                        // Whoever cancels the import leaves some of them out.
+                        imports.first { !it.isRunning }.let { it.saved + it.failed.size >= it.total }
                     } catch (stopped: CancellationException) {
                         cancel()
                         throw stopped

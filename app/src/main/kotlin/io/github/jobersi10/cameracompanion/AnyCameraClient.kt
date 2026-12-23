@@ -53,7 +53,7 @@ class AnyCameraClient(
     override suspend fun setRecording(isRecording: Boolean) = active.value.setRecording(isRecording)
     override suspend fun importLut(index: Int, fileName: String, content: ByteArray) = active.value.importLut(index, fileName, content)
     override suspend fun selectLut(slot: LutSlot) = active.value.selectLut(slot)
-    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit) = active.value.takeChosenPhotos(receive)
+    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Boolean) = active.value.takeChosenPhotos(receive)
     override fun shots() = active.value.shots()
     override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = active.value.thumbnail(file, isLarge)
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =

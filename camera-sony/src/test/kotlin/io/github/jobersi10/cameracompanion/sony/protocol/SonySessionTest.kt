@@ -251,15 +251,47 @@ class SonySessionTest {
             assertTrue(session.status.value.hasChosenPhotos)
             fake.log.clear()
             var taken = emptyList<CameraFile>()
-            assertTrue(session.takeChosenPhotos({}) { taken = it })
+            assertTrue(session.takeChosenPhotos({}) { taken = it; true })
             assertEquals(listOf("A.JPG", "B.HIF", "C.MP4"), taken.map { it.name })
             assertEquals(listOf(500L, 700L, 900L), taken.map { it.size })
             // The same number as in the catalogue: slot, file, photo.
             assertEquals((1L shl 56) or (1L shl 32) or 1L, taken.first().id)
             assertEquals(
-                listOf("9207(d30f,1):0200", "923f()", "9207(d310,1):0200", "9207(d310,1):0100", "9207(d30f,1):0100"),
+                listOf("9207(d30f,1):0200", "923f()", "9207(d310,1):0200", "923f()", "9207(d310,1):0100", "9207(d30f,1):0100"),
                 fake.log.filter { "d30f" in it || "d310" in it || "923f" in it },
             )
+        }
+    }
+
+    @Test
+    fun `photos that are added on the camera meanwhile, or sent later, are taken too`() = test {
+        val fake = FakeCamera()
+        fake.chosen = listOf(Triple("A.JPG", 0x3801, 500))
+        val session = open(fake)
+        val taken = mutableListOf<List<String>>()
+        assertTrue(session.takeChosenPhotos({}) { files ->
+            taken += files.map { it.name }
+            if (taken.size == 1) {
+                fake.chosen += Triple("B.JPG", 0x3801, 500)
+                fake.startOnCamera()
+                withTimeout(5_000) { while (taken.size < 2) delay(10) }
+            }
+            // Just before the end, without a word.
+            if (taken.size == 2 && files.single().name == "B.JPG") fake.chosen += Triple("C.JPG", 0x3801, 500)
+            true
+        })
+        assertEquals(listOf(listOf("A.JPG"), listOf("B.JPG"), listOf("C.JPG")), taken)
+        // The same list is not taken twice, but sending something once more is.
+        assertFalse(session.takeChosenPhotos({}) { error("Again") })
+        fake.chosenAt++
+        fake.chosen = listOf(Triple("A.JPG", 0x3801, 500))
+        assertTrue(session.takeChosenPhotos({}) { true })
+        session.withStatus {
+            // Until it listens. The camera tells it only once.
+            delay(300)
+            val before = session.status.value.chosenRound
+            fake.startOnCamera()
+            withTimeout(5_000) { session.status.first { it.chosenRound == before + 1 } }
         }
     }
 
@@ -274,6 +306,14 @@ class SonySessionTest {
             awaitCancellation()
         })
         assertEquals("9207(d30f,1):0100", fake.log.last())
+        fake.log.clear()
+        fake.chosenAt++
+        // Stopped on the phone, the camera is told before everything is closed.
+        assertFalse(session.takeChosenPhotos({}) { false })
+        assertEquals(
+            listOf("9207(d30f,1):0200", "9207(d310,1):0200", "9207(d311,1):0000", "9207(d310,1):0100", "9207(d30f,1):0100"),
+            fake.log.filter { it.startsWith("9207") },
+        )
     }
 
     @Test
@@ -307,6 +347,8 @@ class SonySessionTest {
         session.download(file, 0) { received.write(it) }
         assertArrayEquals(FakeCamera.content, received.toByteArray())
         assertEquals("923d(1,1000003,0,0,200000)", fake.log.first { it.startsWith("923d") })
+        // The camera waits to hear that the file has arrived.
+        assertEquals("923d(1,1000003,0,0,80000001)", fake.log.last { it.startsWith("923d") })
         received.reset()
         session.download(file, 4_999_990) { received.write(it) }
         assertArrayEquals(FakeCamera.content.takeLast(10).toByteArray(), received.toByteArray())

@@ -55,7 +55,7 @@ class AutoImporterTest {
         override suspend fun setRecording(isRecording: Boolean) = true
         val chosen = MutableStateFlow(emptyList<CameraFile>())
         var isStopped = false
-        override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit): Boolean = coroutineScope {
+        override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Boolean): Boolean = coroutineScope {
             val receiving = launch { receive(chosen.value) }
             if (isStopped) {
                 yield()

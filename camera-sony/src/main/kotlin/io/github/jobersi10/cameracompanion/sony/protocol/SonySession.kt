@@ -16,10 +16,13 @@ import io.github.jobersi10.cameracompanion.core.SettingOption
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -78,6 +81,7 @@ private object Control {
     /** The first reserves the card for a transfer that was started on the camera, the second begins and ends it. */
     const val CHOSEN_TRANSFER_ENABLE = 0xd30f
     const val CHOSEN_TRANSFER = 0xd310
+    const val CANCEL_CHOSEN_TRANSFER = 0xd311
     const val WIFI_DIRECT_OFF = 0xd308
     const val POSTVIEW_ENABLE = 0xd312
     const val LIVE_VIEW_ENABLE = 0xd313
@@ -186,7 +190,7 @@ internal class SonySession private constructor(
     private var lookNames = emptyMap<Long, String>()
 
     private fun currentStatus() =
-        properties.toStatus(lookNames).copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()))
+        properties.toStatus(lookNames).copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()), chosenRound = chosenRound)
 
     private fun canImportLuts() = Operation.UPLOAD in operations && Operation.USE_UPLOAD in operations &&
         listOf(Property.LOOK_IMPORT_VERSION, Property.MAX_UPLOAD_BYTES).all { properties[it]?.isEnabled == true }
@@ -245,6 +249,12 @@ internal class SonySession private constructor(
             connection.events.collect { if (it.code == EventCode.PROPERTIES_CHANGED) changes.trySend(Unit) }
         }
         launch { connection.events.filter { it.code == EventCode.NAMES_CHANGED }.collect { refreshNames() } }
+        launch {
+            connection.events.filter { it.code == EventCode.CHOSEN_TRANSFER_CHANGED && it.parameters.firstOrNull() == STARTED_ON_CAMERA && !isTakingChosen }.collect {
+                chosenRound++
+                changes.trySend(Unit)
+            }
+        }
         refreshProperties(onlyChanged = false)
         refreshNames()
         for (change in changes) refreshProperties(onlyChanged = true)
@@ -317,11 +327,27 @@ internal class SonySession private constructor(
         library.download(file, offset, write)
     }
 
+    /** Goes up whenever photos are sent on the camera again. */
+    @Volatile
+    private var chosenRound = 0
+
+    @Volatile
+    private var isTakingChosen = false
+    private var taken = HashSet<Long>()
+    private var takenAt = 0L
+
+    private suspend fun chosenContents(log: (String) -> Unit): ChosenContents? {
+        val reply = connection.transact(Operation.GET_CHOSEN_CONTENTS)
+        if (!reply.isOk) log("No list of chosen photos: ${reply.code.toString(16)}")
+        return reply.data?.takeIf { reply.isOk }?.let(::parseChosenContents)
+    }
+
     /** See [io.github.jobersi10.cameracompanion.core.CameraClient.takeChosenPhotos]. */
-    suspend fun takeChosenPhotos(log: (String) -> Unit, receive: suspend (List<CameraFile>) -> Unit): Boolean {
+    suspend fun takeChosenPhotos(log: (String) -> Unit, receive: suspend (List<CameraFile>) -> Boolean): Boolean {
         if (Operation.GET_CHOSEN_CONTENTS !in operations || !supportsControl(Control.CHOSEN_TRANSFER_ENABLE) || !supportsControl(Control.CHOSEN_TRANSFER)) return false
         awaitLiveViewEnd()
         var hasBegun = false
+        isTakingChosen = true
         try {
             if (!control(Control.CHOSEN_TRANSFER_ENABLE, down = true).isOk) return false.also { log("The camera does not want to send now") }
             // The list is there once the card is reserved. Cameras that never say so may still have it.
@@ -331,30 +357,68 @@ internal class SonySession private constructor(
                     refreshProperties(onlyChanged = true)
                 }
             } ?: log("The camera did not say that it is ready to send")
-            val reply = connection.transact(Operation.GET_CHOSEN_CONTENTS)
-            if (!reply.isOk) return false.also { log("No list of chosen photos: ${reply.code.toString(16)}") }
-            val files = reply.data?.let(::parseChosenContents).orEmpty()
+            val list = chosenContents(log) ?: return false
+            // The camera may tell of the same choice twice. Sending a photo once more makes a new list.
+            val files = list.files.filterNot { list.madeAt == takenAt && it.id in taken }
             log("${files.size} files were chosen on the camera")
             if (files.isEmpty()) return false
+            taken = files.mapTo(HashSet()) { it.id }
+            takenAt = list.madeAt
             return coroutineScope {
-                val receiving = async(start = CoroutineStart.LAZY) { receive(files) }
+                val parts = mutableListOf<Deferred<Boolean>>()
+                // More can be chosen while the first ones are on their way.
+                suspend fun added() = chosenContents(log)?.also { takenAt = it.madeAt }?.files.orEmpty().filter { taken.add(it.id) }
+                fun take(part: List<CameraFile>) {
+                    parts += async { receive(part) }
+                }
+                val stopped = CompletableDeferred<Unit>()
                 val watching = launch(start = CoroutineStart.UNDISPATCHED) {
-                    connection.events.first { it.code == EventCode.CHOSEN_TRANSFER_CHANGED && it.parameters.firstOrNull() == STOPPED_ON_CAMERA }
-                    log("Stopped on the camera")
-                    receiving.cancel()
+                    connection.events.filter { it.code == EventCode.CHOSEN_TRANSFER_CHANGED }.collect { event ->
+                        when (event.parameters.firstOrNull()) {
+                            STARTED_ON_CAMERA -> added().takeIf { it.isNotEmpty() }?.let {
+                                log("${it.size} more files were chosen")
+                                take(it)
+                            }
+                            STOPPED_ON_CAMERA -> {
+                                log("The camera has stopped")
+                                stopped.complete(Unit)
+                                parts.forEach { it.cancel() }
+                            }
+                            else -> log("The camera says ${event.parameters}")
+                        }
+                    }
                 }
                 hasBegun = true
                 control(Control.CHOSEN_TRANSFER, down = true)
-                receiving.join()
+                take(files)
+                var isComplete = false
+                while (!stopped.isCompleted) {
+                    parts.firstOrNull { it.isActive }?.let {
+                        it.join()
+                        continue
+                    }
+                    isComplete = parts.none { it.isCancelled } && parts.awaitAll().all { it }
+                    // The last ones may have been added just before the end.
+                    val more = if (isComplete) added() else emptyList()
+                    if (more.isEmpty()) break
+                    take(more)
+                }
+                if (!stopped.isCompleted && !isComplete && supportsControl(Control.CANCEL_CHOSEN_TRANSFER)) {
+                    log("Stopped on the phone: ${send(Operation.CONTROL_DEVICE, Control.CANCEL_CHOSEN_TRANSFER, byteArrayOf(0, 0)).code.toString(16)}")
+                    // The camera says that it has stopped before the rest may be closed.
+                    withTimeoutOrNull(CANCEL_MILLIS) { stopped.await() }
+                }
                 watching.cancel()
-                !receiving.isCancelled
+                isComplete && !stopped.isCompleted
             }
         } finally {
+            isTakingChosen = false
             // Whatever happened, the camera must not wait for this phone any longer.
             withContext(NonCancellable) {
                 try {
-                    if (hasBegun) control(Control.CHOSEN_TRANSFER, down = false)
-                    control(Control.CHOSEN_TRANSFER_ENABLE, down = false)
+                    val ended = if (hasBegun) control(Control.CHOSEN_TRANSFER, down = false).code else null
+                    val released = control(Control.CHOSEN_TRANSFER_ENABLE, down = false).code
+                    log("The transfer has ended: ${ended?.toString(16)} ${released.toString(16)}")
                 } catch (_: IOException) {
                 }
             }
@@ -572,7 +636,9 @@ internal class SonySession private constructor(
         private const val MAX_UPLOAD = 4L * 1024 * 1024
         private const val UPLOAD_RESULT_MILLIS = 30_000L
         private const val RESERVE_MILLIS = 5_000L
+        private const val CANCEL_MILLIS = 2_000L
         private const val RESERVED = 2L
+        private const val STARTED_ON_CAMERA = 1
         private const val STOPPED_ON_CAMERA = 2
         private const val DIGITAL_IMAGING_FILE = 2
 

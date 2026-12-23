@@ -124,4 +124,6 @@ data class CameraStatus(
     val zoomScale: Float? = null,
     /** Whether photos were chosen on the camera that wait to be sent to this phone. */
     val hasChosenPhotos: Boolean = false,
+    /** Goes up when photos are sent on the camera again. */
+    val chosenRound: Int = 0,
 )

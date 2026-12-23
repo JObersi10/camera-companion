@@ -64,6 +64,11 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A camera's live view arrives 0.7 to 1.1 seconds late. `DelayedAxis` learns how late from the background (`BackgroundShift`).
   Steering harder than `FORCE` and `MORE_FORCE` makes the gimbal swing when the delay changes.
 - In release builds R8 removes what is only found by name from C++. The `consumer-rules.pro` files protect it.
+- After the last byte of a file, a Sony camera has to be told that it arrived (`0x923D` with length `0x80000001`). Else a transfer that was
+  started on the camera stays at 100 %.
+- The live view is late, so the camera must only be told to focus once everybody was still for that long. Before, it focused on the wall.
+- Somebody on a poster looks like a person to every finder. They give themselves away by never moving.
+- One picture that MediaPipe cannot cope with must not switch it off for good. Never give it a cut-out of a few pixels.
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.
 - A test that ends in the middle of saving a setting makes every later test wait forever. Tests that use `CameraRepository`
   need the rule `FinishSaves`.

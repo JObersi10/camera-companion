@@ -44,7 +44,7 @@ class CameraNotifier(private val context: Context) {
     }
 
     fun clearSending() {
-        if (sending == null) return
+        // It can still be there from before the app was started anew.
         sending = null
         manager.cancel(SENDING_ID)
     }
