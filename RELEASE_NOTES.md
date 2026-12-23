@@ -20,9 +20,11 @@ timecode, and two takes next to each other.
 **Also new:**
 
 - Full screen live view, with one button that brings the controls back
+- Zoom and stabilisation, if your Sony camera offers them
 - Inspecting, comparing and rating photos, and all of their metadata
 - Hold a camera to set it up or to forget it
 - Blackmagic cameras over Bluetooth, which nobody could try yet
 - Android 10 and 11
 
-**Good to know:** much of this has only been tested on a computer so far. The live view of older GoPros still stutters.
+**Good to know:** much of this has only been tested on a computer so far. The live view of GoPros
+should be smoother, but that has not been tried on a camera yet.

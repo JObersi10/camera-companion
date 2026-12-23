@@ -30,7 +30,8 @@ JDK 17, Android SDK 36, NDK 28.2 and CMake 3.22.1. The first build downloads the
 ```
 
 `ScreensTest` draws every screen with Robolectric and saves pictures to `app/build/screens/`. Look at them after
-changing a screen. `FakeCamera.kt` speaks Sony's protocol, so connections are tested without a camera.
+changing a screen. `ReadmePicturesTest` draws the pictures of the README into `app/build/readme/`; copy them to
+`docs/images/` when those screens change. `FakeCamera.kt` speaks Sony's protocol, so connections are tested without a camera.
 
 ## Rules
 

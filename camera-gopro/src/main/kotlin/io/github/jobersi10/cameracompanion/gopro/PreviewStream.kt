@@ -28,6 +28,8 @@ internal class PreviewStream(network: Network) : AutoCloseable {
         soTimeout = 1_000
         network.bindSocket(this)
     }
+
+    @Volatile
     private var decoder: MediaCodec? = null
     private var lastGreetingMillis = 0L
     private var silentSeconds = 0
@@ -35,33 +37,86 @@ internal class PreviewStream(network: Network) : AutoCloseable {
     /** Counted for the log, which then tells whether the camera, the radio or the phone is slow. */
     private var packets = 0
     private var pictures = 0
+
+    @Volatile
     private var decoded = 0
+
+    @Volatile
     private var shown = 0
     private var longestGapMillis = 0L
+
+    @Volatile
     private var workMillis = 0L
     private var lastPacketMillis = 0L
     private var countedSinceMillis = 0L
 
-    /** Hands every decoded picture to [onJpeg] until it returns false. Throws when nothing arrives any more. */
+    @Volatile
+    private var isWanted = true
+
+    /**
+     * Hands every decoded picture to [onJpeg] until it returns false. Throws when nothing arrives any more.
+     * Receiving and showing run side by side: while one picture is prepared, the next ones still come in.
+     */
     fun run(onJpeg: (ByteArray) -> Boolean) {
-        var isWanted = true
-        val stream = TransportStream { picture -> if (isWanted) isWanted = decode(picture, onJpeg) }
+        val stream = TransportStream { picture -> if (isWanted) feed(picture) }
         val packet = DatagramPacket(ByteArray(65_536), 65_536)
-        while (isWanted) {
-            greet()
-            try {
-                packet.length = packet.data.size
-                socket.receive(packet)
-                silentSeconds = 0
-                packets++
-                val now = System.nanoTime() / 1_000_000
-                if (lastPacketMillis != 0L) longestGapMillis = maxOf(longestGapMillis, now - lastPacketMillis)
-                lastPacketMillis = now
-                stream.add(packet.data, packet.length)
-            } catch (_: SocketTimeoutException) {
-                if (++silentSeconds >= MAX_SILENT_SECONDS) throw IOException("The preview stopped")
-                isWanted = onJpeg(ByteArray(0))
+        val showing = Thread({ show(onJpeg) }, "gopro-preview").apply { isDaemon = true }
+        try {
+            while (isWanted) {
+                greet()
+                try {
+                    packet.length = packet.data.size
+                    socket.receive(packet)
+                    silentSeconds = 0
+                    packets++
+                    val now = System.nanoTime() / 1_000_000
+                    if (lastPacketMillis != 0L) longestGapMillis = maxOf(longestGapMillis, now - lastPacketMillis)
+                    lastPacketMillis = now
+                    stream.add(packet.data, packet.length)
+                    if (decoder != null && !showing.isAlive && showing.state == Thread.State.NEW) showing.start()
+                } catch (_: SocketTimeoutException) {
+                    if (++silentSeconds >= MAX_SILENT_SECONDS) throw IOException("The preview stopped")
+                    if (!onJpeg(ByteArray(0))) isWanted = false
+                }
             }
+        } finally {
+            isWanted = false
+            // The decoder may only be closed once nobody uses it any more.
+            if (showing.isAlive) showing.join(2_000)
+        }
+        failure?.let { throw it }
+    }
+
+    @Volatile
+    private var failure: IllegalStateException? = null
+
+    /** Prepares each decoded picture and hands it on when its time has come. */
+    private fun show(onJpeg: (ByteArray) -> Boolean) {
+        val codec = decoder ?: return
+        val info = MediaCodec.BufferInfo()
+        val pace = PreviewPace()
+        try {
+            while (isWanted) {
+                val index = codec.dequeueOutputBuffer(info, WAIT_MICROS)
+                if (index < 0) continue
+                decoded++
+                val now = System.nanoTime() / 1_000_000
+                val wait = pace.waitFor(arrivedMillis = info.presentationTimeUs / 1_000, now = now)
+                if (wait == null) {
+                    codec.releaseOutputBuffer(index, false)
+                    continue
+                }
+                val jpeg = codec.getOutputImage(index)?.toJpeg()
+                codec.releaseOutputBuffer(index, false)
+                val done = System.nanoTime() / 1_000_000
+                workMillis += done - now
+                (wait - (done - now)).takeIf { it > 0 }?.let(Thread::sleep)
+                shown++
+                if (jpeg != null && !onJpeg(jpeg)) isWanted = false
+            }
+        } catch (error: IllegalStateException) {
+            failure = error
+            isWanted = false
         }
     }
 
@@ -90,33 +145,15 @@ internal class PreviewStream(network: Network) : AutoCloseable {
         socket.send(DatagramPacket(text, text.size, InetAddress.getByAddress(byteArrayOf(10, 5, 5, 9)), PREVIEW_PORT))
     }
 
-    private fun decode(picture: ByteArray, onJpeg: (ByteArray) -> Boolean): Boolean {
+    private fun feed(picture: ByteArray) {
         pictures++
-        val codec = decoder ?: start(picture) ?: return true
-        codec.dequeueInputBuffer(WAIT_MICROS).takeIf { it >= 0 }?.let { index ->
-            val buffer = codec.getInputBuffer(index)!!
-            val fits = picture.size <= buffer.capacity()
-            if (fits) buffer.put(picture)
-            codec.queueInputBuffer(index, 0, if (fits) picture.size else 0, System.nanoTime() / 1_000, 0)
-        }
-        // Only the newest picture counts. Showing all that waited would make the preview lag behind.
-        val info = MediaCodec.BufferInfo()
-        var newest = -1
-        while (true) {
-            val index = codec.dequeueOutputBuffer(info, if (newest < 0) WAIT_MICROS else 0)
-            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
-            if (index < 0) break
-            decoded++
-            if (newest >= 0) codec.releaseOutputBuffer(newest, false)
-            newest = index
-        }
-        if (newest < 0) return true
-        val began = System.nanoTime()
-        val jpeg = codec.getOutputImage(newest)?.toJpeg()
-        workMillis += (System.nanoTime() - began) / 1_000_000
-        shown++
-        codec.releaseOutputBuffer(newest, false)
-        return jpeg == null || onJpeg(jpeg)
+        val codec = decoder ?: start(picture) ?: return
+        val index = codec.dequeueInputBuffer(WAIT_MICROS)
+        if (index < 0) return
+        val buffer = codec.getInputBuffer(index)!!
+        val fits = picture.size <= buffer.capacity()
+        if (fits) buffer.put(picture)
+        codec.queueInputBuffer(index, 0, if (fits) picture.size else 0, System.nanoTime() / 1_000, 0)
     }
 
     private fun start(picture: ByteArray): MediaCodec? {
@@ -144,6 +181,32 @@ internal class PreviewStream(network: Network) : AutoCloseable {
         const val WAIT_MICROS = 10_000L
         const val COUNT_MILLIS = 10_000L
         const val MAX_SILENT_SECONDS = 8
+    }
+}
+
+/**
+ * Spreads pictures evenly. They often arrive several at once, because Wi-Fi delivers in bursts, and showing only
+ * the last of each looks like a few pictures a second.
+ */
+internal class PreviewPace {
+    private var nextMillis = 0L
+
+    /** How long to wait before showing a picture, or null to leave it out because it is too old. */
+    fun waitFor(arrivedMillis: Long, now: Long): Long? {
+        val age = now - arrivedMillis
+        if (age > TOO_OLD_MILLIS) return null
+        // The longer pictures had to wait, the faster they follow each other, until the delay is gone.
+        val gap = if (age > LATE_MILLIS) CATCH_UP_MILLIS else NORMAL_MILLIS
+        val at = maxOf(now, nextMillis)
+        nextMillis = at + gap
+        return at - now
+    }
+
+    private companion object {
+        const val NORMAL_MILLIS = 32L
+        const val CATCH_UP_MILLIS = 16L
+        const val LATE_MILLIS = 120L
+        const val TOO_OLD_MILLIS = 400L
     }
 }
 

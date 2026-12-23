@@ -40,6 +40,8 @@ internal fun settingLabels(kind: SettingKind, value: Long): String? = when (kind
     SettingKind.Zoom -> mapOf(
         1L to "Optical only", 2L to "Smart Zoom", 3L to "Clear Image Zoom", 4L to "Digital Zoom",
     )[value]
+    // Cameras with more than on and off name them only in their own menu.
+    SettingKind.Stabilization -> mapOf(1L to "Off", 2L to "On")[value] ?: value.takeIf { it in 3..9 }?.let { "Mode $it" }
     SettingKind.LiveViewQuality -> mapOf(3L to "Lowest", 1L to "Low", 2L to "High")[value]
     // Numbers that are spelled out elsewhere, and settings that only other brands have.
     else -> null

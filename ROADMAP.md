@@ -19,7 +19,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Full screen with buttons that can be hidden, screen lock
 - 🔄 Vectorscope, waveform, false colour, a photo laid over the live view, green screen
 - 🔄 Time lapse and panorama
-- ⬜ GoPro live view without jerks. The camera sends 29 pictures a second, and too few of them are shown
+- 🔄 GoPro live view that shows every picture that arrives
+- 🔄 Zoom and stabilisation of Sony cameras
 - ⬜ Pulling focus between two marked places
 
 ## Gimbal

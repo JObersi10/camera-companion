@@ -11,6 +11,7 @@ What changed for people who use the app. Technical details are in the
 - Take logger with marks, notes and exports for DaVinci Resolve, Final Cut Pro and spreadsheets
 - Video player with jog wheel, shuttle, frame steps, loops, LUT, waveform, levels and comparison
 - Full screen live view
+- Zoom from the phone, and stabilisation, for Sony cameras that offer them
 - Photo inspection, comparison, ratings and complete metadata
 - Selecting several photos in the library
 - Blackmagic cameras over Bluetooth, not tried on a camera yet
@@ -21,6 +22,7 @@ What changed for people who use the app. Technical details are in the
 - Holding a camera in the list opens its setup and lets you forget it
 
 ### Fixed
+- The live view of GoPros showed only a few of the pictures that arrived (not tried on a camera yet)
 - The burst button of older GoPros started a time lapse video
 
 ## 0.18.0

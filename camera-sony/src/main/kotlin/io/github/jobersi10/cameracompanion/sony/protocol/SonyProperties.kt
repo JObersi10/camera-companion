@@ -24,6 +24,8 @@ internal object Property {
     const val HEAT = 0xd251
     const val RECORDING_SECONDS = 0xd261
     const val ISO = 0xd21e
+    const val ZOOM_AVAILABLE = 0xd25b
+    const val ZOOM_PLACE = 0xd25d
     const val PHOTOS_LEFT = 0xd249
     const val VIDEO_SECONDS_LEFT = 0xd24a
     const val LIVE_VIEW_URL = 0xd278
@@ -82,6 +84,8 @@ internal val SettingKind.property: Int?
         SettingKind.WirelessFlash -> 0xd262
         SettingKind.RedEyeReduction -> 0xd263
         SettingKind.Zoom -> 0xd25f
+        // Listed by libgphoto2. Sony's own phone app does not use it, so not every camera may offer it.
+        SettingKind.Stabilization -> 0xd0d9
         SettingKind.LiveViewQuality -> 0xd26a
         else -> null
     }
@@ -123,7 +127,19 @@ internal fun Map<Int, SonyProperty>.toStatus(lookNames: Map<Long, String> = empt
     recordingSeconds = number(Property.RECORDING_SECONDS)?.takeIf { number(Property.RECORDING_STATE) == 1L && it in 0 until NO_LIMIT }?.toInt(),
     canTouchFocus = isAvailable(Property.TOUCH_FOCUS_AVAILABLE) == true,
     isCardReady = isAvailable(Property.CARD_LIST_AVAILABLE),
+    zoom = if (isAvailable(Property.ZOOM_AVAILABLE) == true) number(Property.ZOOM_PLACE)?.let(::zoomPlace) else null,
 )
+
+/**
+ * The zoom consists of parts, first the lens and then what the camera adds to it. The number holds how many
+ * there are, which one it is in, and how far it got there in percent.
+ */
+internal fun zoomPlace(value: Long): Float? {
+    val parts = (value ushr 24 and 0xff).toInt()
+    val part = (value ushr 16 and 0xff).toInt()
+    val percent = (value and 0xffff).toInt()
+    return if (parts == 0 || percent > 100) null else ((part + percent / 100f) / parts).coerceIn(0f, 1f)
+}
 
 /** Returns null for values this app cannot name, which keeps them out of the choices. */
 internal fun label(kind: SettingKind, value: Long): String? = when (kind) {

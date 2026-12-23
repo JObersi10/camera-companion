@@ -75,6 +75,8 @@ dependencies {
     implementation(libs.media3.effect)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Runs the neural networks on a computer.
+    testImplementation(libs.onnxruntime.jvm)
     testImplementation(libs.coroutines.test)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test)

@@ -759,4 +759,7 @@
     <string name="video_compare">Compare with</string>
     <string name="blackmagic_beta">Blackmagic, not tested yet. Settings and recording only, because Bluetooth carries no picture.</string>
     <string name="setup_blackmagic">This camera is set up in its own menu. Connect it to change its settings here.</string>
+    <string name="zoom_rocker">Zoom. Hold towards one side.</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
 </resources>

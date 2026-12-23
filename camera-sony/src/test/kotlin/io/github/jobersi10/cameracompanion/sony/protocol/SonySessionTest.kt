@@ -222,6 +222,23 @@ class SonySessionTest {
     }
 
     @Test
+    fun `zooming runs until it is stopped`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        session.withStatus {
+            // Half way through the second of two parts.
+            assertEquals(0.75f, session.status.value.zoom!!, 0.001f)
+            fake.log.clear()
+            assertTrue(session.zoom(1))
+            assertTrue(session.zoom(0))
+            assertTrue(session.zoom(-1))
+            assertEquals(listOf("9207(d2dd,1):01", "9207(d2dd,1):00", "9207(d2dd,1):ff"), fake.log.filter { "d2dd" in it })
+            assertEquals("On", session.status.value.settings.single { it.kind == SettingKind.Stabilization }.current.label)
+            assertEquals(null, zoomPlace(0))
+        }
+    }
+
+    @Test
     fun `card is listed newest first without losing bursts that share a timestamp`() = test {
         val day = 86_400_000L
         val jpeg = Triple(1, 0x3801, "DCIM/100MSDCF/DSC1.JPG")

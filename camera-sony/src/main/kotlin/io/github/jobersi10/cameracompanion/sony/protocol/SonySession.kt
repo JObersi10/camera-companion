@@ -69,6 +69,7 @@ private object Control {
     const val HALF_PRESS = 0xd2c1
     const val FULL_PRESS = 0xd2c2
     const val RECORD = 0xd2c8
+    const val ZOOM = 0xd2dd
     const val TOUCH_FOCUS = 0xd2e4
     const val CANCEL_TOUCH_FOCUS = 0xd2e5
     const val WIFI_POWER_OFF = 0xd2e8
@@ -275,6 +276,13 @@ internal class SonySession private constructor(
         if (!supportsControl(Control.RECORD)) return false
         if (status.value.isRecording == isRecording) return true
         return pressAndRelease(Control.RECORD)
+    }
+
+    /** Stopping is always sent, so that a lens never runs on by itself. */
+    suspend fun zoom(direction: Int): Boolean {
+        if (!supportsControl(Control.ZOOM)) return false
+        if (direction != 0 && status.value.zoom == null) return false
+        return withContext(NonCancellable) { send(Operation.CONTROL_DEVICE, Control.ZOOM, byteArrayOf(direction.coerceIn(-1, 1).toByte())).isOk }
     }
 
     private suspend fun pressAndRelease(code: Int): Boolean = withContext(NonCancellable) {

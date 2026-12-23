@@ -150,7 +150,7 @@ internal class FakeCamera(
     private fun imaging() = "<root><X_ServerVersion>$serverVersion</X_ServerVersion></root>".toByteArray()
 
     private fun extendedInfo() = ByteArray(2) + codes(0xd12b, 0xd278) + codes(
-        0xd2c1, 0xd2c2, 0xd2c8, 0xd2e4, 0xd308, 0xd312, 0xd313,
+        0xd2c1, 0xd2c2, 0xd2c8, 0xd2dd, 0xd2e4, 0xd308, 0xd312, 0xd313,
     )
 
     private fun properties(): ByteArray {
@@ -158,6 +158,9 @@ internal class FakeCamera(
             property(0xd12b, 1, 1),
             property(0xd1d4, 1, if (hasCard) 1 else 0),
             property(0xd284, 1, 1),
+            property(0xd25b, 1, 1),
+            property(0xd25d, 5, 0x02010032),
+            property(0xd0d9, 1, 2, isSettable = true, options = listOf(1, 2)),
             property(0xd213, 1, 2),
             property(0x500a, 3, 2),
             property(0xd03c, 3, 0x0001, isSettable = true, options = listOf(0x0001, 0x0102)),

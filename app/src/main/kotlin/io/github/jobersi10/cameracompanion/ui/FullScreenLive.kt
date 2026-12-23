@@ -96,9 +96,11 @@ fun FullScreenLive(viewModel: CameraViewModel, state: ConnectionState.Connected,
                     }
                 }
                 if (isWide) {
+                    status.zoom?.let { ZoomRocker(it, Modifier.align(Alignment.BottomStart).padding(bottom = 84.dp).width(320.dp), viewModel::zoom) }
                     Column(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) { shutter(); record() }
                     settings(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 120.dp, bottom = 12.dp))
                 } else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                    status.zoom?.let { ZoomRocker(it, onZoom = viewModel::zoom) }
                     settings(Modifier.padding(horizontal = 12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) { record(); shutter(); Box(Modifier.size(56.dp)) }
                 }

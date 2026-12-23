@@ -303,6 +303,19 @@ class ScreensTest {
     }
 
     @Test
+    fun `the zoom rocker zooms while it is held and always stops`() {
+        connect()
+        client.status.value = client.status.value.copy(zoom = 0.3f)
+        show()
+        waitForPicture()
+        compose.onNodeWithContentDescription("Zoom. Hold towards one side.").performTouchInput { down(center.copy(x = width * 0.95f)) }
+        compose.waitUntil(5_000) { client.zooms.lastOrNull() == 1 }
+        save("zoom")
+        compose.onNodeWithContentDescription("Zoom. Hold towards one side.").performTouchInput { up() }
+        compose.waitUntil(5_000) { client.zooms.lastOrNull() == 0 }
+    }
+
+    @Test
     fun `full screen shows only the picture and one button brings the rest back`() {
         connect()
         show()
@@ -885,7 +898,7 @@ class ScreensTest {
     }
 }
 
-private class ScriptedSetup : CameraSetup {
+internal class ScriptedSetup : CameraSetup {
     val networks = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
     val bands = java.util.concurrent.CopyOnWriteArrayList<WifiBand>()
     override suspend fun setClock(deviceId: String) = SetupResult.Done
@@ -900,7 +913,7 @@ private class ScriptedSetup : CameraSetup {
     }
 }
 
-private class ScriptedGimbal : Gimbal {
+internal class ScriptedGimbal : Gimbal {
     override val state = MutableStateFlow(GimbalState.Off)
     override val report = MutableStateFlow(GimbalReport(GimbalAngles(12f, -3f), batteryPercent = 76))
     val moves = java.util.concurrent.CopyOnWriteArrayList<Pair<Float, Float>>()
@@ -937,7 +950,7 @@ private class ScriptedGimbal : Gimbal {
     }
 }
 
-private class ScriptedClient : CameraClient {
+internal class ScriptedClient : CameraClient {
     override val state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val cardChanges = MutableSharedFlow<Unit>()
     var tilt: CameraTilt? = null
@@ -947,6 +960,8 @@ private class ScriptedClient : CameraClient {
     private fun setting(kind: SettingKind, vararg options: Pair<Long, String>) =
         options.map { SettingOption(it.first, it.second) }.let { CameraSetting(kind, it.first(), it) }
 
+    val zooms = mutableListOf<Int>()
+    override suspend fun zoom(direction: Int) = zooms.add(direction)
     override val status = MutableStateFlow(
         CameraStatus(
             settings = listOf(
@@ -983,6 +998,9 @@ private class ScriptedClient : CameraClient {
         SettingOption(295735, "Bracket 0.3 EV, 3 shots", "3×0.3", OptionSymbol.Bracket),
     )
 
+    /** Shown in the live view instead of the plain picture. */
+    var scene: ByteArray? = null
+
     fun picture(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(640, 424, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).apply {
@@ -998,7 +1016,7 @@ private class ScriptedClient : CameraClient {
     )
 
     override fun liveView(): Flow<LiveViewFrame> = flow {
-        val frame = LiveViewFrame(picture(Color.rgb(60, 90, 120)), boxes, tilt)
+        val frame = LiveViewFrame(scene ?: picture(Color.rgb(60, 90, 120)), boxes, tilt)
         while (true) {
             emit(frame)
             delay(60)

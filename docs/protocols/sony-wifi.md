@@ -36,6 +36,8 @@ A property that cannot be changed at the moment says so, and the app shows a loc
 | `0x5010`, `0x500A`, `0x5005`, `0x5013` | Exposure compensation, focus mode, white balance, drive mode |
 | `0xD23F`, `0xD0FA`, `0xD0FB` to `0xD102` | Picture profile, creative look, and its fine tuning |
 | `0xD251` | Heat 📖: 0 fine, 1 getting hot, 2 too hot. There is no temperature in degrees |
+| `0xD0D9` | Stabilisation 📖: 1 off, 2 on. Listed by [libgphoto2](https://github.com/gphoto/libgphoto2). Not every camera offers it |
+| `0xD25B`, `0xD25D` | Whether zooming is possible, and how far it is 📖: number of parts, current part, percent in it |
 | `0xD218`, `0xD249`, `0xD24A` | Battery in percent, photos left, seconds of video left |
 
 All others are in [`SonyProperties.kt`](../../camera-sony/src/main/kotlin/io/github/jobersi10/cameracompanion/sony/protocol/SonyProperties.kt).
@@ -49,6 +51,7 @@ Operation `0x9207` works buttons. Value 2 presses, 1 releases.
 | `0xD2C1` | Shutter pressed halfway |
 | `0xD2C2` | Shutter pressed fully |
 | `0xD2C8` | Record |
+| `0xD2DD` | Zoom, one signed byte: 1 in, -1 out, 0 stop 📖 |
 
 Always release both, also after an error. Event `0xC206` confirms the photo. **Without it nobody
 knows whether a photo was taken, so never repeat the press by yourself.**

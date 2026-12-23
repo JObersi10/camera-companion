@@ -102,6 +102,9 @@ interface CameraClient : CameraLibrary {
     suspend fun cancelFocus()
     suspend fun setRecording(isRecording: Boolean): Boolean
 
+    /** Zooms in with 1 and out with -1 until it is called with 0. */
+    suspend fun zoom(direction: Int): Boolean = false
+
     /** Sets the camera to this phone's time over the open connection. False when that is impossible. */
     suspend fun setClock(): Boolean = false
 

@@ -116,4 +116,6 @@ data class CameraStatus(
     val luts: LutStatus? = null,
     /** What to keep at hand for this camera, if that differs from [SettingKind.isQuick]. */
     val quickKinds: Set<SettingKind>? = null,
+    /** From 0 for wide to 1 for tele. Null while the camera cannot zoom from here, for example with most lenses in optical only. */
+    val zoom: Float? = null,
 )

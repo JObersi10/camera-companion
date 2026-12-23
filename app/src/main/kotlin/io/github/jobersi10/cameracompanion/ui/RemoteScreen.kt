@@ -292,6 +292,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
 
     val panel = @Composable {
         if (status.isRecording) MarkRow(viewModel.takes)
+        status.zoom?.let { ZoomRocker(it, Modifier.padding(vertical = 4.dp), viewModel::zoom) }
         SettingsPanel(
             status, selected, onSelect = { selected = it }, onChange = viewModel::change,
             onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true },
@@ -400,10 +401,11 @@ fun LiveView(
                 },
                 modifier = Modifier.align(Alignment.TopStart),
             ) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
-        } else if (status.canTouchFocus && !hasTapped) {
+        } else if (status.canTouchFocus && !hasTapped && !isFullScreen) {
             Text(
                 stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
-                Modifier.align(Alignment.BottomCenter).padding(8.dp)
+                // Above the buttons in the corner.
+                Modifier.align(Alignment.BottomCenter).padding(bottom = if (hasButtons) 52.dp else 8.dp)
                     .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,

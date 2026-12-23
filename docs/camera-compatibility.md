@@ -11,7 +11,7 @@ Only what was really tried counts as tested here. If you own something from the 
 | **GoPro HERO7 Black** | Connecting, live view, photos, video, all modes, Protune, import | Older sub modes one by one |
 | **DJI RS 4 Mini** | Turning, following a subject, saved positions, sleep and wake, battery, calibration | Fast subjects with the new tracker |
 
-The live view of the HERO7 still shows fewer pictures per second than the camera sends. That is being looked into.
+The live view of the HERO7 used to show about 5 of the 29 pictures that arrive each second. This has been rewritten since, and is not tried yet.
 
 ## Should work, not tried
 

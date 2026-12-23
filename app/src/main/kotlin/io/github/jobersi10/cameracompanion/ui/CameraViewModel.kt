@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
@@ -265,6 +266,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** While locked, the screen ignores touches. Buttons on the phone keep working. */
     private val mutableIsLocked = MutableStateFlow(false)
     val isLocked = mutableIsLocked.asStateFlow()
+    /** Only the last wish counts, and each is sent before the next, so that a stop is never overtaken. */
+    private val zoomWish = MutableStateFlow(0)
+    fun zoom(direction: Int) {
+        zoomWish.value = direction
+    }
+
+    init {
+        viewModelScope.launch { zoomWish.drop(1).collect { client.zoom(it) } }
+    }
+
     private val mutableIsFullScreen = MutableStateFlow(false)
     private val mutableIsPictureWide = MutableStateFlow(true)
 
