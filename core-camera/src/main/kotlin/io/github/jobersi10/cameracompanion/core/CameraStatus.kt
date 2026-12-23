@@ -122,4 +122,6 @@ data class CameraStatus(
     val focalLength: Float? = null,
     /** How much larger the camera makes the picture by itself, beyond what the lens does. 1 for not at all, null when it does not say. */
     val zoomScale: Float? = null,
+    /** Whether photos were chosen on the camera that wait to be sent to this phone. */
+    val hasChosenPhotos: Boolean = false,
 )

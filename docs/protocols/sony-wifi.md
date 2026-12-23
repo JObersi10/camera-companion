@@ -101,6 +101,22 @@ The same numbers are in the `LtcChangeTable` of the XML file that the camera wri
 Times are local. Bursts share a group number, and the camera marks one photo to stand for all.
 Reading in parts means that an import can go on after a lost connection.
 
+## Photos chosen on the camera 📖
+
+"Send to Smartphone" uses the same session as everything else. The camera stays at 0 % until the phone does this:
+
+1. Property `0xD1D8` is 1 when there is a list of chosen photos. ✅
+2. Press control `0xD30F`, which reserves the card. Property `0xD1D9` then changes from 1 to 2.
+3. `0x923F` gives the list: a version (2 bytes), 2 unused, the time it was made (8), and the number of files (4).
+   Each file has the slot (4), the photo (4) and the file (2) as in the catalogue, the length of the path (4) and the path,
+   the format (4), the size (8), 32 bytes that name it, 1 byte that is 1 for a smaller copy, a number of marks (4) with
+   1 byte each, 1 byte, and 4 bytes that say whether 20 more about a video follow.
+4. Press `0xD310`, and read the files with `0x923D` like any other.
+5. Release `0xD310` and then `0xD30F`. The camera shows that it is done.
+
+Event `0xC235` tells what happens on the camera: 1 started, 2 stopped, 3 paused. Standard commands for lists say that there
+is no memory card, also after `0x9212`. ✅
+
 ## LUTs 📖
 
 Upload a `.cube` file with `0x921A` and store it with `0x921B`. Event `0xC214` tells the result: 1 done,

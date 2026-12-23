@@ -95,7 +95,7 @@ class GpsTaggingService : LifecycleService() {
                     }
                 }
                 ids.forEach { id ->
-                    launch { repository.gpsLink.run(id, position, awaitCamera(id, mode)) { isLinked -> linked.update { if (isLinked) it + id else it - id } } }
+                    launch { repository.gpsLink.run(id, position, awaitCamera(id, mode), onWantsToSend = { repository.background.onWantsToSend(id, it) }) { isLinked -> linked.update { if (isLinked) it + id else it - id } } }
                 }
             }
         }

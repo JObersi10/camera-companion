@@ -78,6 +78,22 @@ class BackgroundTest {
     }
 
     @Test
+    fun `a camera that wants to send photos says so once, and offers to receive them`() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val notifier = CameraNotifier(context)
+        notifier.wantsToSend(camera)
+        assertEquals(listOf("Receive"), shown!!.buttons)
+        val first = shown
+        notifier.wantsToSend(camera)
+        assertTrue("only once", first === shown)
+        // The notice that the camera is there is another one.
+        notifier.clear()
+        assertEquals(listOf("Receive"), shown!!.buttons)
+        notifier.clearSending()
+        assertNull(shown)
+    }
+
+    @Test
     fun `following goes on unseen only if wanted, and ends from the notification`() {
         val client = ScriptedClient()
         val repository = CameraRepository(context, client, ScriptedGimbal(), ScriptedSetup()) { emptyList() }

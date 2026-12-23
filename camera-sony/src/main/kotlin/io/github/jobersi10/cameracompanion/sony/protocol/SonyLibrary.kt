@@ -129,6 +129,42 @@ internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
     }
 }
 
+/** What was chosen on the camera to be sent. The numbers of the files are the same as in the catalogue. */
+internal fun parseChosenContents(data: ByteArray): List<CameraFile> = parse(data) {
+    skip(2 + 2 + 8)
+    val count = getInt()
+    checkProtocol(count in 0..100_000)
+    List(count) {
+        val slot = getInt()
+        val contentId = getInt()
+        val fileId = uint16()
+        val pathLength = getInt()
+        checkProtocol(pathLength in 0..remaining())
+        val path = ByteArray(pathLength).also(::get).decodeToString().trimEnd('\u0000')
+        val format = getInt()
+        val size = getLong()
+        skip(32 + 1)
+        // Marks of single shots in a video.
+        skip(getInt())
+        skip(1)
+        if (getInt() != 0) skip(5 * 4)
+        val kind = when (format) {
+            0x3801 -> MediaKind.Jpeg
+            0xb101 -> MediaKind.Raw
+            0xb110 -> MediaKind.Heif
+            0xb982 -> MediaKind.Video
+            else -> null
+        }
+        cameraFile(slot, fileId, contentId, path, kind, size, clip = null)
+    }.filterNotNull()
+}
+
+private fun cameraFile(slot: Int, fileId: Int, contentId: Int, path: String, kind: MediaKind?, size: Long, clip: ClipDetails?): CameraFile? {
+    val name = path.substringAfterLast('/').substringAfterLast('\\')
+    if (kind == null || size <= 0 || name.isEmpty() || name.startsWith('.') || name.any { it.isISOControl() }) return null
+    return CameraFile((slot.toLong() shl 56) or (fileId.toLong() shl 32) or (contentId.toLong() and 0xffffffffL), name, kind, size, clip)
+}
+
 /** Returns null for files that are not useful on a phone, such as sidecars and video proxies. */
 private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFile? {
     val fileId = uint16()
@@ -150,10 +186,7 @@ private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFi
         format == 0xb982 && fileId == 5 -> MediaKind.Video
         else -> return null
     }
-    val name = path.substringAfterLast('/').substringAfterLast('\\')
-    if (size <= 0 || name.isEmpty() || name.startsWith('.') || name.any { it.isISOControl() }) return null
-    val id = (slot.toLong() shl 56) or (fileId.toLong() shl 32) or (contentId.toLong() and 0xffffffffL)
-    return CameraFile(id, name, kind, size, clip)
+    return cameraFile(slot, fileId, contentId, path, kind, size, clip)
 }
 
 /** What the camera notes about a video: 19 numbers, of which the app needs the timecodes and the frame rate. */

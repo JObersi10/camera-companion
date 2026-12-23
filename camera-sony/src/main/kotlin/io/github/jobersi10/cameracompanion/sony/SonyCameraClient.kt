@@ -123,6 +123,13 @@ class SonyCameraClient(
         false
     }
 
+    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit) = try {
+        session?.takeChosenPhotos({ Log.i(TAG, it) }, receive) == true
+    } catch (error: IOException) {
+        Log.w(TAG, "Chosen photos not taken", error)
+        false
+    }
+
     override fun shots(): Flow<List<CameraShot>> = flow { emitAll(requireSession().shots()) }
     override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = requireSession().thumbnail(file, isLarge)
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =

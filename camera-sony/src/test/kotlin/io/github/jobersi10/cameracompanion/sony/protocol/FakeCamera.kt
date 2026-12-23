@@ -56,6 +56,23 @@ internal class FakeCamera(
         }
     }
 
+    /** Name, format and size of what was chosen on the camera to be sent. */
+    var chosen = emptyList<Triple<String, Int, Int>>()
+
+    fun stopOnCamera() = eventSocket.send(PacketType.EVENT, littleEndian(10) { putShort(0xc235.toShort()); putInt(0); putInt(2) })
+
+    private fun chosenContents(): ByteArray {
+        val entries = chosen.mapIndexed { index, (name, format, size) ->
+            val isVideo = format == 0xb982
+            littleEndian(4 + 4 + 2 + 4 + name.length + 1 + 4 + 8 + 32 + 1 + 4 + 2 + 1 + 4 + if (isVideo) 20 else 0) {
+                putInt(1); putInt(index + 1); putShort(1); putInt(name.length + 1); put(name.toByteArray()); put(0)
+                putInt(format); putLong(size.toLong()); put(ByteArray(32)); put(0)
+                putInt(2); put(1); put(0); put(0); putInt(if (isVideo) 1 else 0)
+            }
+        }
+        return littleEndian(16) { putShort(1); putShort(0); putLong(1_700_000_000_000); putInt(chosen.size) } + entries.fold(ByteArray(0)) { all, entry -> all + entry }
+    }
+
     fun openSocket() = Socket(server.inetAddress, server.localPort)
 
     fun dropConnection() {
@@ -96,6 +113,7 @@ internal class FakeCamera(
 
             0x923d -> sendData(id, content.copyOfRange(parameters[2], parameters[2] + parameters[4]))
             0x923e -> sendData(id, byteArrayOf(1, 2, 3))
+            0x923f -> sendData(id, chosenContents())
             0x9216 -> return respond(id, OK, vendorVersion)
             0x9215 -> sendData(id, littleEndian(51) {
                 putInt(12); putInt(35); putInt(0); putShort(2); putShort(0)
@@ -142,7 +160,7 @@ internal class FakeCamera(
     private fun deviceInfo() = ByteArray(8) + byteArrayOf(2, 65, 0, 0, 0) + ByteArray(2) +
         codes(
             0x1001, 0x1002, 0x9201, 0x9202, 0x9205, 0x9207, 0x9209, 0x9210, 0x9216,
-            0x923a, 0x923b, 0x923c, 0x923d, 0x923e, 0x9215, 0x921a, 0x921b,
+            0x923a, 0x923b, 0x923c, 0x923d, 0x923e, 0x923f, 0x9215, 0x921a, 0x921b,
         ) + ByteArray(5)
 
     private fun description() = "<root><av:X_ScalarWebAPI_LiveView_URL xmlns:av=\"a\">$LIVE_VIEW_URL</av:X_ScalarWebAPI_LiveView_URL></root>".toByteArray()
@@ -150,7 +168,7 @@ internal class FakeCamera(
     private fun imaging() = "<root><X_ServerVersion>$serverVersion</X_ServerVersion></root>".toByteArray()
 
     private fun extendedInfo() = ByteArray(2) + codes(0xd12b, 0xd278) + codes(
-        0xd2c1, 0xd2c2, 0xd2c8, 0xd2dd, 0xd2e4, 0xd308, 0xd312, 0xd313,
+        0xd2c1, 0xd2c2, 0xd2c8, 0xd2dd, 0xd2e4, 0xd308, 0xd30f, 0xd310, 0xd312, 0xd313,
     )
 
     private fun properties(): ByteArray {
@@ -161,6 +179,8 @@ internal class FakeCamera(
             property(0xd25b, 1, 1),
             property(0xd25d, 5, 0x02010032),
             property(0xd00b, 5, 70_000),
+            property(0xd1d8, 1, if (chosen.isEmpty()) 0 else 1),
+            property(0xd1d9, 1, 2),
             property(0xd25c, 5, 1_400),
             property(0xd0d9, 1, 2, isSettable = true, options = listOf(1, 2)),
             property(0xd213, 1, 2),

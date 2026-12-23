@@ -132,11 +132,13 @@ class CameraRepository(
         importer.add(client, it)
     }
 
+    private val chosenPhotos = ChosenPhotos(client, importer.state, { importer.add(client, it) }, importer::cancel)
+
     private val isMatching = MutableStateFlow(false)
 
     /** True while the card is in use, when live view has to wait. */
     val isCardBusy: Flow<Boolean> =
-        combine(importer.state, autoImporter.isReading, isMatching) { state, isReading, isMatching -> state.isRunning || isReading || isMatching }
+        combine(importer.state, autoImporter.isReading, isMatching, chosenPhotos.isTaking) { state, isReading, isMatching, isTaking -> state.isRunning || isReading || isMatching || isTaking }
 
     val discovery: CameraDiscovery = object : CameraDiscovery {
         private val brands = listOf(SonyCameraDiscovery(context), GoProDiscovery(context), BlackmagicDiscovery(context))
@@ -175,6 +177,7 @@ class CameraRepository(
     init {
         background.begin()
         scope.launch { autoImporter.run() }
+        scope.launch { chosenPhotos.run() }
         scope.launch { takes.run(client.state, client.status) }
         scope.launch { TransferNotifier(context).run(importer.state) }
         scope.launch {

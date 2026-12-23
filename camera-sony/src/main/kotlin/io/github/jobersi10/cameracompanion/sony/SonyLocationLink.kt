@@ -6,16 +6,23 @@ import android.content.Context
 import android.location.Location
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.link.GattClient
 import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.protocol.locationPacket
+import io.github.jobersi10.cameracompanion.sony.protocol.parseWantsToSend
 import io.github.jobersi10.cameracompanion.sony.protocol.wantsTimeZone
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -28,13 +35,13 @@ class SonyLocationLink(private val context: Context) {
      * Runs until cancelled, waiting for the camera whenever it is off or out of range. With [awaitCamera], it only
      * tries once that returns. Otherwise it also links to cameras that are off, because their Bluetooth stays on.
      */
-    suspend fun run(deviceId: String, position: StateFlow<Location?>, awaitCamera: (suspend () -> Unit)? = null, onLinked: (Boolean) -> Unit) {
+    suspend fun run(deviceId: String, position: StateFlow<Location?>, awaitCamera: (suspend () -> Unit)? = null, onWantsToSend: (Boolean) -> Unit = {}, onLinked: (Boolean) -> Unit) {
         while (true) {
             awaitCamera?.invoke()
             try {
                 context.requireBluetoothPermissions()
                 val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, isPatient = awaitCamera == null, onLinked)
+                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, isPatient = awaitCamera == null, onWantsToSend, onLinked)
             } catch (error: CameraException) {
                 Log.w(TAG, "Location link ended: ${error.failure}")
             } finally {
@@ -44,35 +51,48 @@ class SonyLocationLink(private val context: Context) {
         }
     }
 
-    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, isPatient: Boolean, onLinked: (Boolean) -> Unit) {
+    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, isPatient: Boolean, onWantsToSend: (Boolean) -> Unit, onLinked: (Boolean) -> Unit) {
         sonyGatt(context, device).use { gatt ->
             gatt.connect(waitForDevice = isPatient)
-            // From here on the phone needs to know where it is.
-            onLinked(true)
-            // Older cameras lack these two switches and accept positions straight away.
-            gatt.write(LOCK, ENABLE)
-            gatt.write(TRANSFER, ENABLE)
-            try {
-                val includeZone = wantsTimeZone(gatt.read(FEATURES))
-                gatt.saveBattery()
-                var failures = 0
-                while (failures < MAX_FAILURES) {
-                    val fix = position.filterNotNull().first()
-                    val packet =
-                        locationPacket(fix.latitude, fix.longitude, Instant.now(), ZoneId.systemDefault(), includeZone)
-                    if (gatt.write(LOCATION, packet)) {
-                        failures = 0
-                    } else {
-                        failures++
-                    }
-                    delay(INTERVAL_MILLIS)
+            coroutineScope {
+                // While it is connected, the camera does not announce this to everybody.
+                val sending = launch(start = CoroutineStart.UNDISPATCHED) { gatt.messages(WANTS_TO_SEND).mapNotNull(::parseWantsToSend).distinctUntilChanged().collect { onWantsToSend(it) } }
+                try {
+                    sendPositions(gatt, position, onLinked)
+                } finally {
+                    sending.cancel()
                 }
-            } finally {
-                withContext(NonCancellable) {
-                    withTimeoutOrNull(RELEASE_TIMEOUT_MILLIS) {
-                        gatt.write(TRANSFER, DISABLE)
-                        gatt.write(LOCK, DISABLE)
-                    }
+            }
+        }
+    }
+
+    private suspend fun sendPositions(gatt: GattClient, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
+        // From here on the phone needs to know where it is.
+        onLinked(true)
+        // Older cameras lack these two switches and accept positions straight away.
+        gatt.write(LOCK, ENABLE)
+        gatt.write(TRANSFER, ENABLE)
+        try {
+            val includeZone = wantsTimeZone(gatt.read(FEATURES))
+            if (gatt.has(WANTS_TO_SEND)) gatt.listen(WANTS_TO_SEND, true)
+            gatt.saveBattery()
+            var failures = 0
+            while (failures < MAX_FAILURES) {
+                val fix = position.filterNotNull().first()
+                val packet =
+                    locationPacket(fix.latitude, fix.longitude, Instant.now(), ZoneId.systemDefault(), includeZone)
+                if (gatt.write(LOCATION, packet)) {
+                    failures = 0
+                } else {
+                    failures++
+                }
+                delay(INTERVAL_MILLIS)
+            }
+        } finally {
+            withContext(NonCancellable) {
+                withTimeoutOrNull(RELEASE_TIMEOUT_MILLIS) {
+                    gatt.write(TRANSFER, DISABLE)
+                    gatt.write(LOCK, DISABLE)
                 }
             }
         }
@@ -80,6 +100,7 @@ class SonyLocationLink(private val context: Context) {
 
     private companion object {
         const val TAG = "SonyLocation"
+        const val WANTS_TO_SEND = 0xcc03
         const val LOCATION = 0xdd11
         const val FEATURES = 0xdd21
         const val LOCK = 0xdd30

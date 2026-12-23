@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.sony.protocol
 
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.MediaKind
@@ -12,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -238,6 +240,40 @@ class SonySessionTest {
             assertEquals("On", session.status.value.settings.single { it.kind == SettingKind.Stabilization }.current.label)
             assertEquals(null, zoomPlace(0))
         }
+    }
+
+    @Test
+    fun `photos chosen on the camera are taken, and the camera is told when it is over`() = test {
+        val fake = FakeCamera()
+        fake.chosen = listOf(Triple("DCIM/100MSDCF/A.JPG", 0x3801, 500), Triple("DCIM/100MSDCF/B.HIF", 0xb110, 700), Triple("C.MP4", 0xb982, 900), Triple("C.XML", 0xba82, 90))
+        val session = open(fake)
+        session.withStatus {
+            assertTrue(session.status.value.hasChosenPhotos)
+            fake.log.clear()
+            var taken = emptyList<CameraFile>()
+            assertTrue(session.takeChosenPhotos({}) { taken = it })
+            assertEquals(listOf("A.JPG", "B.HIF", "C.MP4"), taken.map { it.name })
+            assertEquals(listOf(500L, 700L, 900L), taken.map { it.size })
+            // The same number as in the catalogue: slot, file, photo.
+            assertEquals((1L shl 56) or (1L shl 32) or 1L, taken.first().id)
+            assertEquals(
+                listOf("9207(d30f,1):0200", "923f()", "9207(d310,1):0200", "9207(d310,1):0100", "9207(d30f,1):0100"),
+                fake.log.filter { "d30f" in it || "d310" in it || "923f" in it },
+            )
+        }
+    }
+
+    @Test
+    fun `stopping on the camera stops taking photos, and nothing chosen takes nothing`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        assertFalse(session.takeChosenPhotos({}) { error("There is nothing") })
+        fake.chosen = listOf(Triple("A.JPG", 0x3801, 500))
+        assertFalse(session.takeChosenPhotos({}) {
+            fake.stopOnCamera()
+            awaitCancellation()
+        })
+        assertEquals("9207(d30f,1):0100", fake.log.last())
     }
 
     @Test

@@ -15,6 +15,8 @@ import androidx.core.content.IntentCompat
 import io.github.jobersi10.cameracompanion.link.hasBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.isCameraSwitchedOn
 import io.github.jobersi10.cameracompanion.sony.switchedOnFilters
+import io.github.jobersi10.cameracompanion.sony.isCameraWantingToSend
+import io.github.jobersi10.cameracompanion.sony.wantsToSendFilters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -44,26 +46,32 @@ class CameraWatch(private val context: Context) {
             Log.i(TAG, "Watching the simple way: $result")
             scanner.startScan(switchedOnFilters(), settings(ScanSettings.CALLBACK_TYPE_ALL_MATCHES), target())
         }
+        scanner.stopScan(target(SENDING))
+        val sending = scanner.startScan(wantsToSendFilters(), settings(ScanSettings.CALLBACK_TYPE_FIRST_MATCH or ScanSettings.CALLBACK_TYPE_MATCH_LOST), target(SENDING))
+        if (sending != 0) Log.i(TAG, "Not watching for cameras that want to send: $sending")
     }
 
     fun stop() {
         scanner?.stopScan(target())
+        scanner?.stopScan(target(SENDING))
         mutablePresent.value = emptySet()
     }
 
     private fun settings(type: Int) = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).setCallbackType(type).build()
 
     /** Android writes the results into it, so it has to be changeable. */
-    private fun target() = PendingIntent.getBroadcast(
-        context, 0, Intent(context, CameraSeenReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    private fun target(search: Int = 0) = PendingIntent.getBroadcast(
+        context, search, Intent(context, CameraSeenReceiver::class.java).putExtra(EXTRA_SENDING, search == SENDING), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
     )
 
     /** Returns true if it was not there before. */
     fun note(id: String): Boolean = (id !in present.value).also { mutablePresent.update { it + id } }
     fun forget(id: String) = mutablePresent.update { it - id }
 
-    private companion object {
-        const val TAG = "CameraWatch"
+    companion object {
+        private const val TAG = "CameraWatch"
+        private const val SENDING = 1
+        const val EXTRA_SENDING = "sending"
     }
 }
 
@@ -74,6 +82,10 @@ class CameraSeenReceiver : BroadcastReceiver() {
         if (results.isEmpty()) return
         val isGone = intent.getIntExtra(BluetoothLeScannerExtras.TYPE, 0) == ScanSettings.CALLBACK_TYPE_MATCH_LOST
         val cameras = (context.applicationContext as CompanionApplication).cameras
+        if (intent.getBooleanExtra(CameraWatch.EXTRA_SENDING, false)) {
+            cameras.background.onWantsToSend(results.first().device.address, wantsToSend = !isGone && results.any { it.isCameraWantingToSend }, finished = goAsync()::finish)
+            return
+        }
         cameras.background.handle(
             seen = if (isGone) emptyList() else results.filter { it.isCameraSwitchedOn }.map { it.device.address }.distinct(),
             gone = if (isGone) results.map { it.device.address }.distinct() else emptyList(), finished = goAsync()::finish,

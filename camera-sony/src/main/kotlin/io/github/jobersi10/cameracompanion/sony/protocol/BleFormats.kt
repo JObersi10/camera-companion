@@ -3,43 +3,58 @@ package io.github.jobersi10.cameracompanion.sony.protocol
 internal const val SONY_COMPANY_ID = 0x012d
 internal val SONY_CAMERA_PREFIX = byteArrayOf(3, 0)
 
-internal class CameraAdvertisement(val isReadyToPair: Boolean, val isPoweredOn: Boolean)
+/** [wantsToSend] is set after photos were chosen on the camera to be sent. */
+internal class CameraAdvertisement(val isReadyToPair: Boolean, val isPoweredOn: Boolean, val wantsToSend: Boolean = false)
 
 /** [data] is the manufacturer record without its two company-ID bytes, as Android delivers it. */
 internal fun parseAdvertisement(data: ByteArray): CameraAdvertisement? {
     if (data.size < 6 || data[0] != SONY_CAMERA_PREFIX[0] || data[1] != SONY_CAMERA_PREFIX[1]) return null
     var readyToPair = false
     var poweredOn = false
+    var wantsToSend = false
     var offset = 6
     while (offset + 2 < data.size && data[offset].toInt() != 0) {
         val flags = data[offset + 1].toInt()
         when (data[offset].toInt()) {
             0x21 -> poweredOn = flags and 0x40 != 0
             0x22 -> readyToPair = flags and 0x40 != 0
+            0x23 -> wantsToSend = flags and 0x01 != 0
         }
         offset += 3
     }
-    return CameraAdvertisement(readyToPair, poweredOn)
+    return CameraAdvertisement(readyToPair, poweredOn, wantsToSend)
 }
 
 /**
  * Data and mask that match a camera which says that it is on. The mark can stand in any of the first places, so
  * there is one pattern for each.
  */
-internal fun switchedOnPatterns(): List<Pair<ByteArray, ByteArray>> = (0 until MARK_PLACES).map { place ->
+internal fun switchedOnPatterns() = patterns(tag = 0x21, flag = 0x40)
+
+/** The same for a camera that has photos to send, which were chosen on it. */
+internal fun wantsToSendPatterns() = patterns(tag = 0x23, flag = 0x01)
+
+private fun patterns(tag: Byte, flag: Byte): List<Pair<ByteArray, ByteArray>> = (0 until MARK_PLACES).map { place ->
     val mark = 6 + 3 * place
     val data = ByteArray(mark + 2)
     val mask = ByteArray(mark + 2)
     SONY_CAMERA_PREFIX.copyInto(data)
     mask.fill(-1, 0, SONY_CAMERA_PREFIX.size)
-    data[mark] = 0x21
+    data[mark] = tag
     mask[mark] = -1
-    data[mark + 1] = 0x40
-    mask[mark + 1] = 0x40
+    data[mark + 1] = flag
+    mask[mark + 1] = flag
     data to mask
 }
 
 private const val MARK_PLACES = 4
+
+/** What a connected camera says when photos were chosen on it to be sent. Null if it is about something else. */
+internal fun parseWantsToSend(data: ByteArray): Boolean? = if (data.size != 4 || data[1].toInt() != 0 || data[2].toInt() != 0) null else when (data[3].toInt()) {
+    1 -> false
+    2 -> true
+    else -> null
+}
 
 internal enum class CameraWifiState { Off, Starting, On, Stopping }
 

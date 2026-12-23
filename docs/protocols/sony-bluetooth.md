@@ -17,7 +17,7 @@ Cameras announce themselves with manufacturer data for company `0x012D`. After i
 |---|---|
 | `0x21` | `0x80` can be switched on over the air, `0x40` is on, `0x20` and `0x10` Wi-Fi handover supported and enabled |
 | `0x22` | `0x80` and `0x40` pairing supported and open, `0x20` and `0x10` location supported and enabled |
-| `0x23` | `0x80` remote control, `0x10` picture transfer, `0x02` transfer started on the camera |
+| `0x23` | `0x80` remote control, `0x10` picture transfer, `0x02` can send photos chosen on the camera, `0x01` wants to send some now 📖 |
 
 A camera goes on announcing itself while it is off, and accepts connections then too. To react to a camera being
 switched on, look at `0x40` of tag `0x21` 📖. `switchedOnPatterns` turns that into filters that the Bluetooth chip
@@ -37,6 +37,11 @@ They follow the form `8000XX00-XX00-FFFF-FFFF-FFFFFFFFFFFF`, where `XX` is:
 | `BB` | Another data channel, not used here |
 
 The names below, such as `CC08`, are the 16-bit numbers of characteristics.
+
+## Photos chosen on the camera 📖
+
+A connected camera does not announce itself. Subscribe to `CC03` instead: four bytes, of which the last is 2 when photos were
+chosen on it to be sent, and 1 when not. It then waits until its Wi-Fi is started.
 
 ## Starting the camera's Wi-Fi ✅
 

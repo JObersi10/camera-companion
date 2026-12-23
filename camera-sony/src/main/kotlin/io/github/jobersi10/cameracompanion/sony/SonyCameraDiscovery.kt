@@ -43,6 +43,7 @@ class SonyCameraDiscovery(private val context: Context) : CameraDiscovery {
                         ?: "Sony camera",
                     isPaired = result.device.bondState == BluetoothDevice.BOND_BONDED,
                     isReadyToPair = advertisement.isReadyToPair,
+                    wantsToSend = advertisement.wantsToSend,
                 )
                 trySend(found.values.toList())
             }

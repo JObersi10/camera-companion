@@ -39,6 +39,20 @@ class FormatsTest {
     }
 
     @Test
+    fun `tells when photos were chosen on the camera to be sent`() {
+        fun record(vararg marks: Int) = byteArrayOf(3, 0, 0x64, 0, 'E'.code.toByte(), '1'.code.toByte()) + marks.map { it.toByte() }.toByteArray()
+        fun matches(record: ByteArray) = wantsToSendPatterns().any { (data, mask) ->
+            record.size >= data.size && data.indices.all { data[it].toInt() and mask[it].toInt() == record[it].toInt() and mask[it].toInt() }
+        }
+        val waiting = record(0x21, 0x40, 0, 0x23, 0x93, 0, 0)
+        assertTrue(parseAdvertisement(waiting)!!.wantsToSend && matches(waiting))
+        // It could, but does not want to.
+        val quiet = record(0x21, 0x41, 0, 0x23, 0x92, 0, 0)
+        assertTrue(!parseAdvertisement(quiet)!!.wantsToSend && !matches(quiet))
+        assertEquals(listOf(true, false, null, null), listOf(byteArrayOf(3, 0, 0, 2), byteArrayOf(3, 0, 0, 1), byteArrayOf(3, 0, 1, 2), byteArrayOf(2)).map(::parseWantsToSend))
+    }
+
+    @Test
     fun `finds the wifi record among other status records`() {
         val status = parseWifiStatus(byteArrayOf(3, 0, 2, 9, 4, 0, 1, 2, 0))!!
         assertEquals(CameraWifiState.On, status.state)

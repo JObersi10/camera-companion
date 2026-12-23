@@ -778,6 +778,8 @@
     <string name="background_import_failed">The camera could not be read.</string>
     <string name="background_import_nothing">No new photos on the camera</string>
     <string name="channel_nearby">Camera nearby</string>
+    <string name="sending_body">Wants to send photos to this phone</string>
+    <string name="sending_receive">Receive</string>
     <string name="nearby_body">Your camera is on</string>
     <string name="nearby_gone">Your camera is off or away</string>
     <string name="nearby_import">Import new</string>

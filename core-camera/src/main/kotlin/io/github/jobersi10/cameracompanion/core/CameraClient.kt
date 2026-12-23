@@ -8,6 +8,8 @@ data class CameraDevice(
     val name: String,
     val isPaired: Boolean = false,
     val isReadyToPair: Boolean = false,
+    /** Photos were chosen on it to be sent. */
+    val wantsToSend: Boolean = false,
 )
 
 enum class ConnectionStep { FindingCamera, Pairing, StartingWifi, JoiningWifi, OpeningSession }
@@ -104,6 +106,12 @@ interface CameraClient : CameraLibrary {
 
     /** Zooms in with 1 and out with -1 until it is called with 0. */
     suspend fun zoom(direction: Int): Boolean = false
+
+    /**
+     * Takes the photos that were chosen on the camera. [receive] gets them and returns once they are on the phone. It is
+     * cancelled when the user stops the transfer on the camera. False if there was nothing to take.
+     */
+    suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit): Boolean = false
 
     /** Sets the camera to this phone's time over the open connection. False when that is impossible. */
     suspend fun setClock(): Boolean = false

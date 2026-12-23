@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
@@ -160,7 +161,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** Scans only while a screen shows the result. */
     val search = searchRequests.flatMapLatest {
+        var sending = emptySet<String>()
         repository.discovery.discover()
+            .onEach { cameras ->
+                val now = cameras.filter { it.isPaired && it.wantsToSend }.map { it.id }.toSet()
+                (now - sending).forEach { repository.background.onWantsToSend(it, wantsToSend = true) }
+                (sending - now).forEach { repository.background.onWantsToSend(it, wantsToSend = false) }
+                sending = now
+            }
             .map { SearchState(cameras = it) }
             .catch { error ->
                 if (error !is CameraException) throw error

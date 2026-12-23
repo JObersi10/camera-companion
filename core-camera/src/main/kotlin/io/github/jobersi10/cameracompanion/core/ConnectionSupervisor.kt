@@ -5,7 +5,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Runs [session] until it ends, reconnecting once after a drop and then leaving it to the user. A first connection that never
- * succeeded is not retried, because the user is watching and can act on the reason.
+ * succeeded is only tried again when the camera refused, because the user is watching and can act on any other reason.
  */
 class ConnectionSupervisor(
     private val maxAttempts: Int = 1,
@@ -31,7 +31,9 @@ class ConnectionSupervisor(
             } catch (error: CameraException) {
                 error.failure
             }
-            if (!everConnected || !failure.isRetryable || attempt >= maxAttempts) {
+            // A camera that still holds an earlier connection throws the phone out once, and takes it back right after.
+            val isWorthAnother = everConnected || failure == CameraFailure.CameraRefused
+            if (!isWorthAnother || !failure.isRetryable || attempt >= maxAttempts) {
                 publish(ConnectionState.Failed(device, failure))
                 return
             }

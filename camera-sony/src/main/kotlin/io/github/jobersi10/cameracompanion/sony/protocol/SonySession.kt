@@ -63,6 +63,7 @@ internal object Operation {
     const val GET_CONTENTS_LIST = 0x923c
     const val GET_CONTENT_DATA = 0x923d
     const val GET_COMPRESSED_CONTENT = 0x923e
+    const val GET_CHOSEN_CONTENTS = 0x923f
 }
 
 private object Control {
@@ -73,6 +74,10 @@ private object Control {
     const val TOUCH_FOCUS = 0xd2e4
     const val CANCEL_TOUCH_FOCUS = 0xd2e5
     const val WIFI_POWER_OFF = 0xd2e8
+
+    /** The first reserves the card for a transfer that was started on the camera, the second begins and ends it. */
+    const val CHOSEN_TRANSFER_ENABLE = 0xd30f
+    const val CHOSEN_TRANSFER = 0xd310
     const val WIFI_DIRECT_OFF = 0xd308
     const val POSTVIEW_ENABLE = 0xd312
     const val LIVE_VIEW_ENABLE = 0xd313
@@ -83,6 +88,7 @@ private object EventCode {
     const val SONY_CAPTURE_COMPLETE = 0xc206
     const val PROPERTIES_CHANGED = 0xc203
     const val UPLOAD_RESULT = 0xc214
+    const val CHOSEN_TRANSFER_CHANGED = 0xc235
     const val NAMES_CHANGED = 0xc20f
 }
 
@@ -311,6 +317,50 @@ internal class SonySession private constructor(
         library.download(file, offset, write)
     }
 
+    /** See [io.github.jobersi10.cameracompanion.core.CameraClient.takeChosenPhotos]. */
+    suspend fun takeChosenPhotos(log: (String) -> Unit, receive: suspend (List<CameraFile>) -> Unit): Boolean {
+        if (Operation.GET_CHOSEN_CONTENTS !in operations || !supportsControl(Control.CHOSEN_TRANSFER_ENABLE) || !supportsControl(Control.CHOSEN_TRANSFER)) return false
+        awaitLiveViewEnd()
+        var hasBegun = false
+        try {
+            if (!control(Control.CHOSEN_TRANSFER_ENABLE, down = true).isOk) return false.also { log("The camera does not want to send now") }
+            // The list is there once the card is reserved. Cameras that never say so may still have it.
+            withTimeoutOrNull(RESERVE_MILLIS) {
+                while (properties[Property.CHOSEN_TRANSFER_STATE]?.number != RESERVED) {
+                    delay(100)
+                    refreshProperties(onlyChanged = true)
+                }
+            } ?: log("The camera did not say that it is ready to send")
+            val reply = connection.transact(Operation.GET_CHOSEN_CONTENTS)
+            if (!reply.isOk) return false.also { log("No list of chosen photos: ${reply.code.toString(16)}") }
+            val files = reply.data?.let(::parseChosenContents).orEmpty()
+            log("${files.size} files were chosen on the camera")
+            if (files.isEmpty()) return false
+            return coroutineScope {
+                val receiving = async(start = CoroutineStart.LAZY) { receive(files) }
+                val watching = launch(start = CoroutineStart.UNDISPATCHED) {
+                    connection.events.first { it.code == EventCode.CHOSEN_TRANSFER_CHANGED && it.parameters.firstOrNull() == STOPPED_ON_CAMERA }
+                    log("Stopped on the camera")
+                    receiving.cancel()
+                }
+                hasBegun = true
+                control(Control.CHOSEN_TRANSFER, down = true)
+                receiving.join()
+                watching.cancel()
+                !receiving.isCancelled
+            }
+        } finally {
+            // Whatever happened, the camera must not wait for this phone any longer.
+            withContext(NonCancellable) {
+                try {
+                    if (hasBegun) control(Control.CHOSEN_TRANSFER, down = false)
+                    control(Control.CHOSEN_TRANSFER_ENABLE, down = false)
+                } catch (_: IOException) {
+                }
+            }
+        }
+    }
+
     private suspend fun awaitLiveViewEnd() = liveViewLock.withLock { }
 
     suspend fun capture(): CaptureResult {
@@ -521,6 +571,9 @@ internal class SonySession private constructor(
         private const val HOLD_LIMIT_MILLIS = 60_000L
         private const val MAX_UPLOAD = 4L * 1024 * 1024
         private const val UPLOAD_RESULT_MILLIS = 30_000L
+        private const val RESERVE_MILLIS = 5_000L
+        private const val RESERVED = 2L
+        private const val STOPPED_ON_CAMERA = 2
         private const val DIGITAL_IMAGING_FILE = 2
 
         /** The camera only accepts Sony operations after this exact sequence. */

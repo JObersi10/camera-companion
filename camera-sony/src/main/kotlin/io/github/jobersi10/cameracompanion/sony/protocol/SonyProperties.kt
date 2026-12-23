@@ -27,6 +27,8 @@ internal object Property {
     const val ZOOM_AVAILABLE = 0xd25b
     const val ZOOM_PLACE = 0xd25d
     const val FOCAL_LENGTH = 0xd00b
+    const val CHOSEN_LIST_READY = 0xd1d8
+    const val CHOSEN_TRANSFER_STATE = 0xd1d9
     const val ZOOM_SCALE = 0xd25c
     val ABOUT_LENS = listOf(FOCAL_LENGTH, 0xd029, 0xd193, 0xd214, ZOOM_AVAILABLE, ZOOM_SCALE, ZOOM_PLACE, 0xd25f, 0xd260, 0xe040, 0xe041)
     const val PHOTOS_LEFT = 0xd249
@@ -134,6 +136,7 @@ internal fun Map<Int, SonyProperty>.toStatus(lookNames: Map<Long, String> = empt
     // In thousandths of a millimetre. Small numbers are percent, which some lenses are set to.
     focalLength = number(Property.FOCAL_LENGTH)?.takeIf { it in 3_000..2_000_000 }?.let { it / 1000f },
     zoomScale = number(Property.ZOOM_SCALE)?.takeIf { it in 1_000..64_000 }?.let { it / 1000f },
+    hasChosenPhotos = number(Property.CHOSEN_LIST_READY) == 1L,
 )
 
 /**

@@ -59,6 +59,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
             combine(preferences.backgroundMode, repository.knownCameras.map { list -> list.any { it.canBeWatched } }) { mode, hasCameras -> mode == BackgroundMode.Dynamic && hasCameras }
                 .distinctUntilChanged().collect { if (it) watch.start() else watch.stop() }
         }
+        scope.launch { repository.client.state.collect { if (!it.isOver) notifier.clearSending() } }
         val visible = isVisible ?: return
         scope.launch {
             combine(preferences.backgroundMode, visible) { mode, isShown -> mode to isShown }.distinctUntilChanged().collectLatest { (mode, isShown) ->
@@ -103,6 +104,19 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
                 if (isRestart && preferences.backgroundMode.first() == BackgroundMode.Always && preferences.locationCameras.first().isNotEmpty() && canLocateInBackground(context)) {
                     start(Intent(context, GpsTaggingService::class.java))
                 }
+            } finally {
+                finished()
+            }
+        }
+    }
+
+    /** Photos were chosen on the camera to be sent, or not any more. It waits for the phone before it starts its Wi-Fi. */
+    fun onWantsToSend(id: String, wantsToSend: Boolean, finished: () -> Unit = {}) {
+        scope.launch {
+            try {
+                val camera = repository.knownCameras.first().find { it.id == id }
+                // Once connected, the photos come by themselves.
+                if (wantsToSend && camera != null && repository.client.state.value.isOver) notifier.wantsToSend(camera) else notifier.clearSending()
             } finally {
                 finished()
             }

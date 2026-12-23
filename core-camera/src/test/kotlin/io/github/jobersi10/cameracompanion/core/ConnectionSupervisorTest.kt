@@ -22,6 +22,17 @@ class ConnectionSupervisorTest {
     }
 
     @Test
+    fun `a camera that throws the phone out at first is tried once more`() = runTest {
+        var calls = 0
+        ConnectionSupervisor().run(camera, states::add) {
+            calls++
+            throw CameraException(CameraFailure.CameraRefused, "still busy")
+        }
+        assertEquals(2, calls)
+        assertEquals(ConnectionState.Failed(camera, CameraFailure.CameraRefused), states.last())
+    }
+
+    @Test
     fun `dropped connection reconnects and resets the attempt count`() = runTest {
         var calls = 0
         ConnectionSupervisor(maxAttempts = 2).run(camera, states::add) { onConnected ->
