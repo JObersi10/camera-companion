@@ -1,0 +1,227 @@
+package io.github.jobersi10.cameracompanion.sony.protocol
+
+import java.io.ByteArrayInputStream
+import java.io.Closeable
+import java.io.DataInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.SequenceInputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
+
+/** A scripted PTP/IP camera on localhost. It follows the documented sequence, not a real camera's timing. */
+internal class FakeCamera(
+    private val serverVersion: String = "4.00",
+    private val vendorVersion: Int = 310,
+    private val photoEvent: Boolean = true,
+    private val refuse: Set<Int> = emptySet(),
+    private val dropOnFullPress: Boolean = false,
+    private val hasCard: Boolean = true,
+    private val shots: List<FakeShot> = emptyList(),
+) : Closeable {
+    private val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+    private lateinit var commandSocket: Socket
+    private lateinit var eventSocket: Socket
+
+    /** Every operation as "code(parameters)" plus ":data" for data-out, in hexadecimal. */
+    val log = CopyOnWriteArrayList<String>()
+    val probeAnswered = CountDownLatch(1)
+
+    init {
+        thread(isDaemon = true) {
+            try {
+                commandSocket = server.accept()
+                val commands = DataInputStream(commandSocket.getInputStream())
+                check(commands.readPacket().type == PacketType.INIT_COMMAND_REQUEST)
+                commandSocket.send(PacketType.INIT_COMMAND_ACK, littleEndian(26) { putInt(77) })
+                eventSocket = server.accept()
+                val events = DataInputStream(eventSocket.getInputStream())
+                check(events.readPacket().reader().getInt() == 77)
+                eventSocket.send(PacketType.INIT_EVENT_ACK, ByteArray(0))
+                eventSocket.send(PacketType.PROBE_REQUEST, ByteArray(0))
+                thread(isDaemon = true) {
+                    try {
+                        if (events.readPacket().type == PacketType.PROBE_RESPONSE) probeAnswered.countDown()
+                    } catch (_: IOException) {
+                    }
+                }
+                while (true) serve(commands)
+            } catch (_: IOException) {
+            }
+        }
+    }
+
+    fun openSocket() = Socket(server.inetAddress, server.localPort)
+
+    fun dropConnection() {
+        commandSocket.close()
+        eventSocket.close()
+    }
+
+    private fun serve(commands: DataInputStream) {
+        val request = commands.readPacket().reader()
+        val hasData = request.getInt() == 2
+        val code = request.uint16()
+        val id = request.getInt()
+        val parameters = List(request.remaining() / 4) { request.getInt() }
+        var entry = "%x(%s)".format(code, parameters.joinToString(",") { "%x".format(it) })
+        if (hasData) {
+            check(commands.readPacket().type == PacketType.START_DATA)
+            val data = commands.readPacket().body.drop(4)
+            entry += ":" + data.joinToString("") { "%02x".format(it) }
+        }
+        log += entry
+        if (code in refuse) return respond(id, 0x2005)
+        if (dropOnFullPress && entry == "9207(d2c2,1):0200") return dropConnection()
+        when (code) {
+            0x1001 -> sendData(id, deviceInfo())
+            0x923a -> sendData(id, if (parameters[0] == 1) description() else imaging())
+            0x9201 -> sendData(id, ByteArray(8))
+            0x9202 -> sendData(id, extendedInfo())
+            0x9209 -> sendData(id, properties())
+            0x923b -> sendData(id, littleEndian(4 + 8 * shots.size) {
+                putInt(shots.size)
+                shots.forEach { putLong(it.takenAt) }
+            })
+
+            0x923c -> {
+                val from = (parameters[0].toLong() and 0xffffffffL) or (parameters[1].toLong() shl 32)
+                sendData(id, contents(shots.filter { it.takenAt >= from }.sortedBy { it.takenAt }.take(parameters[2])))
+            }
+
+            0x923d -> sendData(id, content.copyOfRange(parameters[2], parameters[2] + parameters[4]))
+            0x923e -> sendData(id, byteArrayOf(1, 2, 3))
+            0x9216 -> return respond(id, OK, vendorVersion)
+        }
+        respond(id, OK)
+        if (photoEvent && code == 0x9207 && parameters[0] == 0xd2c2 && entry.endsWith("0200")) {
+            eventSocket.send(PacketType.EVENT, littleEndian(6) { putShort(0xc206.toShort()); putInt(0) })
+        }
+    }
+
+    private fun respond(id: Int, code: Int, vararg parameters: Int) =
+        commandSocket.send(PacketType.OPERATION_RESPONSE, littleEndian(6 + 4 * parameters.size) {
+            putShort(code.toShort())
+            putInt(id)
+            parameters.forEach(::putInt)
+        })
+
+    /** Splits the payload across packets, as a real transfer does. */
+    private fun sendData(id: Int, data: ByteArray) {
+        commandSocket.send(PacketType.START_DATA, littleEndian(12) { putInt(id); putLong(data.size.toLong()) })
+        val half = data.size / 2
+        commandSocket.send(PacketType.DATA, littleEndian(4 + half) { putInt(id); put(data, 0, half) })
+        commandSocket.send(PacketType.END_DATA, littleEndian(4 + data.size - half) {
+            putInt(id)
+            put(data, half, data.size - half)
+        })
+    }
+
+    private fun Socket.send(type: Int, body: ByteArray) = getOutputStream().writePacket(PtpIpPacket(type, body))
+
+    private fun codes(vararg codes: Int) = littleEndian(4 + 2 * codes.size) {
+        putInt(codes.size)
+        codes.forEach { putShort(it.toShort()) }
+    }
+
+    private fun deviceInfo() = ByteArray(8) + byteArrayOf(2, 65, 0, 0, 0) + ByteArray(2) +
+        codes(
+            0x1001, 0x1002, 0x9201, 0x9202, 0x9205, 0x9207, 0x9209, 0x9210, 0x9216,
+            0x923a, 0x923b, 0x923c, 0x923d, 0x923e,
+        ) + ByteArray(5)
+
+    private fun description() = "<root><av:X_ScalarWebAPI_LiveView_URL xmlns:av=\"a\">$LIVE_VIEW_URL</av:X_ScalarWebAPI_LiveView_URL></root>".toByteArray()
+
+    private fun imaging() = "<root><X_ServerVersion>$serverVersion</X_ServerVersion></root>".toByteArray()
+
+    private fun extendedInfo() = ByteArray(2) + codes(0xd12b, 0xd278) + codes(
+        0xd2c1, 0xd2c2, 0xd2c8, 0xd2e4, 0xd308, 0xd312, 0xd313,
+    )
+
+    private fun properties(): ByteArray {
+        val entries = listOf(
+            property(0xd12b, 1, 1),
+            property(0xd1d4, 1, if (hasCard) 1 else 0),
+            property(0xd284, 1, 1),
+            property(0xd213, 1, 2),
+            property(0x500a, 3, 2),
+            property(0xd218, 1, 64),
+            property(0x5007, 3, 280, isSettable = true, options = listOf(280, 400)),
+            property(0xd21e, 5, 0xffffff, isSettable = true, options = listOf(0xffffff, 800, 0x01000320)),
+        )
+        return littleEndian(8) { putLong(entries.size.toLong()) } + entries.reduce(ByteArray::plus)
+    }
+
+    /** PTP types used here: 1 is a signed byte, 3 a 16-bit and 5 a 32-bit number. */
+    private fun property(
+        code: Int, type: Int, value: Int, isSettable: Boolean = false, options: List<Int> = emptyList(),
+    ): ByteArray {
+        val size = 1 shl ((type - 1) / 2)
+        fun encoded(number: Int) = ByteArray(size) { (number shr (8 * it)).toByte() }
+        val form = if (options.isEmpty()) byteArrayOf(0) else {
+            val list = littleEndian(2) { putShort(options.size.toShort()) } + options.map(::encoded).reduce(ByteArray::plus)
+            byteArrayOf(2) + list + list
+        }
+        return littleEndian(6) {
+            putShort(code.toShort())
+            putShort(type.toShort())
+            put(if (isSettable) 1 else 0)
+            put(1)
+        } + encoded(0) + encoded(value) + form
+    }
+
+    private fun contents(page: List<FakeShot>): ByteArray =
+        ByteArray(140) + littleEndian(8) { putInt(1); putInt(page.size) } +
+            page.map(::shot).fold(ByteArray(0), ByteArray::plus)
+
+    private fun shot(shot: FakeShot): ByteArray = littleEndian(28) { putInt(1); putInt(shot.id) } +
+        littleEndian(32) { putLong(0); putLong(0); putLong(shot.takenAt); putLong(0) } +
+        ByteArray(12) + littleEndian(6) { putInt(2) } + littleEndian(4) { putInt(shot.files.size) } +
+        shot.files.map { (fileId, format, path) ->
+            littleEndian(8) { putShort(fileId.toShort()); putShort(0); putInt(path.length + 1) } +
+                path.toByteArray() + ByteArray(1) + littleEndian(12) { putInt(format); putLong(content.size.toLong()) } +
+                ByteArray(32) + littleEndian(4) { putInt(1) } + ByteArray(8) + ByteArray(8)
+        }.reduce(ByteArray::plus)
+
+    override fun close() {
+        server.close()
+        if (::commandSocket.isInitialized) commandSocket.close()
+        if (::eventSocket.isInitialized) eventSocket.close()
+    }
+
+    companion object {
+        /** The bytes of every file on the card, larger than one download chunk. */
+        val content = ByteArray(5_000_000) { (it * 31).toByte() }
+
+        const val LIVE_VIEW_URL = "http://127.0.0.1:60152/liveview.JPG?a=1&amp;b=2"
+        private const val OK = 0x2001
+
+        /** Like a real preview, the stream stays open and silent after the last frame until closed. */
+        fun liveViewStream(vararg images: ByteArray): InputStream = SequenceInputStream(frames(*images), SilentStream())
+
+        private fun frames(vararg images: ByteArray) = ByteArrayInputStream(
+            images.fold(ByteArray(0)) { all, image ->
+                all + littleEndian(16) { putInt(24); putInt(image.size); putInt(24 + image.size); putInt(3) } +
+                    ByteArray(8) + image + ByteArray(3)
+            },
+        )
+    }
+}
+
+private class SilentStream : InputStream() {
+    private val closed = CountDownLatch(1)
+
+    override fun read(): Int {
+        closed.await()
+        throw IOException("Stream closed")
+    }
+
+    override fun close() = closed.countDown()
+}
+
+/** [files] holds Sony's file ID, format code and path. */
+internal class FakeShot(val id: Int, val takenAt: Long, val files: List<Triple<Int, Int, String>>)

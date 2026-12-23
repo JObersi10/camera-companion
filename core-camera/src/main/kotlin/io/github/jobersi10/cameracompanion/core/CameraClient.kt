@@ -1,0 +1,87 @@
+package io.github.jobersi10.cameracompanion.core
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+data class CameraDevice(
+    val id: String,
+    val name: String,
+    val isPaired: Boolean = false,
+    val isReadyToPair: Boolean = false,
+)
+
+enum class ConnectionStep { FindingCamera, Pairing, StartingWifi, JoiningWifi, OpeningSession }
+
+data class CameraCapabilities(
+    val canCapture: Boolean,
+    val canLiveView: Boolean,
+    val canRecord: Boolean = false,
+    val canImport: Boolean = false,
+)
+
+sealed interface ConnectionState {
+    data object Disconnected : ConnectionState
+    data class Connecting(val device: CameraDevice, val step: ConnectionStep) : ConnectionState
+    data class Connected(val device: CameraDevice, val capabilities: CameraCapabilities) : ConnectionState
+    data class Reconnecting(val device: CameraDevice, val attempt: Int, val maxAttempts: Int) : ConnectionState
+    data class Failed(val device: CameraDevice, val failure: CameraFailure) : ConnectionState
+}
+
+enum class CameraFailure(val isRetryable: Boolean) {
+    MissingPermission(false),
+    BluetoothOff(false),
+    WifiOff(false),
+    CameraNotFound(true),
+    PairingRejected(false),
+    NoMemoryCard(false),
+    WifiStartFailed(true),
+    WifiJoinRejected(false),
+    CameraRefused(true),
+    ConnectionLost(true),
+    Unsupported(false),
+}
+
+class CameraException(val failure: CameraFailure, message: String, cause: Throwable? = null) :
+    Exception(message, cause)
+
+enum class CaptureResult {
+    /** The camera reported that a photo was taken. */
+    Captured,
+
+    /** The shutter fired, but the camera has no usable memory card to save to. */
+    NotSaved,
+
+    /** The camera refused the command, so no photo was taken. */
+    Rejected,
+
+    /** The command may have reached the camera. Never retry this automatically. */
+    Uncertain,
+}
+
+/** One compressed preview frame, as received from the camera. */
+class LiveViewFrame(val jpeg: ByteArray)
+
+interface CameraDiscovery {
+    /** Scans while collected. Emits the cameras seen so far. */
+    fun discover(): Flow<List<CameraDevice>>
+}
+
+interface CameraClient : CameraLibrary {
+    val state: StateFlow<ConnectionState>
+    val status: StateFlow<CameraStatus>
+
+    fun connect(device: CameraDevice)
+    fun disconnect()
+    suspend fun capture(): CaptureResult
+
+    /** Preview runs while collected and ends when the connection does. */
+    fun liveView(): Flow<LiveViewFrame>
+
+    /** Returns false when the camera did not accept the change. */
+    suspend fun change(kind: SettingKind, option: SettingOption): Boolean
+
+    /** Focuses on a point of the live view, where both values run from 0 to 1. */
+    suspend fun focusAt(x: Float, y: Float): Boolean
+    suspend fun cancelFocus()
+    suspend fun setRecording(isRecording: Boolean): Boolean
+}

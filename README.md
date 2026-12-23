@@ -1,4 +1,4 @@
-# OpenAlpha *(working name — not finalized, see below)*
+# Sony camera companion for Android *(name to be decided)*
 
 An open-source Android companion for Sony mirrorless cameras: live camera
 monitoring and remote control, camera pairing/file import, and a standalone
@@ -9,22 +9,18 @@ fully offline, and the media viewer works with no camera connected at all.
 designed so other Sony Alpha bodies — and in principle other brands — can
 be added later without rewriting the app.
 
-> **Project status: Phase 0 (research), not yet buildable.** There is no
-> Android module tree yet. See `ROADMAP.md` for what phase this is and
-> `TECHNICAL_RESEARCH.md` for the feasibility research behind it. If
-> you're picking this project up fresh, read `NEXT_AGENT.md` first.
+> **Project status: working prototype.** Connecting, live view and the shutter
+> have worked on a real camera. Touch focus, camera settings, video and photo
+> import are built but not yet tried on one. See `ROADMAP.md`. If you're
+> picking this project up fresh, read `NEXT_AGENT.md` first.
 
-## Why "working name"
+## Project name
 
-"OpenAlpha" is a placeholder chosen during Phase 0 so the repo has *a*
-name rather than none — it hasn't been checked for trademark conflicts,
-package-name collisions, or app-store availability. Other candidates
-considered (none finalized): **AlphaBridge**, **Framewright**,
-**ShutterLink**, **LumaLink**. "Alpha" shows up in the names of several
-existing GPL-3.0 open-source Sony-camera projects this project's research
-is built on (`alpharemote`, `alpha-gps`, `AlphaWire`, `AlphaLoc`) — using it
-seems to be accepted community practice, but that's not the same as a
-cleared trademark check. Pick a real name before a public 1.0 release.
+Not chosen yet. The earlier placeholder was rejected by the project owner.
+Candidates still open: **AlphaBridge**, **Framewright**, **ShutterLink**,
+**LumaLink**. None has been checked for trademark conflicts, package-name
+collisions, or app-store availability; do that before a public 1.0 release.
+Until then the app is labelled "Camera Companion".
 
 ## Independent project — not affiliated with Sony
 
@@ -51,8 +47,7 @@ Sony code, assets, or SDK material is included — see `CONTRIBUTING.md`.
 
 ## Supported cameras
 
-Only the α6700 is targeted so far, and **no camera has been tested against
-this project's own code yet** (Phase 0 is research-only). See
+Only the α6700 is targeted so far, and testing has only just begun. See
 `CAMERA_COMPATIBILITY.md` for exactly what's confirmed vs. merely claimed
 by third-party prior art.
 
@@ -68,23 +63,33 @@ anywhere it hasn't been verified.
 
 ## Android requirements
 
-Not yet finalized — depends on the minimum SDK research the brief calls
-for, which hasn't been done yet (Phase 0 covered camera connectivity,
-decoding, and background-execution research, not a min-SDK survey). A
-reasonable starting point, to be confirmed: Android 10 (API 29) as a floor,
-since that's the first version with native platform HEIF decoding, which
-this project depends on; Android 14 (API 34)'s foreground-service-type
-requirement affects the background-connection design (see
-`TECHNICAL_RESEARCH.md` §5) regardless of the chosen minimum.
+Android 12 (API 31) or later on a 64-bit ARM phone, with Bluetooth LE and Wi-Fi.
 
 ## Build instructions
 
-Not applicable yet — no Gradle project exists. This will be filled in once
-Phase 1 scaffolding lands.
+Needs JDK 17 and the Android SDK with platform 36.1, NDK 28.2.13676358 and
+CMake 3.22.1. The first build downloads libheif and libde265. Set `ANDROID_HOME`, or
+put `sdk.dir` in `local.properties`.
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+The APK lands in `app/build/outputs/apk/release/`. It is optimised but signed
+with your local debug key, so it is for testing, not publishing.
+
+```bash
+./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :media:testReleaseUnitTest :app:testReleaseUnitTest :app:lintRelease
+```
 
 ## Installation instructions
 
-Not applicable yet — no releases exist.
+No releases yet. Build the APK and install it with
+`adb install -r app/build/outputs/apk/release/app-release.apk`.
+
+Every pull request and every change to `main` is also built on GitHub. Open the
+run under **Actions** and download `camera-companion-apk`. Each of those builds
+is signed with a temporary key, so uninstall the app before switching to one.
 
 ## Known limitations
 
@@ -98,9 +103,7 @@ See `TECHNICAL_RESEARCH.md` for the full, sourced list. The headline ones:
   Android devices — Sony's own support documentation says so.
 - XAVC HS (10-bit HEVC) video compatibility across Android hardware
   decoders is **untested** by this project.
-- No camera hardware has been available to this project during Phase 0;
-  every connectivity and decoding claim above is research-stage, not
-  verified against a real α6700 yet.
+- Most features have not been tried on a real camera yet.
 
 ## Contributing
 

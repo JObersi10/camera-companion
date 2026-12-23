@@ -1,0 +1,50 @@
+package io.github.jobersi10.cameracompanion.sony.protocol
+
+internal const val SONY_COMPANY_ID = 0x012d
+internal val SONY_CAMERA_PREFIX = byteArrayOf(3, 0)
+
+internal class CameraAdvertisement(val isReadyToPair: Boolean, val isPoweredOn: Boolean)
+
+/** [data] is the manufacturer record without its two company-ID bytes, as Android delivers it. */
+internal fun parseAdvertisement(data: ByteArray): CameraAdvertisement? {
+    if (data.size < 6 || data[0] != SONY_CAMERA_PREFIX[0] || data[1] != SONY_CAMERA_PREFIX[1]) return null
+    var readyToPair = false
+    var poweredOn = false
+    var offset = 6
+    while (offset + 2 < data.size && data[offset].toInt() != 0) {
+        val flags = data[offset + 1].toInt()
+        when (data[offset].toInt()) {
+            0x21 -> poweredOn = flags and 0x40 != 0
+            0x22 -> readyToPair = flags and 0x40 != 0
+        }
+        offset += 3
+    }
+    return CameraAdvertisement(readyToPair, poweredOn)
+}
+
+internal enum class CameraWifiState { Off, Starting, On, Stopping }
+
+internal class CameraWifiStatus(val state: CameraWifiState, val error: Int) {
+    val hasNoMemoryCard get() = error == 5
+}
+
+/** The status characteristic holds several length-prefixed records; type 1 describes Wi-Fi. */
+internal fun parseWifiStatus(data: ByteArray): CameraWifiStatus? {
+    var offset = 0
+    while (offset < data.size) {
+        val length = data[offset].toInt() and 0xff
+        if (length < 2 || offset + length >= data.size) return null
+        val type = ((data[offset + 1].toInt() and 0xff) shl 8) or (data[offset + 2].toInt() and 0xff)
+        if (type == 1 && length >= 4) {
+            val state = CameraWifiState.entries.getOrNull(data[offset + 3].toInt()) ?: return null
+            return CameraWifiStatus(state, data[offset + 4].toInt() and 0xff)
+        }
+        offset += length + 1
+    }
+    return null
+}
+
+/** Wi-Fi name and password arrive as ASCII after a three-byte header. */
+internal fun parseWifiText(data: ByteArray): String? =
+    data.takeIf { it.size > 3 }?.copyOfRange(3, data.size)
+        ?.takeIf { bytes -> bytes.all { it in 32..126 } }?.decodeToString()

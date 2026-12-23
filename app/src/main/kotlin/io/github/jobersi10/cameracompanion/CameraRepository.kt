@@ -1,0 +1,79 @@
+package io.github.jobersi10.cameracompanion
+
+import android.content.Context
+import android.content.Intent
+import android.util.Base64
+import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import io.github.jobersi10.cameracompanion.core.CameraClient
+import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
+import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.security.SecureRandom
+
+private val Context.dataStore by preferencesDataStore("cameras")
+
+/** Owns the camera connection for the whole process, so it outlives any screen. */
+class CameraRepository(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val client: CameraClient =
+        SonyCameraClient(context, scope, clientName = "Camera Companion", clientId = ::clientId)
+    val preferences = AppPreferences(context.dataStore)
+    val photos = PhotoStore(context)
+    val importer = Importer(scope, photos)
+
+    val discovery = SonyCameraDiscovery(context)
+
+    val lastCamera: Flow<CameraDevice?> = context.dataStore.data.map { stored ->
+        val id = stored[LAST_ID] ?: return@map null
+        CameraDevice(id, stored[LAST_NAME] ?: id, isPaired = true)
+    }
+
+    init {
+        scope.launch {
+            client.state.filterIsInstance<ConnectionState.Connected>().collect { connected ->
+                context.dataStore.edit {
+                    it[LAST_ID] = connected.device.id
+                    it[LAST_NAME] = connected.device.name
+                }
+            }
+        }
+    }
+
+    fun connect(device: CameraDevice) {
+        client.connect(device)
+        ContextCompat.startForegroundService(context, Intent(context, ConnectionService::class.java))
+    }
+
+    fun disconnect() {
+        importer.cancel()
+        client.disconnect()
+    }
+
+    /** A random identity for this installation, which cameras use to tell remotes apart. */
+    private suspend fun clientId(): ByteArray {
+        val stored = context.dataStore.edit {
+            if (it[CLIENT_ID] == null) {
+                val fresh = ByteArray(16).also(SecureRandom()::nextBytes)
+                it[CLIENT_ID] = Base64.encodeToString(fresh, Base64.NO_WRAP)
+            }
+        }
+        return Base64.decode(stored[CLIENT_ID], Base64.NO_WRAP)
+    }
+
+    private companion object {
+        val LAST_ID = stringPreferencesKey("last_id")
+        val LAST_NAME = stringPreferencesKey("last_name")
+        val CLIENT_ID = stringPreferencesKey("client_id")
+    }
+}

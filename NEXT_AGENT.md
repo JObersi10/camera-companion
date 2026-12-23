@@ -10,10 +10,8 @@ and the status, not a duplicate of the content.
 
 ## What exists in this repo right now
 
-- `README.md` — project overview, **with a placeholder name ("OpenAlpha")
-  that was never confirmed with the project owner.** Pick a real name
-  before anything public happens; see the name section of `README.md` for
-  the shortlist that was proposed.
+- `README.md` — project overview. **The project has no name yet**; see its
+  "Project name" section for the remaining candidates.
 - `LICENSE` — GPL-3.0-only, full canonical text.
 - `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md` — standard scaffolding, with
   project-specific rules (no fabricated support, keep `camera-sony`
@@ -31,9 +29,9 @@ and the status, not a duplicate of the content.
   analysis, Phase 1 plan.
 - `THIRD_PARTY_LICENSES.md` — running record of what's been
   license-checked and what hasn't.
-- **No Android module tree, no Gradle files, no application code exists
-  yet.** Phase 0 is documentation only, per the project brief's own
-  instruction not to build the full UI before research is done.
+- `app`, `core-camera`, `camera-sony`, `media` — the Android app.
+  `TECHNICAL_RESEARCH.md` §10 says what each holds and where it departs from
+  the original plan, and §11 what has been confirmed on real devices.
 
 ## The single most important finding
 
@@ -44,8 +42,8 @@ scope: BLE pairing → camera's own Wi-Fi AP → PTP/IP sockets → Sony's
 connect handshake → live view + remote capture, plus ARW preview
 extraction and a libheif/libde265-based HIF decoder. It got its protocol
 knowledge from decompiling Sony's own APK. Read `TECHNICAL_RESEARCH.md` §3
-and §8 before writing any connectivity code — the plan is to build on or
-clean-room-reference this, not start from zero. [`Staacks/alpharemote`]
+and §8 before writing any connectivity code. Phase 1 used it as a protocol
+reference; see §9 and §10. [`Staacks/alpharemote`]
 (https://github.com/Staacks/alpharemote) (also GPL-3.0, also confirmed
 α6700-working, narrower scope — BLE shutter only) is the second key
 reference.
@@ -57,31 +55,17 @@ check was a point-in-time read.
 
 ## What's genuinely blocked, and how to unblock it
 
-1. **No physical α6700 has been available to this project.** Every
+1. **Only a first test on a real camera has been done** (§11). Most
    connectivity/compatibility claim in `CAMERA_COMPATIBILITY.md` is
    either Sony's own documentation or a third party's claim about their
-   own tested project — none of it has been re-verified against hardware
+   own tested project — little of it has been re-verified on hardware
    by this project. Phase 1 cannot be called done until someone with
-   access to a real α6700 runs the connectivity prototype against it.
-2. **The Creators' App APK was never attached to this session.** The
-   project owner mentioned it sits in their Downloads folder on their own
-   computer, and that an Android SDK checkout lives under
-   `sabrent/applications/androidsdk` on an external drive, but
-   `list_computer_folders` showed **no usable folders at all** for that
-   machine when checked — only a few unrelated media-streaming folders,
-   all marked unavailable. To fix this: the project owner needs to open
-   the Claude desktop app on that computer, go to **Settings → Claude Code
-   → Remote Control**, and add the folder containing the APK (and,
-   separately, the Android SDK path) to the list of folders served to
-   cloud sessions. Once that's done, a session can call
-   `list_computer_folders` again and then `request_computer_folder` to
-   attach it. This was never completed in this session — don't assume it
-   happened.
-   - Decompiling that APK is explicitly approved by the project owner, for
-     interoperability understanding only — read `CONTRIBUTING.md`'s rule
-     on this before using whatever you learn from it: protocol
-     understanding goes into a clean-room reimplementation; Sony's
-     decompiled code itself is never copied in.
+   access to a real α6700 runs the app against it.
+2. **The Creators' App has been studied**; this is no longer a blocker. See
+   `TECHNICAL_RESEARCH.md` §9. The decompiled output stays in the ignored
+   `_analysis/` folder on the project owner's computer. Read
+   `CONTRIBUTING.md` before using it: understanding may be reused, Sony's
+   code may never be copied in.
 3. A handful of repos were cloned **into this session's filesystem only**,
    at `/home/user/enlight3d/sonyarwview`, `/home/user/masterflai/pmca-re-reloaded`,
    and under similar `owner/repo` paths — these are **not part of this git
@@ -91,11 +75,11 @@ check was a point-in-time read.
 
 ## Decisions made during Phase 0 that a fresh agent should not silently re-litigate
 
-- **Project name**: still open. "OpenAlpha" is a placeholder in the docs,
-  not a decision. Candidates on the table: OpenAlpha, AlphaBridge,
-  Framewright, ShutterLink, LumaLink. Ask the project owner before
-  treating any of these as final, or before registering a package name
-  (`com.example.whatever`) based on one.
+- **Project name**: still open. The project owner rejected the original
+  placeholder. Candidates on the table: AlphaBridge, Framewright,
+  ShutterLink, LumaLink. Ask the project owner before treating any of these
+  as final, or before registering a package name (`com.example.whatever`)
+  based on one.
 - **License**: GPL-3.0-only, per the original brief. Not re-litigated.
 - **Module architecture**: per `TECHNICAL_RESEARCH.md` §6 — `core-camera`
   interfaces + `camera-sony` implementation, kept strictly isolated, with
@@ -116,7 +100,7 @@ check was a point-in-time read.
 
 ## Recommended first move for whoever picks this up
 
-Read `TECHNICAL_RESEARCH.md` §8 (Phase 1 implementation plan) in full, then
-start at its step 1 — getting the APK and a real camera attached — since
-almost everything else in Phase 1 is more productive with those two inputs
-than without them.
+Test on the real camera with a memory card, in this order: take a photo, touch
+to focus, change a setting, import a photo, then switch the camera off and on
+to check reconnection. `adb logcat -s SonyCamera Importer HeifDecoder` shows
+each step. Record the results in `CAMERA_COMPATIBILITY.md`.

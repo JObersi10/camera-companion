@@ -1,0 +1,140 @@
+package io.github.jobersi10.cameracompanion.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.jobersi10.cameracompanion.CameraRepository
+import io.github.jobersi10.cameracompanion.MonitorOptions
+import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.analyzeFrame
+import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CaptureResult
+import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+data class SearchState(val cameras: List<CameraDevice> = emptyList(), val failure: CameraFailure? = null)
+
+class MonitorFrame(val picture: ImageBitmap, val marks: ImageBitmap?, val histogram: FloatArray?)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
+    private val client = repository.client
+    private val searchRequests = MutableStateFlow(0)
+
+    val connection = client.state
+    val status = client.status
+    val lastCamera = repository.lastCamera.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val monitor = repository.preferences.monitor.stateIn(viewModelScope, SharingStarted.Eagerly, MonitorOptions())
+
+    /** Scans only while a screen shows the result. */
+    val search = searchRequests.flatMapLatest {
+        repository.discovery.discover()
+            .map { SearchState(cameras = it) }
+            .catch { error ->
+                if (error !is CameraException) throw error
+                emit(SearchState(failure = error.failure))
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), SearchState())
+
+    val isImporting = repository.importer.state.map { it.isRunning }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Runs only while the remote screen is visible, and never during an import. */
+    val liveView: Flow<MonitorFrame> = combine(client.state, isImporting) { state, importing ->
+        !importing && (state as? ConnectionState.Connected)?.capabilities?.canLiveView == true
+    }
+        .distinctUntilChanged()
+        .flatMapLatest { available -> if (available) client.liveView() else emptyFlow() }
+        .mapNotNull { process(it, monitor.value) }
+        .retryWhen { error, _ ->
+            delay(2_000)
+            error is IOException
+        }
+        .flowOn(Dispatchers.Default)
+
+    private val mutableIsCapturing = MutableStateFlow(false)
+    val isCapturing = mutableIsCapturing.asStateFlow()
+
+    /** Short messages for the user, as string resources. */
+    private val messageQueue = Channel<Int>(Channel.BUFFERED)
+    val messages = messageQueue.receiveAsFlow()
+
+    fun searchAgain() = searchRequests.update { it + 1 }
+    fun connect(device: CameraDevice) = repository.connect(device)
+    fun disconnect() = repository.disconnect()
+
+    fun capture() {
+        if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                messageQueue.send(
+                    when (client.capture()) {
+                        CaptureResult.Captured -> R.string.captured
+                        CaptureResult.NotSaved -> R.string.capture_not_saved
+                        CaptureResult.Rejected -> R.string.capture_rejected
+                        CaptureResult.Uncertain -> R.string.capture_uncertain
+                    },
+                )
+            } finally {
+                mutableIsCapturing.value = false
+            }
+        }
+    }
+
+    fun change(kind: SettingKind, option: SettingOption) = command { client.change(kind, option) }
+    fun focusAt(x: Float, y: Float) = command { client.focusAt(x, y) }
+    fun setRecording(isRecording: Boolean) = command { client.setRecording(isRecording) }
+    fun clearFocus() {
+        viewModelScope.launch { client.cancelFocus() }
+    }
+
+    fun setMonitor(options: MonitorOptions) {
+        viewModelScope.launch { repository.preferences.setMonitor(options) }
+    }
+
+    private fun command(block: suspend () -> Boolean) {
+        viewModelScope.launch { if (!block()) messageQueue.send(R.string.command_refused) }
+    }
+
+    private fun process(frame: LiveViewFrame, options: MonitorOptions): MonitorFrame? {
+        val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
+        val picture = bitmap.asImageBitmap()
+        if (!options.zebra && !options.peaking && !options.histogram) return MonitorFrame(picture, null, null)
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val analysis = analyzeFrame(pixels, bitmap.width, bitmap.height, options)
+        val marks = analysis.marks?.let {
+            Bitmap.createBitmap(it, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+        return MonitorFrame(picture, marks, analysis.histogram)
+    }
+}

@@ -1,0 +1,238 @@
+package io.github.jobersi10.cameracompanion.sony
+
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.net.Network
+import android.util.Log
+import io.github.jobersi10.cameracompanion.core.CameraCapabilities
+import io.github.jobersi10.cameracompanion.core.CameraClient
+import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CameraFile
+import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.CameraStatus
+import io.github.jobersi10.cameracompanion.core.CaptureResult
+import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.ConnectionStep
+import io.github.jobersi10.cameracompanion.core.ConnectionSupervisor
+import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.sony.protocol.PtpIpConnection
+import io.github.jobersi10.cameracompanion.sony.protocol.SonySession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
+
+/** Call from the main thread. [clientId] is 16 bytes that identify this installation to cameras. */
+class SonyCameraClient(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val clientName: String,
+    private val clientId: suspend () -> ByteArray,
+) : CameraClient {
+    private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+    override val state = mutableState.asStateFlow()
+    private val mutableStatus = MutableStateFlow(CameraStatus())
+    override val status = mutableStatus.asStateFlow()
+
+    private var job: Job? = null
+
+    @Volatile
+    private var session: SonySession? = null
+
+    override fun connect(device: CameraDevice) {
+        val previous = job
+        mutableState.value = ConnectionState.Connecting(device, ConnectionStep.FindingCamera)
+        job = scope.launch {
+            // The camera accepts one session, so let the old one finish closing first.
+            previous?.cancelAndJoin()
+            val publish = { state: ConnectionState ->
+                if (isActive) {
+                    logState(state)
+                    mutableState.value = state
+                }
+            }
+            ConnectionSupervisor().run(device, publish) { onConnected -> runSession(device, publish, onConnected) }
+        }
+    }
+
+    override fun disconnect() {
+        job?.cancel()
+        mutableState.value = ConnectionState.Disconnected
+    }
+
+    override suspend fun capture(): CaptureResult = session?.capture() ?: CaptureResult.Rejected
+
+    override suspend fun change(kind: SettingKind, option: SettingOption) = command { it.change(kind, option) }
+    override suspend fun focusAt(x: Float, y: Float) = command { it.focusAt(x, y) }
+    override suspend fun setRecording(isRecording: Boolean) = command { it.setRecording(isRecording) }
+    override suspend fun cancelFocus() {
+        command { it.cancelFocus(); true }
+    }
+
+    /** A dropped connection is reported through [state], so here it only means the command failed. */
+    private suspend fun command(block: suspend (SonySession) -> Boolean): Boolean = try {
+        session?.let { block(it) } ?: false
+    } catch (error: IOException) {
+        Log.w(TAG, "Command failed", error)
+        false
+    }
+
+    override fun shots(): Flow<List<CameraShot>> = flow { emitAll(requireSession().shots()) }
+    override suspend fun thumbnail(file: CameraFile) = requireSession().thumbnail(file)
+    override suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit) =
+        requireSession().download(file, write)
+
+    private fun requireSession() = session ?: throw IOException("Not connected")
+
+    override fun liveView(): Flow<LiveViewFrame> = flow { session?.let { emitAll(it.liveView()) } }
+
+    private suspend fun runSession(
+        device: CameraDevice,
+        publish: (ConnectionState) -> Unit,
+        onConnected: (CameraCapabilities) -> Unit,
+    ) {
+        var hasConnected = false
+        val step = { step: ConnectionStep ->
+            // While reconnecting, the UI shows the attempt count instead of individual steps.
+            if (mutableState.value !is ConnectionState.Reconnecting) publish(ConnectionState.Connecting(device, step))
+        }
+        try {
+            context.requireBluetoothPermissions()
+            val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
+                ?: throw CameraException(CameraFailure.BluetoothOff, "Bluetooth is off")
+            val bluetoothDevice = adapter.getRemoteDevice(device.id)
+            step(ConnectionStep.Pairing)
+            bluetoothDevice.ensureBonded(context)
+            step(ConnectionStep.FindingCamera)
+            GattClient(context, bluetoothDevice).use { gatt ->
+                gatt.connect()
+                step(ConnectionStep.StartingWifi)
+                val credentials = gatt.startCameraWifi()
+                step(ConnectionStep.JoiningWifi)
+                CameraNetwork.join(context, credentials).use { network ->
+                    step(ConnectionStep.OpeningSession)
+                    runOnNetwork(network) { capabilities ->
+                        hasConnected = true
+                        onConnected(capabilities)
+                    }
+                }
+            }
+        } catch (error: SecurityException) {
+            throw CameraException(CameraFailure.MissingPermission, "Permission was revoked", error)
+        } catch (error: IOException) {
+            val failure = if (hasConnected) CameraFailure.ConnectionLost else CameraFailure.CameraRefused
+            throw CameraException(failure, "Camera connection failed", error)
+        }
+    }
+
+    private suspend fun runOnNetwork(network: CameraNetwork, onConnected: (CameraCapabilities) -> Unit) {
+        val connection = openConnection(network)
+        var opened: SonySession? = null
+        var endedByUser = false
+        try {
+            opened = SonySession.open(connection, network.cameraHost, { network.network.openStream(it) })
+            session = opened
+            onConnected(opened.capabilities)
+            Log.i(TAG, "Connected: ${opened.capabilities}")
+            coroutineScope {
+                val updates = launch { opened.status.collect { mutableStatus.value = it } }
+                val watcher = launch {
+                    try {
+                        opened.watchStatus()
+                    } catch (error: IOException) {
+                        // Closing the connection ends the session below, so there is nothing to handle here.
+                        Log.w(TAG, "Status updates stopped", error)
+                    }
+                }
+                select<Unit> {
+                    network.lost.onAwait { }
+                    connection.closed.onAwait { }
+                }
+                updates.cancel()
+                watcher.cancel()
+            }
+        } catch (cancelled: CancellationException) {
+            endedByUser = true
+            throw cancelled
+        } finally {
+            session = null
+            mutableStatus.value = CameraStatus()
+            opened?.close(turnOffWifi = endedByUser) ?: connection.close()
+        }
+    }
+
+    private suspend fun openConnection(network: CameraNetwork): PtpIpConnection {
+        val id = clientId()
+        // The camera's server can start a moment after its Wi-Fi does.
+        repeat(OPEN_ATTEMPTS - 1) {
+            try {
+                return PtpIpConnection.open(id, clientName, scope) { network.openSocket() }
+            } catch (_: IOException) {
+                delay(1_000)
+            }
+        }
+        return PtpIpConnection.open(id, clientName, scope) { network.openSocket() }
+    }
+
+    private fun CameraNetwork.openSocket(): Socket = network.socketFactory.createSocket().apply {
+        try {
+            connect(InetSocketAddress(cameraHost, PTP_IP_PORT), 8_000)
+        } catch (error: IOException) {
+            close()
+            throw error
+        }
+    }
+
+    private fun Network.openStream(url: String): InputStream {
+        val http = openConnection(URL(url)) as HttpURLConnection
+        http.connectTimeout = 8_000
+        http.readTimeout = 10_000
+        http.instanceFollowRedirects = false
+        try {
+            if (http.responseCode != HttpURLConnection.HTTP_OK) throw IOException("Live view HTTP ${http.responseCode}")
+            return object : FilterInputStream(http.inputStream) {
+                override fun close() = http.disconnect()
+            }
+        } catch (error: IOException) {
+            http.disconnect()
+            throw error
+        }
+    }
+
+    /** Logs never include the camera's name, address or Wi-Fi details. */
+    private fun logState(state: ConnectionState) {
+        when (state) {
+            is ConnectionState.Connecting -> Log.i(TAG, "Step: ${state.step}")
+            is ConnectionState.Reconnecting -> Log.i(TAG, "Reconnecting, attempt ${state.attempt}")
+            is ConnectionState.Failed -> Log.w(TAG, "Failed: ${state.failure}")
+            else -> Unit
+        }
+    }
+
+    private companion object {
+        const val TAG = "SonyCamera"
+        const val PTP_IP_PORT = 15740
+        const val OPEN_ATTEMPTS = 4
+    }
+}

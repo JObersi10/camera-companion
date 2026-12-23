@@ -1,0 +1,43 @@
+package io.github.jobersi10.cameracompanion.core
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+/**
+ * Runs [session] until it ends, reconnecting after a drop. A first connection that never
+ * succeeded is not retried, because the user is watching and can act on the reason.
+ */
+class ConnectionSupervisor(
+    private val maxAttempts: Int = 6,
+    private val backoffMillis: (attempt: Int) -> Long = { attempt -> minOf(1_000L shl (attempt - 1), 15_000L) },
+) {
+    suspend fun run(
+        device: CameraDevice,
+        publish: (ConnectionState) -> Unit,
+        session: suspend (onConnected: (CameraCapabilities) -> Unit) -> Unit,
+    ) {
+        var everConnected = false
+        var attempt = 0
+        while (true) {
+            val failure = try {
+                session { capabilities ->
+                    everConnected = true
+                    attempt = 0
+                    publish(ConnectionState.Connected(device, capabilities))
+                }
+                CameraFailure.ConnectionLost
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: CameraException) {
+                error.failure
+            }
+            if (!everConnected || !failure.isRetryable || attempt >= maxAttempts) {
+                publish(ConnectionState.Failed(device, failure))
+                return
+            }
+            attempt++
+            publish(ConnectionState.Reconnecting(device, attempt, maxAttempts))
+            delay(backoffMillis(attempt))
+        }
+    }
+}

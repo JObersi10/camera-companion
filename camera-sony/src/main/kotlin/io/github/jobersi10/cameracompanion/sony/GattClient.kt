@@ -1,0 +1,133 @@
+package io.github.jobersi10.cameracompanion.sony
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.content.Context
+import android.os.Build
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.core.CameraFailure
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+
+/** Android allows one GATT operation at a time, so each call waits for the previous reply. */
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+internal class GattClient(private val context: Context, private val device: BluetoothDevice) : AutoCloseable {
+    private class Reply(val status: Int, val value: ByteArray? = null)
+
+    private val operations = Mutex()
+
+    @Volatile
+    private var pending: CompletableDeferred<Reply>? = null
+    private var gatt: BluetoothGatt? = null
+
+    private val callback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED -> reply(status)
+                BluetoothProfile.STATE_DISCONNECTED -> reply(DISCONNECTED)
+            }
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) = reply(status)
+
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = reply(status)
+
+        override fun onCharacteristicRead(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int,
+        ) = reply(status, characteristic.value?.copyOf())
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int,
+        ) = reply(status)
+    }
+
+    private fun reply(status: Int, value: ByteArray? = null) {
+        pending?.complete(Reply(status, value))
+    }
+
+    private suspend fun perform(timeoutMillis: Long, start: () -> Boolean): Reply? = operations.withLock {
+        val reply = CompletableDeferred<Reply>()
+        pending = reply
+        try {
+            if (start()) withTimeoutOrNull(timeoutMillis) { reply.await() } else null
+        } finally {
+            pending = null
+        }
+    }
+
+    private val Reply?.succeeded get() = this?.status == BluetoothGatt.GATT_SUCCESS
+
+    suspend fun connect() {
+        // The first attempt often fails with a transient radio error, so try again before giving up.
+        repeat(CONNECT_ATTEMPTS) {
+            close()
+            val connected = perform(CONNECT_TIMEOUT_MILLIS) {
+                gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+                gatt != null
+            }
+            if (connected.succeeded) {
+                perform(OPERATION_TIMEOUT_MILLIS) { gatt?.requestMtu(MTU) == true }
+                if (perform(CONNECT_TIMEOUT_MILLIS) { gatt?.discoverServices() == true }.succeeded) return
+            }
+        }
+        throw CameraException(CameraFailure.CameraNotFound, "Could not reach the camera over Bluetooth")
+    }
+
+    private fun find(shortId: Int): BluetoothGattCharacteristic? =
+        gatt?.getService(CONTROL_SERVICE)?.characteristics?.firstOrNull {
+            it.uuid.mostSignificantBits ushr 32 == shortId.toLong()
+        }
+
+    suspend fun read(shortId: Int): ByteArray? {
+        val characteristic = find(shortId) ?: return null
+        return perform(OPERATION_TIMEOUT_MILLIS) { gatt?.readCharacteristic(characteristic) == true }
+            ?.takeIf { it.succeeded }?.value
+    }
+
+    suspend fun write(shortId: Int, value: ByteArray): Boolean {
+        val characteristic = find(shortId) ?: return false
+        return perform(OPERATION_TIMEOUT_MILLIS) {
+            val gatt = gatt
+            when {
+                gatt == null -> false
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> gatt.writeCharacteristic(
+                    characteristic, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT,
+                ) == BluetoothStatusCodes.SUCCESS
+
+                else -> {
+                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    characteristic.value = value
+                    gatt.writeCharacteristic(characteristic)
+                }
+            }
+        }.succeeded
+    }
+
+    override fun close() {
+        gatt?.disconnect()
+        gatt?.close()
+        gatt = null
+    }
+
+    private companion object {
+        val CONTROL_SERVICE: UUID = UUID.fromString("8000cc00-cc00-ffff-ffff-ffffffffffff")
+        const val DISCONNECTED = -1
+        const val MTU = 158
+        const val CONNECT_ATTEMPTS = 3
+        const val CONNECT_TIMEOUT_MILLIS = 12_000L
+        const val OPERATION_TIMEOUT_MILLIS = 8_000L
+    }
+}

@@ -10,10 +10,10 @@ as a research-stage hypothesis, not a guarantee.
 
 | Model | ILCE-6700 (α6700) |
 |---|---|
-| Status | **Not yet tested against this project's code.** No hardware has been available to this project as of Phase 0. |
+| Status | **Partly tested.** A real Sony camera connected, showed live view and fired its shutter on 2026-12-22 (`TECHNICAL_RESEARCH.md` §11). Its exact model and firmware still need to be recorded here. |
 | Firmware tested | — |
 | What's confirmed at the *research* level (not yet re-verified in code) | Listed on Sony's official Camera Remote SDK device list (added 2023-11-07; PC/desktop SDK only, no Android target — see `TECHNICAL_RESEARCH.md` §2). Records 10-bit `.HIF` HEIF stills per Sony's own support documentation, which most Android devices cannot natively decode (see `TECHNICAL_RESEARCH.md` §4). |
-| What's explicitly unconfirmed | PTP/IP support; whether Sony's legacy Camera Remote API (SSDP/HTTP/JSON) is present on its firmware; exact BLE GATT layout for pairing/location-linkage (believed close to the α7/α6xxx-generation protocol reverse-engineered by third-party projects, but not confirmed against this specific body); XAVC HS 10-bit playback on arbitrary Android hardware decoders. |
+| What's explicitly unconfirmed | Whether our PTP/IP implementation works on it (Sony's app and `alpha-gps` both use PTP/IP, see `TECHNICAL_RESEARCH.md` §9); whether it ever needs the SSH tunnel; whether Sony's legacy Camera Remote API (SSDP/HTTP/JSON) is present on its firmware; exact BLE GATT layout for pairing/location-linkage (believed close to the α7/α6xxx-generation protocol reverse-engineered by third-party projects, but not confirmed against this specific body); XAVC HS 10-bit playback on arbitrary Android hardware decoders. |
 
 ## Models referenced by open-source prior art (not independently verified by this project's own code — this project has not yet run any code against a camera)
 

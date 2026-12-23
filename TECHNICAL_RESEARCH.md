@@ -392,3 +392,158 @@ Concrete steps, in order:
 
 Do not add Phase 2+ scope (media viewer, importing, monitoring UI) inside
 Phase 1 work — those are separate phases with their own gates.
+
+---
+
+## 9. Findings from studying the Creators' App
+
+Studied on 2026-12-22: version 3.6.2 (build 362611200), package
+`jp.co.sony.ips.portalapp`, decompiled with jadx 1.5.5. SHA-256 of the file:
+`81f7f53ab5dd9c870e65738b53bbd13cd2739163f8886f2c33f6f11529e26719`.
+
+This section describes behaviour in our own words, for interoperability. No
+Sony code is included in this repository. Sources are marked **S** (seen in
+Sony's app) and **A** (seen in `Saschl/alpha-gps`, commit `f44c2cb`).
+§11 lists what this project has since confirmed on a real camera.
+
+### Overall shape
+
+The app's screens are largely Flutter; the camera communication is ordinary
+Android code. Two foreground services of type `connectedDevice` keep the
+Bluetooth and Wi-Fi connections alive. The Flutter (Dart) part was not studied.
+
+Connection order: find over Bluetooth → pair → ask the camera to start its
+own Wi-Fi → read that network's name and password over Bluetooth → join it →
+open a PTP/IP session. This settles two Phase 0 unknowns at research level:
+the app does use PTP/IP, and it has its own file-listing and transfer
+operations.
+
+### Bluetooth advertisement (S)
+
+Manufacturer data with company ID `0x012D`. After the ID: `03 00` marks a
+camera; two bytes further on is a two-character model code; then three-byte
+records of tag plus flags.
+
+| Tag | Flags |
+|---|---|
+| `0x21` | `0x80` wireless power-on enabled, `0x40` camera on, `0x20`/`0x10` Wi-Fi handover supported/enabled |
+| `0x22` | `0x80`/`0x40` pairing supported/open, `0x20`/`0x10` location supported/enabled |
+| `0x23` | `0x80` remote control supported, `0x10` image transfer supported, `0x02` push transfer supported |
+
+### Bluetooth services (S)
+
+Service UUIDs follow `8000XX00-XX00-FFFF-FFFF-FFFFFFFFFFFF`: `EE` pairing,
+`CC` camera control, `DD` location, `BB` a further data channel.
+Characteristics are 16-bit IDs. Those that matter for Wi-Fi (S and A agree):
+
+| ID | Use |
+|---|---|
+| `CC08` | Write `01` to start the camera's Wi-Fi |
+| `CC09` | Status records: length, two-byte type, data. Type 1 holds state (0 off, 1 starting, 2 on, 3 stopping) and error (5 = no memory card) |
+| `CC06`, `CC07` | Network name, password: three-byte header, then ASCII |
+| `CC0C` | Optional access-point address, ASCII |
+
+For pairing, Sony's app either uses a pairing request on `EE01` or Android's
+standard bonding, depending on the phone. `alpha-gps` uses only standard
+bonding, and so does this project.
+
+### PTP/IP session (S and A agree)
+
+TCP port 15740 with standard PTP/IP framing: a command connection, then an
+event connection. The camera may send probes, which must be answered. Order:
+
+1. `0x1001` read the supported operations.
+2. `0x923A` read two description files, giving the server version and
+   preview address.
+3. Server version 4 or later: `0x9210 (1, 2)`, a combined
+   shooting-and-transfer session. Otherwise `0x1002 (1)`. The α6700 reports
+   4.00 (A).
+4. `0x9201` with 1, then 2.
+5. `0x9216` vendor version. The α6700 reports 310 (A). From 310 on, control
+   and property operations take an extra parameter of 1.
+6. `0x9202 (300)` read the supported properties and controls.
+7. `0x9201` with 3. The camera now accepts remote control.
+
+### Commands
+
+- **Shutter (S and A):** operation `0x9207`; value 2 presses, 1 releases.
+  Half-press is `0xD2C1`, full press `0xD2C2`. Both must always be released.
+  Event `0xC206` confirms a photo. Without it the outcome is unknown, so the
+  command must never be repeated automatically.
+- **Live view (A):** control `0xD313` starts the preview, which is then read
+  over HTTP. Frames are JPEG behind a 16-byte offset table, 640×424 on the
+  α6700.
+- **Wi-Fi off (A):** `0xD308` or `0xD2E8`, when the matching property allows.
+- **Touch focus (S):** control `0xD2E4` with a 32-bit value: column (0–639) in
+  the upper half, row (0–479) in the lower half, whatever the picture's shape.
+  `0xD2E5` cancels. Property `0xD284` says whether it is available, and
+  `0xD213` reports the result (2 or 6 focused, 3 or 7 failed, 5 searching).
+- **Settings (S):** operation `0x9205` writes a property using that property's
+  own size. `0x9209 (0)` lists every property with its allowed values and
+  `0x9209 (1)` only those that changed, which event `0xC203` announces.
+- **Video (S):** control `0xD2C8` is the record button; property `0xD21D`
+  reads 1 while recording.
+- **File import (S and A):** `0x923B (slot)` lists capture dates in local time.
+  `0x923C (time low, time high, count, slot, 1)` lists shots from a time on.
+  `0x923D (ID low, ID high, offset low, offset high, length)` returns original
+  bytes. `0x923E (ID low, ID high, 1)` returns a thumbnail. A file ID is the
+  slot, file type and content number combined. Property `0xD1D4` is 1 when the
+  card can be listed.
+
+### Open questions
+
+- **SSH tunnel.** For some cameras Sony's app reads SSH login details from
+  `CC17` and tunnels every connection through SSH. We do not know whether the
+  α6700 ever requires this. `alpha-gps` works without it. If a camera joins
+  Wi-Fi but refuses port 15740, look here first.
+- Whether the camera keeps its Wi-Fi on if Bluetooth drops mid-session. This
+  project keeps the Bluetooth link open to be safe.
+
+## 10. What was built
+
+| Module | Contents |
+|---|---|
+| `core-camera` | Camera-neutral interfaces, connection states, reconnection policy. No Android code. |
+| `camera-sony` | Everything Sony-specific: discovery, pairing, Wi-Fi, PTP/IP, live view, control, import |
+| `media` | Opens HIF, ARW and ordinary photos |
+| `app` | Material 3 interface, monitoring tools, import queue, photo storage, foreground service |
+
+Differences from the plan in §6 and §8:
+
+- **Minimum Android 12 (API 31)**, not 10. It has Bluetooth permissions that
+  do not require location access, and Material You colours.
+- **No Hilt or Room yet.** There are too few objects and no data to query.
+- **A `media` module** opens photos. It replaces the planned `media-raw`.
+- **Protocol code was written from the descriptions above**, not copied from
+  `alpha-gps`, although its licence would allow that.
+
+Wi-Fi details are never stored or logged. The preview address supplied by the
+camera is only used if it points back at the camera.
+
+Tests run on a computer against a scripted camera server. They check our
+reading of the protocol, not real camera behaviour.
+
+## 11. Confirmed on real devices
+
+2026-12-22, Samsung Galaxy S25 Ultra (Android 17) with the project owner's
+Sony camera, app version 0.1.0:
+
+- Bluetooth discovery, joining the camera's Wi-Fi and opening a session all
+  worked on the first attempt, about ten seconds from tap to connected. No SSH
+  tunnel was needed.
+- Live view ran at roughly 10 to 20 frames per second.
+- The shutter fired. The camera had no memory card, so no photo was saved and
+  no capture event arrived.
+
+Same phone, photo decoding, with one HIF and one ARW from the project owner:
+
+- **Android cannot open Sony's HIF files.** They hold 10-bit 4:2:2 HEVC in a
+  grid of four tiles. `ImageDecoder` reads the size and then fails, even on
+  this 2025 flagship. This confirms the risk described in §4.
+- libheif 1.23.7 with libde265 1.1.3 opens them: 6192×4128 in about 0.65 s.
+- Each HIF also holds a 1616×1080 and a 320×212 copy, which open in about 80 ms
+  and 8 ms. Sony stores these padded to 1664×1088 and 320×256 but declares the
+  smaller size, which libheif rejects. `heif_jni.cpp` corrects the declared
+  size and crops the padding.
+- The ARW holds three JPEGs, one at the full 6192×4128, so a sharp preview
+  needs no RAW decoding. They are stored unrotated.

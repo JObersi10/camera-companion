@@ -1,0 +1,138 @@
+package io.github.jobersi10.cameracompanion.sony.protocol
+
+import io.github.jobersi10.cameracompanion.core.CameraFile
+import io.github.jobersi10.cameracompanion.core.CameraLibrary
+import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.MediaKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import java.io.IOException
+
+private const val DAY_MILLIS = 86_400_000L
+
+/** The card catalogue of cameras with a combined shooting-and-transfer session. */
+internal class SonyLibrary(
+    private val request: suspend (operation: Int, parameters: IntArray) -> PtpResponse,
+) : CameraLibrary {
+    /** Reads one day at a time, newest day first, so recent photos appear at once. */
+    override fun shots(): Flow<List<CameraShot>> = flow {
+        val found = mutableListOf<CameraShot>()
+        emit(emptyList())
+        for (day in parseCaptureDays(data(Operation.GET_CAPTURE_DATES, SLOT))) {
+            val shots = LinkedHashMap<Long, CameraShot>()
+            var from = day
+            var limit = PAGE
+            while (true) {
+                val page = parseContents(
+                    data(Operation.GET_CONTENTS_LIST, from.toInt(), (from ushr 32).toInt(), limit, SLOT, LOCAL_TIME),
+                )
+                page.filter { it.takenAtMillis in day until day + DAY_MILLIS && it.files.isNotEmpty() }
+                    .forEach { shots[it.id] = it }
+                val last = page.maxOfOrNull { it.takenAtMillis } ?: break
+                if (page.size < limit || last >= day + DAY_MILLIS) break
+                // The next page starts at the last time seen, because a burst can share one timestamp.
+                when {
+                    last > from -> { from = last; limit = PAGE }
+                    limit < MAX_PAGE -> limit = MAX_PAGE
+                    else -> { from = last + 1; limit = PAGE }
+                }
+            }
+            if (shots.isEmpty()) continue
+            found += shots.values.sortedByDescending { it.takenAtMillis }
+            emit(found.toList())
+        }
+    }
+
+    override suspend fun thumbnail(file: CameraFile): ByteArray? {
+        val reply = request(
+            Operation.GET_COMPRESSED_CONTENT, intArrayOf(file.id.toInt(), (file.id ushr 32).toInt(), THUMBNAIL),
+        )
+        return reply.data?.takeIf { reply.isOk && it.isNotEmpty() }
+    }
+
+    override suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit) {
+        var offset = 0L
+        while (offset < file.size) {
+            val length = minOf(CHUNK_BYTES, file.size - offset).toInt()
+            val bytes = data(
+                Operation.GET_CONTENT_DATA,
+                file.id.toInt(), (file.id ushr 32).toInt(), offset.toInt(), (offset ushr 32).toInt(), length,
+            )
+            if (bytes.size != length) throw IOException("Camera sent ${bytes.size} of $length bytes")
+            write(bytes)
+            offset += length
+        }
+    }
+
+    private suspend fun data(operation: Int, vararg parameters: Int): ByteArray {
+        val reply = request(operation, parameters)
+        if (!reply.isOk) {
+            throw IOException("Operation 0x${operation.toString(16)} refused: 0x${reply.code.toString(16)}")
+        }
+        return reply.data ?: throw IOException("Camera sent no data")
+    }
+
+    private companion object {
+        const val SLOT = 1
+        const val LOCAL_TIME = 1
+        const val THUMBNAIL = 1
+        const val PAGE = 200
+        const val MAX_PAGE = 1000
+        const val CHUNK_BYTES = 2L * 1024 * 1024
+    }
+}
+
+/** The camera lists capture dates as local time. Returned newest first, as the start of each day. */
+internal fun parseCaptureDays(data: ByteArray): List<Long> = parse(data) {
+    val count = getInt()
+    checkProtocol(count in 0..remaining() / 8)
+    List(count) { getLong().let { it - it.mod(DAY_MILLIS) } }.distinct().sortedDescending()
+}
+
+internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
+    skip(2 + 2 + 8 + 128)
+    val slot = getInt()
+    checkProtocol(slot in 1..2)
+    val count = getInt()
+    checkProtocol(count in 0..100_000)
+    List(count) {
+        skip(4)
+        val contentId = getInt()
+        skip(20 + 8 + 8)
+        val takenAt = getLong()
+        skip(8 + 4 + 4)
+        val isPlaceholder = getInt() != 0
+        skip(getInt())
+        val fileCount = getInt()
+        checkProtocol(fileCount in 0..64)
+        val files = List(fileCount) { contentFile(slot, contentId) }.filterNotNull()
+        CameraShot(contentId.toLong() and 0xffffffffL, takenAt, if (isPlaceholder) emptyList() else files)
+    }
+}
+
+/** Returns null for files that are not useful on a phone, such as sidecars and video proxies. */
+private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFile? {
+    val fileId = uint16()
+    skip(2)
+    val pathLength = getInt()
+    checkProtocol(pathLength in 0..remaining())
+    val path = ByteArray(pathLength).also(::get).decodeToString().trimEnd('\u0000')
+    val format = getInt()
+    val size = getLong()
+    skip(32)
+    if (getInt() != 0) skip(2 * 4)
+    if (getInt() != 0) skip(19 * 4)
+    if (getInt() != 0) skip(4 * 4)
+
+    val kind = when {
+        format == 0x3801 && fileId == 1 -> MediaKind.Jpeg
+        format == 0xb101 && fileId == 2 -> MediaKind.Raw
+        format == 0xb110 && fileId == 3 -> MediaKind.Heif
+        format == 0xb982 && fileId == 5 -> MediaKind.Video
+        else -> return null
+    }
+    val name = path.substringAfterLast('/').substringAfterLast('\\')
+    if (size <= 0 || name.isEmpty() || name.startsWith('.') || name.any { it.isISOControl() }) return null
+    val id = (slot.toLong() shl 56) or (fileId.toLong() shl 32) or (contentId.toLong() and 0xffffffffL)
+    return CameraFile(id, name, kind, size)
+}

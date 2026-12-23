@@ -1,0 +1,74 @@
+package io.github.jobersi10.cameracompanion
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.jobersi10.cameracompanion.core.CameraFile
+import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.MediaKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+enum class FrameGuide(val label: String, val ratio: Float) {
+    Square("1:1", 1f), Portrait("4:5", 4f / 5), Story("9:16", 9f / 16), Wide("16:9", 16f / 9), Cinema("2.35:1", 2.35f)
+}
+
+data class MonitorOptions(
+    val grid: Boolean = false,
+    val zebra: Boolean = false,
+    val peaking: Boolean = false,
+    val histogram: Boolean = false,
+    val guide: FrameGuide? = null,
+)
+
+enum class ImportChoice {
+    All, Photos, Raw;
+
+    /** Never leaves a shot out entirely: if the wanted type is missing, everything is taken. */
+    fun filesOf(shot: CameraShot): List<CameraFile> = when (this) {
+        All -> shot.files
+        Photos -> shot.files.filter { it.kind != MediaKind.Raw }.ifEmpty { shot.files }
+        Raw -> shot.files.filter { it.kind == MediaKind.Raw }.ifEmpty { shot.files }
+    }
+}
+
+class AppPreferences(private val store: DataStore<Preferences>) {
+    val monitor: Flow<MonitorOptions> = store.data.map { saved ->
+        MonitorOptions(
+            grid = saved[GRID] == true,
+            zebra = saved[ZEBRA] == true,
+            peaking = saved[PEAKING] == true,
+            histogram = saved[HISTOGRAM] == true,
+            guide = FrameGuide.entries.firstOrNull { it.name == saved[GUIDE] },
+        )
+    }
+
+    val importChoice: Flow<ImportChoice> = store.data.map { saved ->
+        ImportChoice.entries.firstOrNull { it.name == saved[IMPORT_CHOICE] } ?: ImportChoice.All
+    }
+
+    suspend fun setMonitor(options: MonitorOptions) {
+        store.edit {
+            it[GRID] = options.grid
+            it[ZEBRA] = options.zebra
+            it[PEAKING] = options.peaking
+            it[HISTOGRAM] = options.histogram
+            it[GUIDE] = options.guide?.name.orEmpty()
+        }
+    }
+
+    suspend fun setImportChoice(choice: ImportChoice) {
+        store.edit { it[IMPORT_CHOICE] = choice.name }
+    }
+
+    private companion object {
+        val GRID = booleanPreferencesKey("monitor_grid")
+        val ZEBRA = booleanPreferencesKey("monitor_zebra")
+        val PEAKING = booleanPreferencesKey("monitor_peaking")
+        val HISTOGRAM = booleanPreferencesKey("monitor_histogram")
+        val GUIDE = stringPreferencesKey("monitor_guide")
+        val IMPORT_CHOICE = stringPreferencesKey("import_choice")
+    }
+}

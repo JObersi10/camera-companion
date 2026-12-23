@@ -1,0 +1,249 @@
+package io.github.jobersi10.cameracompanion.sony.protocol
+
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CaptureResult
+import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
+
+class SonySessionTest {
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private var camera: FakeCamera? = null
+    private val openedUrls = mutableListOf<String>()
+    private val image = ByteArray(5_000) { it.toByte() }
+
+    @After
+    fun tearDown() {
+        camera?.close()
+        scope.cancel()
+    }
+
+    private suspend fun open(fake: FakeCamera): SonySession {
+        camera = fake
+        val connection = PtpIpConnection.open(ByteArray(16), "Test", scope) { fake.openSocket() }
+        return SonySession.open(connection, "127.0.0.1", { url ->
+            openedUrls += url
+            FakeCamera.liveViewStream(image, image)
+        }, halfPressMillis = 10)
+    }
+
+    private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
+
+    @Test
+    fun `modern camera gets the combined session handshake in order`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        assertEquals(
+            listOf(
+                "1001()", "923a(1)", "923a(2)", "9210(1,2)", "9201(1,0,0)", "9201(2,0,0)", "9216()",
+                "9202(12c,1)", "9201(3,0,0)",
+            ),
+            fake.log.toList(),
+        )
+        assertTrue(session.capabilities.canCapture && session.capabilities.canLiveView)
+        assertTrue(fake.probeAnswered.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `older camera gets the standard session without the extra flag`() = test {
+        val fake = FakeCamera(serverVersion = "3.00", vendorVersion = 300)
+        val session = open(fake)
+        assertTrue("1002(1)" in fake.log && "9202(12c)" in fake.log)
+        fake.log.clear()
+        session.capture()
+        assertEquals("9207(d2c1):0200", fake.log.first())
+    }
+
+    @Test
+    fun `capture presses and releases both buttons and waits for the photo`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.log.clear()
+        assertEquals(CaptureResult.Captured, session.capture())
+        assertEquals(
+            listOf("9207(d2c1,1):0200", "9207(d2c2,1):0200", "9207(d2c2,1):0100", "9207(d2c1,1):0100"),
+            fake.log.toList(),
+        )
+    }
+
+    @Test
+    fun `refused shutter is reported as rejected`() = test {
+        val session = open(FakeCamera(refuse = setOf(0x9207)))
+        assertEquals(CaptureResult.Rejected, session.capture())
+    }
+
+    @Test
+    fun `connection lost during the shutter press is uncertain, not failed`() = test {
+        val session = open(FakeCamera(dropOnFullPress = true))
+        assertEquals(CaptureResult.Uncertain, session.capture())
+        session.closed.await()
+    }
+
+    @Test
+    fun `refused handshake explains itself`() = test {
+        try {
+            open(FakeCamera(refuse = setOf(0x9210)))
+            fail("Expected a failure")
+        } catch (error: CameraException) {
+            assertEquals(CameraFailure.CameraRefused, error.failure)
+        }
+    }
+
+    @Test
+    fun `dropped connection completes closed`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.dropConnection()
+        session.closed.await()
+    }
+
+    @Test
+    fun `live view enables preview, delivers the image and disables preview again`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.log.clear()
+        assertArrayEquals(image, session.liveView().first().jpeg)
+        assertEquals("http://127.0.0.1:60152/liveview.JPG?a=1&b=2", openedUrls.single())
+        assertEquals(
+            listOf("9207(d312,1):0200", "9207(d313,1):0200", "9207(d313,1):0100", "9207(d312,1):0100"),
+            fake.log.toList(),
+        )
+        assertEquals(CaptureResult.Captured, session.capture())
+    }
+
+    @Test
+    fun `closing turns camera wifi off only when asked`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.log.clear()
+        session.close(turnOffWifi = true)
+        assertEquals(listOf("9209(0,1)", "9207(d308,1):0200", "9207(d308,1):0100", "1003()"), fake.log.toList())
+    }
+
+    private suspend fun SonySession.withStatus(block: suspend () -> Unit) = coroutineScope {
+        val watcher = launch { watchStatus() }
+        status.first { it.settings.isNotEmpty() }
+        block()
+        watcher.cancel()
+    }
+
+    @Test
+    fun `missing card is reported instead of waiting for a photo`() = test {
+        val session = open(FakeCamera(photoEvent = false, hasCard = false))
+        session.withStatus { assertEquals(CaptureResult.NotSaved, session.capture()) }
+    }
+
+    @Test
+    fun `status lists current values and only choices that can be named`() = test {
+        val session = open(FakeCamera())
+        session.withStatus {
+            val status = session.status.value
+            assertEquals(64, status.batteryPercent)
+            assertEquals(true, status.isCardReady)
+            assertTrue(status.canTouchFocus)
+            val settings = status.settings.associateBy { it.kind }
+            assertEquals("f/2.8", settings[SettingKind.Aperture]?.current?.label)
+            assertEquals(listOf("Auto", "800"), settings[SettingKind.Iso]?.options?.map { it.label })
+            assertEquals(emptyList<SettingOption>(), settings[SettingKind.FocusMode]?.options)
+        }
+    }
+
+    @Test
+    fun `changing a setting sends it with the camera's own size and refuses locked ones`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        session.withStatus {
+            fake.log.clear()
+            assertTrue(session.change(SettingKind.Aperture, SettingOption(400, "f/4")))
+            assertTrue(session.change(SettingKind.Iso, SettingOption(800, "800")))
+            assertFalse(session.change(SettingKind.Aperture, SettingOption(999, "f/10")))
+            assertFalse(session.change(SettingKind.FocusMode, SettingOption(1, "MF")))
+            assertEquals(listOf("9205(5007,1):9001", "9205(d21e,1):20030000"), fake.log.toList())
+        }
+    }
+
+    @Test
+    fun `touch focus maps the picture onto the camera's grid`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.log.clear()
+        assertTrue(session.focusAt(0.5f, 0.25f))
+        assertTrue(session.focusAt(1f, 1f))
+        assertEquals(listOf("9207(d2e4,1):78004001", "9207(d2e4,1):df017f02"), fake.log.toList())
+    }
+
+    @Test
+    fun `record button is only pressed when the state should change`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.log.clear()
+        assertTrue(session.setRecording(false))
+        assertTrue(session.setRecording(true))
+        assertEquals(listOf("9207(d2c8,1):0200", "9207(d2c8,1):0100"), fake.log.toList())
+    }
+
+    @Test
+    fun `card is listed newest first without losing bursts that share a timestamp`() = test {
+        val day = 86_400_000L
+        val jpeg = Triple(1, 0x3801, "DCIM/100MSDCF/DSC1.JPG")
+        val raw = Triple(2, 0xb101, "DCIM/100MSDCF/DSC1.ARW")
+        val sidecar = Triple(6, 0xba82, "PRIVATE/CLIP.XML")
+        val old = FakeShot(1, 5 * day + 10, listOf(jpeg, raw, sidecar))
+        val burst = (2..451).map { FakeShot(it, 7 * day + 500, listOf(jpeg)) }
+        val newest = FakeShot(900, 7 * day + 900, listOf(raw))
+        val session = open(FakeCamera(shots = listOf(old, newest) + burst))
+        val steps = session.shots().toList()
+        assertEquals(listOf(0, 451, 452), steps.map { it.size })
+        assertEquals(900L, steps.last().first().id)
+        assertEquals(1L, steps.last().last().id)
+        assertEquals(listOf("DSC1.JPG", "DSC1.ARW"), steps.last().last().files.map { it.name })
+    }
+
+    @Test
+    fun `download delivers the original bytes in order`() = test {
+        val fake = FakeCamera(shots = listOf(FakeShot(1, 10, listOf(Triple(3, 0xb110, "DCIM/A.HIF")))))
+        val session = open(fake)
+        val file = session.shots().toList().last().single().files.single()
+        assertEquals(MediaKind.Heif, file.kind)
+        val received = ByteArrayOutputStream()
+        session.download(file) { received.write(it) }
+        assertArrayEquals(FakeCamera.content, received.toByteArray())
+        assertEquals("923d(1,1000003,0,0,200000)", fake.log.first { it.startsWith("923d") })
+    }
+
+    @Test
+    fun `card access waits until live view has ended`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        coroutineScope {
+            val preview = launch { session.liveView().collect { } }
+            while ("9207(d313,1):0200" !in fake.log) delay(10)
+            val listing = launch { session.shots().collect { } }
+            delay(100)
+            assertTrue(fake.log.none { it.startsWith("923b") })
+            preview.cancel()
+            listing.join()
+            assertTrue(fake.log.indexOf("9207(d313,1):0100") < fake.log.indexOfFirst { it.startsWith("923b") })
+        }
+    }
+}

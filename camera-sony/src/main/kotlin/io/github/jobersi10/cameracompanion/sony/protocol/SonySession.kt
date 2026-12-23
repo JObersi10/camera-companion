@@ -1,0 +1,419 @@
+package io.github.jobersi10.cameracompanion.sony.protocol
+
+import io.github.jobersi10.cameracompanion.core.CameraCapabilities
+import io.github.jobersi10.cameracompanion.core.CameraException
+import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.CameraFile
+import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.CameraStatus
+import io.github.jobersi10.cameracompanion.core.CaptureResult
+import io.github.jobersi10.cameracompanion.core.FocusState
+import io.github.jobersi10.cameracompanion.core.LiveViewFrame
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicReference
+
+internal object Operation {
+    const val GET_DEVICE_INFO = 0x1001
+    const val OPEN_SESSION = 0x1002
+    const val CLOSE_SESSION = 0x1003
+    const val SDIO_CONNECT = 0x9201
+    const val GET_EXTENDED_DEVICE_INFO = 0x9202
+    const val CONTROL_DEVICE = 0x9207
+    const val GET_ALL_PROPERTIES = 0x9209
+    const val SDIO_OPEN_SESSION = 0x9210
+    const val GET_VENDOR_VERSION = 0x9216
+    const val SET_PROPERTY = 0x9205
+    const val GET_DESCRIPTION_FILE = 0x923a
+    const val GET_CAPTURE_DATES = 0x923b
+    const val GET_CONTENTS_LIST = 0x923c
+    const val GET_CONTENT_DATA = 0x923d
+    const val GET_COMPRESSED_CONTENT = 0x923e
+}
+
+private object Control {
+    const val HALF_PRESS = 0xd2c1
+    const val FULL_PRESS = 0xd2c2
+    const val RECORD = 0xd2c8
+    const val TOUCH_FOCUS = 0xd2e4
+    const val CANCEL_TOUCH_FOCUS = 0xd2e5
+    const val WIFI_POWER_OFF = 0xd2e8
+    const val WIFI_DIRECT_OFF = 0xd308
+    const val POSTVIEW_ENABLE = 0xd312
+    const val LIVE_VIEW_ENABLE = 0xd313
+}
+
+private object EventCode {
+    const val CAPTURE_COMPLETE = 0x400d
+    const val SONY_CAPTURE_COMPLETE = 0xc206
+    const val PROPERTIES_CHANGED = 0xc203
+}
+
+/** An initialised Sony remote-shooting session on top of [connection]. */
+internal class SonySession private constructor(
+    private val connection: PtpIpConnection,
+    private val cameraHost: String,
+    private val operations: Set<Int>,
+    private val extended: ExtendedDeviceInfo,
+    private val vendorVersion: Int,
+    private val isCombinedSession: Boolean,
+    private val descriptionLiveViewUrl: String?,
+    private val openStream: (url: String) -> InputStream,
+    private val halfPressMillis: Long,
+) {
+    private val captureLock = Mutex()
+
+    /** Held while live view runs. Card access waits for it, since Sony's own app never mixes the two. */
+    private val liveViewLock = Mutex()
+
+    @Volatile
+    private var properties = emptyMap<Int, SonyProperty>()
+    private val mutableStatus = MutableStateFlow(CameraStatus())
+    val status = mutableStatus.asStateFlow()
+
+    private val library = SonyLibrary { operation, parameters -> connection.transact(operation, *parameters) }
+
+    val closed get() = connection.closed
+
+    val capabilities = CameraCapabilities(
+        canCapture = supportsControl(Control.HALF_PRESS) && supportsControl(Control.FULL_PRESS),
+        canLiveView = (descriptionLiveViewUrl != null || supportsProperty(Property.LIVE_VIEW_URL)) &&
+            (!isCombinedSession || supportsControl(Control.LIVE_VIEW_ENABLE)),
+        canRecord = supportsControl(Control.RECORD),
+        canImport = isCombinedSession && operations.containsAll(
+            listOf(Operation.GET_CAPTURE_DATES, Operation.GET_CONTENTS_LIST, Operation.GET_CONTENT_DATA),
+        ),
+    )
+
+    private fun supportsControl(code: Int) = Operation.CONTROL_DEVICE in operations && code in extended.controls
+    private fun supportsProperty(code: Int) = Operation.GET_ALL_PROPERTIES in operations && code in extended.properties
+
+    /** Newer cameras expect an extra flag parameter on control and property operations. */
+    private val usesExtendedFlag = vendorVersion >= EXTENDED_FLAG_VERSION
+
+    private suspend fun control(code: Int, down: Boolean, timeoutMillis: Int = 5_000): PtpResponse =
+        send(Operation.CONTROL_DEVICE, code, byteArrayOf(if (down) 2 else 1, 0), timeoutMillis)
+
+    private suspend fun send(operation: Int, code: Int, value: ByteArray, timeoutMillis: Int = 5_000): PtpResponse =
+        if (usesExtendedFlag) {
+            connection.transact(operation, code, 1, dataOut = value, timeoutMillis = timeoutMillis)
+        } else {
+            connection.transact(operation, code, dataOut = value, timeoutMillis = timeoutMillis)
+        }
+
+    private suspend fun refreshProperties(onlyChanged: Boolean) {
+        if (Operation.GET_ALL_PROPERTIES !in operations) return
+        val scope = if (onlyChanged) 1 else 0
+        val reply = if (usesExtendedFlag) {
+            connection.transact(Operation.GET_ALL_PROPERTIES, scope, 1)
+        } else {
+            connection.transact(Operation.GET_ALL_PROPERTIES, scope)
+        }
+        val fresh = parseProperties(reply.data?.takeIf { reply.isOk } ?: return, extended.controls)
+        properties = if (onlyChanged) properties + fresh else fresh
+        mutableStatus.value = properties.toStatus()
+    }
+
+    /** Keeps [status] current until cancelled or disconnected. */
+    suspend fun watchStatus(): Unit = coroutineScope {
+        val changes = Channel<Unit>(Channel.CONFLATED)
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            connection.events.collect { if (it.code == EventCode.PROPERTIES_CHANGED) changes.trySend(Unit) }
+        }
+        refreshProperties(onlyChanged = false)
+        for (change in changes) refreshProperties(onlyChanged = true)
+    }
+
+    suspend fun change(kind: SettingKind, option: SettingOption): Boolean {
+        val property = properties[kind.property]?.takeIf { it.isWritable } ?: return false
+        if (option.value !in property.options) return false
+        return send(Operation.SET_PROPERTY, kind.property, property.encode(option.value)).isOk
+    }
+
+    /** The camera maps touches onto a 640 by 480 grid, whatever the shape of its picture. */
+    suspend fun focusAt(x: Float, y: Float): Boolean {
+        if (!supportsControl(Control.TOUCH_FOCUS)) return false
+        val column = (x * 640).toInt().coerceIn(0, 639)
+        val row = (y * 480).toInt().coerceIn(0, 479)
+        val point = littleEndian(4) { putInt((column shl 16) or row) }
+        return send(Operation.CONTROL_DEVICE, Control.TOUCH_FOCUS, point).isOk
+    }
+
+    suspend fun cancelFocus() {
+        if (supportsControl(Control.CANCEL_TOUCH_FOCUS)) pressAndRelease(Control.CANCEL_TOUCH_FOCUS)
+    }
+
+    /** The camera has a single record button, so this only presses it when that changes something. */
+    suspend fun setRecording(isRecording: Boolean): Boolean {
+        if (!supportsControl(Control.RECORD)) return false
+        if (status.value.isRecording == isRecording) return true
+        return pressAndRelease(Control.RECORD)
+    }
+
+    private suspend fun pressAndRelease(code: Int): Boolean = withContext(NonCancellable) {
+        try {
+            control(code, down = true).isOk
+        } finally {
+            control(code, down = false)
+        }
+    }
+
+    fun shots(): Flow<List<CameraShot>> = flow {
+        awaitLiveViewEnd()
+        emitAll(library.shots())
+    }
+
+    suspend fun thumbnail(file: CameraFile): ByteArray? {
+        awaitLiveViewEnd()
+        return library.thumbnail(file)
+    }
+
+    suspend fun download(file: CameraFile, write: suspend (ByteArray) -> Unit) {
+        awaitLiveViewEnd()
+        library.download(file, write)
+    }
+
+    private suspend fun awaitLiveViewEnd() = liveViewLock.withLock { }
+
+    suspend fun capture(): CaptureResult {
+        if (!capabilities.canCapture || !captureLock.tryLock()) return CaptureResult.Rejected
+        try {
+            return coroutineScope {
+                val confirmation = async(start = CoroutineStart.UNDISPATCHED) {
+                    connection.events.first {
+                        it.code == EventCode.CAPTURE_COMPLETE || it.code == EventCode.SONY_CAPTURE_COMPLETE
+                    }
+                }
+                // Without a card the camera fires but never confirms a photo, so do not wait long for it.
+                val hasNoCard = status.value.isCardReady == false
+                val timeout = if (hasNoCard) NO_CARD_TIMEOUT_MILLIS else CAPTURE_TIMEOUT_MILLIS
+                val result = when (pressShutter()) {
+                    true -> when {
+                        withTimeoutOrNull(timeout) { confirmation.await() } != null -> CaptureResult.Captured
+                        hasNoCard -> CaptureResult.NotSaved
+                        else -> CaptureResult.Uncertain
+                    }
+
+                    false -> CaptureResult.Rejected
+                    null -> CaptureResult.Uncertain
+                }
+                confirmation.cancel()
+                result
+            }
+        } finally {
+            captureLock.unlock()
+        }
+    }
+
+    /** Returns null when the outcome is unknown. Buttons are always released, even if cancelled. */
+    private suspend fun pressShutter(): Boolean? {
+        var fullPressSent = false
+        return try {
+            try {
+                if (!control(Control.HALF_PRESS, down = true, timeoutMillis = 15_000).isOk) return false
+                delay(halfPressMillis)
+                if (properties.usesAutofocus()) awaitFocus()
+                fullPressSent = true
+                control(Control.FULL_PRESS, down = true, timeoutMillis = 15_000).isOk
+            } finally {
+                withContext(NonCancellable) {
+                    if (fullPressSent) control(Control.FULL_PRESS, down = false)
+                    control(Control.HALF_PRESS, down = false)
+                }
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** Gives autofocus a moment to settle. The camera decides for itself whether to fire without it. */
+    private suspend fun awaitFocus() {
+        withTimeoutOrNull(FOCUS_TIMEOUT_MILLIS) {
+            status.first { it.focus == FocusState.Focused || it.focus == FocusState.Failed }
+        }
+    }
+
+    fun liveView(): Flow<LiveViewFrame> = flow {
+        liveViewLock.withLock {
+            try {
+                emitAll(frames())
+            } finally {
+                withContext(NonCancellable) { disableLiveView() }
+            }
+        }
+    }.buffer(1, BufferOverflow.DROP_OLDEST)
+
+    private fun frames(): Flow<LiveViewFrame> = callbackFlow {
+        val stream = AtomicReference<InputStream?>()
+        launch(Dispatchers.IO) {
+            try {
+                openWithRetry(enableLiveView()).use { opened ->
+                    stream.set(opened)
+                    val reader = LiveViewReader(opened)
+                    while (true) send(LiveViewFrame(reader.next()))
+                }
+            } catch (error: IOException) {
+                close(error)
+            }
+        }
+        launch {
+            connection.closed.await()
+            close()
+        }
+        // Closing the stream is what unblocks a reader waiting on the socket.
+        awaitClose { stream.get()?.close() }
+    }
+
+    private suspend fun enableLiveView(): String {
+        if (descriptionLiveViewUrl == null && Property.LIVE_VIEW_URL !in properties) refreshProperties(onlyChanged = false)
+        val url = descriptionLiveViewUrl
+            ?: properties[Property.LIVE_VIEW_URL]?.text?.takeIf { isCameraUrl(it, cameraHost) }
+            ?: throw IOException("Camera offers no live view address")
+        if (isCombinedSession) {
+            if (supportsControl(Control.POSTVIEW_ENABLE)) control(Control.POSTVIEW_ENABLE, down = true)
+            if (!control(Control.LIVE_VIEW_ENABLE, down = true).isOk) throw IOException("Live view was refused")
+        }
+        return url
+    }
+
+    private suspend fun disableLiveView() {
+        if (!isCombinedSession || connection.closed.isCompleted) return
+        try {
+            control(Control.LIVE_VIEW_ENABLE, down = false)
+            if (supportsControl(Control.POSTVIEW_ENABLE)) control(Control.POSTVIEW_ENABLE, down = false)
+        } catch (_: IOException) {
+        }
+    }
+
+    private suspend fun openWithRetry(url: String): InputStream {
+        repeat(LIVE_VIEW_OPEN_ATTEMPTS - 1) {
+            try {
+                return openStream(url)
+            } catch (_: IOException) {
+                delay(500)
+            }
+        }
+        return openStream(url)
+    }
+
+    /** Ends the session politely. [turnOffWifi] saves the camera's battery when the user is done. */
+    suspend fun close(turnOffWifi: Boolean) = withContext(NonCancellable) {
+        try {
+            if (!connection.closed.isCompleted) {
+                if (turnOffWifi) requestWifiOff()
+                connection.transact(Operation.CLOSE_SESSION, timeoutMillis = 2_000)
+            }
+        } catch (_: IOException) {
+        } finally {
+            connection.close()
+        }
+    }
+
+    private suspend fun requestWifiOff() {
+        val options = listOf(
+            Control.WIFI_DIRECT_OFF to Property.WIFI_DIRECT_OFF_AVAILABLE,
+            Control.WIFI_POWER_OFF to Property.WIFI_POWER_OFF_AVAILABLE,
+        ).filter { (control, property) -> supportsControl(control) && supportsProperty(property) }
+        if (options.isEmpty()) return
+        refreshProperties(onlyChanged = false)
+        val control = options.firstOrNull { (_, property) -> properties.isAvailable(property) == true }?.first ?: return
+        control(control, down = true, timeoutMillis = 2_000)
+        control(control, down = false, timeoutMillis = 2_000)
+    }
+
+    companion object {
+        private const val EXTENDED_FLAG_VERSION = 310
+        private const val CAPTURE_TIMEOUT_MILLIS = 35_000L
+        private const val NO_CARD_TIMEOUT_MILLIS = 3_000L
+        private const val FOCUS_TIMEOUT_MILLIS = 1_500L
+        private const val LIVE_VIEW_OPEN_ATTEMPTS = 4
+        private const val DESCRIPTION_FILE = 1
+        private const val DIGITAL_IMAGING_FILE = 2
+
+        /** The camera only accepts Sony operations after this exact sequence. */
+        suspend fun open(
+            connection: PtpIpConnection,
+            cameraHost: String,
+            openStream: (url: String) -> InputStream,
+            halfPressMillis: Long = 500,
+        ): SonySession {
+            val deviceInfo = connection.require(Operation.GET_DEVICE_INFO)
+            val operations = parseSupportedOperations(deviceInfo.requireData())
+            if (Operation.SDIO_CONNECT !in operations || Operation.GET_EXTENDED_DEVICE_INFO !in operations) {
+                throw CameraException(CameraFailure.Unsupported, "Not a Sony remote-control camera")
+            }
+
+            var liveViewUrl: String? = null
+            var isCombined = false
+            if (Operation.GET_DESCRIPTION_FILE in operations) {
+                val description = connection.require(Operation.GET_DESCRIPTION_FILE, DESCRIPTION_FILE).requireData()
+                liveViewUrl = xmlValue(description, "X_ScalarWebAPI_LiveView_URL")
+                    ?.takeIf { isCameraUrl(it, cameraHost) }
+                val imaging = connection.require(Operation.GET_DESCRIPTION_FILE, DIGITAL_IMAGING_FILE).requireData()
+                val serverVersion = xmlValue(imaging, "X_ServerVersion")?.substringBefore('.')?.toIntOrNull() ?: 0
+                isCombined = serverVersion >= 4
+            }
+
+            if (isCombined) {
+                connection.require(Operation.SDIO_OPEN_SESSION, 1, 2)
+            } else {
+                connection.require(Operation.OPEN_SESSION, 1)
+            }
+            connection.require(Operation.SDIO_CONNECT, 1, 0, 0)
+            connection.require(Operation.SDIO_CONNECT, 2, 0, 0)
+            val vendorVersion = if (Operation.GET_VENDOR_VERSION in operations) {
+                connection.require(Operation.GET_VENDOR_VERSION).parameters.firstOrNull() ?: 0
+            } else {
+                0
+            }
+            val extended = if (vendorVersion >= EXTENDED_FLAG_VERSION) {
+                connection.require(Operation.GET_EXTENDED_DEVICE_INFO, 300, 1)
+            } else {
+                connection.require(Operation.GET_EXTENDED_DEVICE_INFO, 300)
+            }
+            connection.require(Operation.SDIO_CONNECT, 3, 0, 0)
+
+            return SonySession(
+                connection, cameraHost, operations, parseExtendedDeviceInfo(extended.requireData()),
+                vendorVersion, isCombined, liveViewUrl, openStream, halfPressMillis,
+            )
+        }
+
+        private suspend fun PtpIpConnection.require(operation: Int, vararg parameters: Int): PtpResponse {
+            val reply = transact(operation, *parameters)
+            if (!reply.isOk) {
+                throw CameraException(
+                    CameraFailure.CameraRefused,
+                    "Operation 0x${operation.toString(16)} refused: 0x${reply.code.toString(16)}",
+                )
+            }
+            return reply
+        }
+
+        private fun PtpResponse.requireData() = data ?: throw IOException("Camera sent no data")
+    }
+}

@@ -1,0 +1,1 @@
+-keepclasseswithmembernames class io.github.jobersi10.cameracompanion.media.HeifDecoder { native <methods>; }

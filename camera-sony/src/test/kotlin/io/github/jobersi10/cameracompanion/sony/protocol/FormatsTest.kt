@@ -1,0 +1,80 @@
+package io.github.jobersi10.cameracompanion.sony.protocol
+
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
+
+class FormatsTest {
+    @Test
+    fun `reads pairing and power flags from an advertisement`() {
+        val record = byteArrayOf(3, 0, 0x64, 0, 'E'.code.toByte(), '1'.code.toByte(), 0x22, 0xc0.toByte(), 0, 0x21, 0x40, 0, 0)
+        val advertisement = parseAdvertisement(record)!!
+        assertTrue(advertisement.isReadyToPair && advertisement.isPoweredOn)
+        assertFalse(parseAdvertisement(record.copyOf(6))!!.isReadyToPair)
+        assertNull(parseAdvertisement(byteArrayOf(4, 0, 0, 0, 0, 0)))
+    }
+
+    @Test
+    fun `finds the wifi record among other status records`() {
+        val status = parseWifiStatus(byteArrayOf(3, 0, 2, 9, 4, 0, 1, 2, 0))!!
+        assertEquals(CameraWifiState.On, status.state)
+        assertTrue(parseWifiStatus(byteArrayOf(4, 0, 1, 0, 5))!!.hasNoMemoryCard)
+        assertNull(parseWifiStatus(byteArrayOf(9, 0, 1)))
+    }
+
+    @Test
+    fun `wifi text drops its header and rejects binary`() {
+        assertEquals("DIRECT-x", parseWifiText(byteArrayOf(10, 0, 0) + "DIRECT-x".toByteArray()))
+        assertNull(parseWifiText(byteArrayOf(1, 0, 0, 7)))
+        assertNull(parseWifiText(byteArrayOf(2, 0, 0)))
+    }
+
+    @Test
+    fun `preview address must point at the camera`() {
+        assertTrue(isCameraUrl("http://192.168.122.1:60152/live", "192.168.122.1"))
+        assertFalse(isCameraUrl("http://example.com/live", "192.168.122.1"))
+        assertFalse(isCameraUrl("https://192.168.122.1/live", "192.168.122.1"))
+        assertFalse(isCameraUrl("http://192.168.122.1@example.com/", "192.168.122.1"))
+    }
+
+    @Test
+    fun `malformed frames and packets fail instead of allocating`() {
+        val hugeFrame = littleEndian(16) { putInt(16); putInt(Int.MAX_VALUE); putInt(0); putInt(0) }
+        assertThrows(IOException::class.java) { LiveViewReader(ByteArrayInputStream(hugeFrame)).next() }
+        val hugePacket = littleEndian(8) { putInt(-1); putInt(1) }
+        assertThrows(IOException::class.java) {
+            java.io.DataInputStream(ByteArrayInputStream(hugePacket)).readPacket()
+        }
+        assertThrows(IOException::class.java) { parseSupportedOperations(ByteArray(9)) }
+    }
+
+    @Test
+    fun `property walk skips arrays, ranges and lists to reach the wanted one`() {
+        val data = littleEndian(8) { putLong(3) } +
+            littleEndian(6) { putShort(0x5001); putShort(0x4004); put(0); put(1) } +
+            littleEndian(4) { putInt(0) } + littleEndian(6) { putInt(1); putShort(7) } + byteArrayOf(0) +
+            littleEndian(6) { putShort(0x5002); putShort(2); put(0); put(1) } +
+            byteArrayOf(1, 2, 2) + littleEndian(4) { putShort(1); put(5); put(0) } + byteArrayOf(0) +
+            littleEndian(6) { putShort(0x5003); putShort(-1); put(0); put(1) } +
+            byteArrayOf(0, 2, 'a'.code.toByte(), 0, 0, 0, 0)
+        assertEquals("a", parseProperties(data, emptySet())[0x5003]?.text)
+    }
+
+    @Test
+    fun `setting labels read the way photographers write them`() {
+        assertEquals("1/250", label(SettingKind.ShutterSpeed, 0x000100fa))
+        assertEquals("0.4″", label(SettingKind.ShutterSpeed, 0x0004000a))
+        assertEquals("2″", label(SettingKind.ShutterSpeed, 0x0014000a))
+        assertEquals("Bulb", label(SettingKind.ShutterSpeed, 0))
+        assertEquals("f/8", label(SettingKind.Aperture, 800))
+        assertEquals("-0.7", label(SettingKind.ExposureCompensation, 0xfd44))
+        assertEquals("0", label(SettingKind.ExposureCompensation, 0))
+        assertNull(label(SettingKind.DriveMode, 12345))
+    }
+}

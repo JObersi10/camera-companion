@@ -1,0 +1,57 @@
+package io.github.jobersi10.cameracompanion.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.LruCache
+import android.util.Size
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.jobersi10.cameracompanion.CompanionApplication
+import io.github.jobersi10.cameracompanion.ImportChoice
+import io.github.jobersi10.cameracompanion.SavedPhoto
+import io.github.jobersi10.cameracompanion.media.PhotoDecoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+class LibraryViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = (application as CompanionApplication).cameras
+    private val thumbnails = LruCache<Uri, Bitmap>(300)
+
+    /** Null until the first look at the gallery has finished. */
+    val photos = repository.photos.photos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val importChoice = repository.preferences.importChoice
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ImportChoice.All)
+
+    fun setImportChoice(choice: ImportChoice) {
+        viewModelScope.launch { repository.preferences.setImportChoice(choice) }
+    }
+
+    fun delete(photo: SavedPhoto) {
+        viewModelScope.launch { repository.photos.delete(photo) }
+    }
+
+    fun cachedThumbnail(uri: Uri): Bitmap? = thumbnails.get(uri)
+
+    suspend fun thumbnail(uri: Uri, isVideo: Boolean): Bitmap? {
+        thumbnails.get(uri)?.let { return it }
+        val bitmap = if (isVideo) videoThumbnail(uri) else PhotoDecoder.decode(getApplication(), uri, THUMBNAIL_SIZE)
+        return bitmap?.also { thumbnails.put(uri, it) }
+    }
+
+    private suspend fun videoThumbnail(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            getApplication<Application>().contentResolver.loadThumbnail(uri, Size(512, 512), null)
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private companion object {
+        const val THUMBNAIL_SIZE = 320
+    }
+}

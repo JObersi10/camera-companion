@@ -22,8 +22,8 @@ been tested against a real device or an explicitly documented simulator.
   (α-Remote, Alpha GPS, AlphaWire), not yet re-verified against this
   project's own code.
 - ✅ Investigate live-view streaming (research level; no implementation yet).
-- 🔄 Investigate camera file browsing and transfer — Sony's own proprietary
-  protocol is undocumented; PTP/IP support on the α6700 is **unconfirmed**.
+- ✅ Investigate camera file browsing and transfer (research level) — the
+  operations are identified in `TECHNICAL_RESEARCH.md` §9; not yet tried.
 - ✅ Research Android background limitations.
 - ✅ Research HIF and ARW decoding.
 
@@ -37,41 +37,45 @@ Deliverables:
   `CAMERA_COMPATIBILITY.md`).
 - ✅ Prototype plan (Phase 1 plan, in `TECHNICAL_RESEARCH.md`).
 
-**Phase 0 is not fully closed**: it closes once a real α6700 (and the
-Creators' App APK, for protocol study) are available to this project and at
-least one BLE pairing + one Wi-Fi command round-trip have been attempted and
-documented. See `NEXT_AGENT.md` for the exact blocker and how to unblock it.
+- ✅ Study the Creators' App (`TECHNICAL_RESEARCH.md` §9).
 
-## Phase 1 — Camera connectivity prototype — ⬜ planned
+**Phase 0 is not fully closed**: it closes once at least one BLE pairing and
+one Wi-Fi command round-trip have been attempted on a real α6700 and
+documented.
 
-Minimal app that can discover, pair (BLE), connect (Wi-Fi), run one verified
-command, survive a dropped connection, and reconnect to a previously paired
-α6700. Do not proceed to Phase 2 until this works reliably on a physical
-device. See `TECHNICAL_RESEARCH.md` §8 for the concrete implementation plan.
+## Phase 1 — Camera connectivity — 🔄 works on a real camera, not finished testing
 
-## Phase 2 — Media viewer prototype — ⬜ planned
+- ✅ Discover, connect over Wi-Fi and fire the shutter on a real camera
+  (`TECHNICAL_RESEARCH.md` §11).
+- ✅ Live view, brought forward from Phase 4.
+- ⬜ Confirm that a saved photo is reported (needs a memory card).
+- ⬜ Confirm reconnection after a dropped connection.
 
-Local file selection; JPEG, HIF, ARW (embedded preview, then full RAW
-decode), EXIF extraction, MP4 playback. Real files from the α6700 only —
-no synthetic/sample files standing in for real camera output.
+## Phase 2 — Media viewer — 🔄 built
 
-## Phase 3 — Camera importing — ⬜ planned
+- ✅ HIF and ARW opened on a real phone, using real camera files.
+- 🔄 JPEG, zoom, photo details, sharing, opening files from other apps.
+- 🔄 Video plays in the phone's own player.
+- ⬜ Full RAW decode. The ARW shows the camera's full-size JPEG for now.
 
-Camera file browsing, thumbnails, multi-selection, wireless import,
-MediaStore integration, transfer progress, interrupted-transfer recovery.
-Depends on resolving the "unconfirmed" items in Phase 0 around file
-browsing/transfer protocol.
+## Phase 3 — Camera importing — 🔄 built, not tested on a camera
 
-## Phase 4 — Monitoring and remote control — ⬜ planned
+- 🔄 Browse by day with thumbnails, select, import to the gallery, progress,
+  retry after failure, skip photos already imported.
+- ⬜ Continue a large file from where it stopped. It starts over for now.
 
-Live view, monitoring overlays (focus peaking, zebras, histogram, grids),
-remote camera settings, focus controls where supported, recording controls,
-connection recovery.
+## Phase 4 — Monitoring and remote control — 🔄 built, not tested on a camera
 
-## Phase 5 — Complete application UI — ⬜ planned
+- 🔄 Touch to focus with focus result.
+- 🔄 Shutter speed, aperture, ISO, exposure, white balance, focus and drive
+  modes; start and stop video.
+- 🔄 Focus peaking, zebra, histogram, grid, frame guides.
 
-Full Material 3 app: onboarding, Home, Monitor, Library, Import, Settings.
-Animations, adaptive layouts, accessibility, polish.
+## Phase 5 — Complete application UI — 🔄 in progress
+
+- 🔄 Remote, Import, Library and Settings tabs in Material 3, for portrait and
+  landscape.
+- ⬜ Onboarding, tablet layout, accessibility pass, translations.
 
 ## Phase 6 — Advanced features — ⬜ planned
 
