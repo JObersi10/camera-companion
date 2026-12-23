@@ -24,7 +24,11 @@ Connecting, live view, shutter, GPS tagging, zebra, histogram, frame guides,
 opening HIF and ARW files, focus boxes, battery, the import list with previews,
 the editor, opening Samsung Gallery, setting the clock, **switching the camera's
 Wi-Fi between 2.4 and 5 GHz**, listing LUTs, and an RS 4 Mini turning and
-following.
+following. Finding a person again by their face works much better than before, says
+the owner, but fast movements still lose them.
+
+Location tagging needs only Bluetooth. It works without the camera's Wi-Fi and
+without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
@@ -32,8 +36,6 @@ Version 0.10.0, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
-3. Finding a lost person again by the camera's face boxes. The owner found the
-   version before this slow to pick them up again, and weak in the dark.
 4. LUT names, sending a LUT, LUT preview on the live view.
 5. Remaining video time in movie modes, picture profile.
 6. Shutter setting (on touch, focus while held, burst while held).
@@ -48,6 +50,79 @@ Version 0.10.0, newest first:
 shows what happens. The logs hold no names, addresses or passwords.
 
 ## Next steps
+
+Agreed with the project owner on 2026-12-22, in this order. "Yes, exactly" was
+the answer to the plan for looks, bursts, buttons and fast tracking.
+
+### 1. Fixes
+
+- **Location tagging keeps turning itself off.** Cause found in the code: whether
+  it is on is only kept in memory (`GpsTaggingService.state`), and the service is
+  `START_NOT_STICKY`. Every update or restart of the app, and Android ending the
+  process, turns it off. Store the choice in `AppPreferences` and start the
+  service again when the app opens. Android does not allow starting it from the
+  background, so say so in the text.
+- **HIF files fill the gallery with grey error tiles.** They are saved in
+  `DCIM/Camera Companion/`, which every gallery shows. Save HIF (and probably
+  ARW) somewhere galleries do not look, keep JPEG and video in `DCIM`, and make
+  `PhotoStore.photos` read both places. Do not move or delete what is already
+  there without asking the owner.
+- **Tracking loses fast movements**, although the subject is visible. Search a
+  wider area when it speeds up, allow for motion blur, and let the gimbal react
+  faster. See `VisualTracker.follow` and the constants of `SubjectTracker`.
+
+### 2. Cameras page
+
+- Three states only: **Connected**, **Camera nearby** (Bluetooth), **Offline**.
+  Never "Not connected" together with "nearby".
+- On the shooting screen, a back button instead of the X. It returns to the
+  cameras page without disconnecting. There, the Connect button becomes
+  Disconnect.
+- Show on the last used camera whether location tagging is working.
+- A picture of the camera. Sony's app downloads product pictures from its server.
+  Those belong to Sony, and this app contacts nothing but the camera, so draw our
+  own or let the user pick a photo.
+
+### 3. Looks
+
+- Playful Material 3: rounder and varied shapes, springy movement, bolder
+  colours, buttons that change shape when pressed.
+- Buttons get a clear filled shape. Plain text must never look like a button.
+- Checklist: **leave it as it is**, but add a likely reason under a lock, such as
+  "maybe because of the current mode". It does not have to be certain. Sony's
+  `0x920B` (request inhibit reason) may give the real one; look into it first.
+
+### 4. Bursts on the import page
+
+- One tile per burst that looks like the burst icon: the photo in front, and two
+  more behind it, each a little further left and up, **with the real pictures in
+  them**. Show the number of frames.
+- Tapping opens all frames, to pick and import some. Selecting the tile selects
+  the whole burst.
+- Setting: group bursts (default) or show every photo.
+- **The camera does mark bursts.** Each entry of the content list has a group ID,
+  a group type and a "representative" flag. `parseContents` skips them at the
+  moment. No guessing by time is needed.
+
+### 5. Deleting from the camera's card
+
+- A delete button for selected photos that always asks first, and a setting to
+  delete after import, off by default. Only after the full file is on the phone
+  with the right size, never after importing previews, never for protected files.
+- **Sony's app has no command for this**, so the camera may not allow it. The
+  standard PTP command is `0x100B`. Check whether the camera lists it among its
+  operations before building anything, and test with a photo that does not matter.
+- `CameraLibrary` promises that nothing is ever changed or deleted. Update that.
+
+### 6. Other cameras and accessories
+
+- **GoPro is a good first one.** GoPro publishes an official interface for
+  Bluetooth, Wi-Fi and USB (`gopro/OpenGoPro`), with shutter, settings and
+  preview, for HERO9 and newer. It says MIT, but check the licence file. Needs
+  somebody with a GoPro to test.
+- `core-camera` is already independent of Sony, so a new brand is a new module.
+
+### 7. Asked for earlier
 
 1. **Sleep and wake for the Ronin**, which the owner asked for, and other useful
    gimbal settings (follow speed, deadband, smoothness, battery, warnings).
