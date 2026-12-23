@@ -17,6 +17,8 @@ data class CameraCapabilities(
     val canLiveView: Boolean,
     val canRecord: Boolean = false,
     val canImport: Boolean = false,
+    /** Whether the camera lists a command for deleting. The app does not use it yet. */
+    val canDelete: Boolean = false,
 )
 
 sealed interface ConnectionState {

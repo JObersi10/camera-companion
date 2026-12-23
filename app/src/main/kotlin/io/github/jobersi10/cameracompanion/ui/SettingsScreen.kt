@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,8 +24,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,76 +75,84 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenS
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_settings)) }) }) { insets ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets)) {
-            SectionHeading(R.string.setup_title)
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenSetup).padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_camera), null)
-                Column {
-                    Text(stringResource(R.string.setup_open), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.setup_summary),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            SectionHeading(R.string.settings_theme)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Theme.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = option == theme,
-                        onClick = { viewModel.setTheme(option) },
-                        shape = SegmentedButtonDefaults.itemShape(index, Theme.entries.size),
-                    ) {
-                        val title = when (option) {
-                            Theme.System -> R.string.theme_system
-                            Theme.Light -> R.string.theme_light
-                            Theme.Dark -> R.string.theme_dark
-                        }
-                        Text(stringResource(title))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets).padding(bottom = 24.dp)) {
+            Group(R.string.setup_title) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenSetup).padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.ic_camera), null)
+                    Column {
+                        Text(stringResource(R.string.setup_open), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.setup_summary),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
-            SectionHeading(R.string.settings_import)
-            Choices(ImportChoice.entries, choice, viewModel::setImportChoice) {
-                when (it) {
-                    ImportChoice.All -> R.string.import_all to R.string.import_all_body
-                    ImportChoice.Photos -> R.string.import_photos to R.string.import_photos_body
-                    ImportChoice.Raw -> R.string.import_raw to R.string.import_raw_body
+            Group(R.string.settings_theme) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Theme.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = option == theme,
+                            onClick = { viewModel.setTheme(option) },
+                            shape = SegmentedButtonDefaults.itemShape(index, Theme.entries.size),
+                        ) {
+                            val title = when (option) {
+                                Theme.System -> R.string.theme_system
+                                Theme.Light -> R.string.theme_light
+                                Theme.Dark -> R.string.theme_dark
+                            }
+                            Text(stringResource(title))
+                        }
+                    }
                 }
             }
-            SectionHeading(R.string.settings_size)
-            Choices(ImportSize.entries, importSize, viewModel::setImportSize) {
-                when (it) {
-                    ImportSize.Full -> R.string.size_full to R.string.size_full_body
-                    ImportSize.Preview -> R.string.size_preview to R.string.size_preview_body
+            Group(R.string.settings_import) {
+                Choices(ImportChoice.entries, choice, viewModel::setImportChoice) {
+                    when (it) {
+                        ImportChoice.All -> R.string.import_all to R.string.import_all_body
+                        ImportChoice.Photos -> R.string.import_photos to R.string.import_photos_body
+                        ImportChoice.Raw -> R.string.import_raw to R.string.import_raw_body
+                    }
                 }
             }
-            SectionHeading(R.string.settings_shutter)
-            Choices(ShutterMode.entries, shutterMode, viewModel::setShutterMode) {
-                when (it) {
-                    ShutterMode.Click -> R.string.shutter_click to R.string.shutter_click_body
-                    ShutterMode.Focus -> R.string.shutter_focus to R.string.shutter_focus_body
-                    ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
+            Group(R.string.settings_size) {
+                Choices(ImportSize.entries, importSize, viewModel::setImportSize) {
+                    when (it) {
+                        ImportSize.Full -> R.string.size_full to R.string.size_full_body
+                        ImportSize.Preview -> R.string.size_preview to R.string.size_preview_body
+                    }
                 }
             }
-            SectionHeading(R.string.settings_gps)
-            GpsSetting()
-            SectionHeading(R.string.settings_help)
-            LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }
-            LogRow(connection)
-            SectionHeading(R.string.settings_about)
-            listOf(
-                stringResource(R.string.version, version),
-                stringResource(R.string.about_body),
-                stringResource(R.string.about_libraries),
-            ).forEach {
-                Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+            Group(R.string.settings_shutter) {
+                Choices(ShutterMode.entries, shutterMode, viewModel::setShutterMode) {
+                    when (it) {
+                        ShutterMode.Click -> R.string.shutter_click to R.string.shutter_click_body
+                        ShutterMode.Focus -> R.string.shutter_focus to R.string.shutter_focus_body
+                        ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
+                    }
+                }
             }
-            TextButton({ links.openUri(SOURCE_URL) }, Modifier.padding(horizontal = 4.dp)) {
-                Text(stringResource(R.string.about_source))
+            Group(R.string.settings_gps) {
+                GpsSetting()
+            }
+            Group(R.string.settings_help) {
+                LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }
+                LogRow(connection)
+            }
+            Group(R.string.settings_about) {
+                listOf(
+                    stringResource(R.string.version, version),
+                    stringResource(R.string.about_body),
+                    stringResource(R.string.about_libraries),
+                ).forEach {
+                    Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                QuietButton({ links.openUri(SOURCE_URL) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(stringResource(R.string.about_source))
+                }
             }
         }
     }
@@ -200,9 +209,9 @@ private fun LogRow(connection: ConnectionState) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(stringResource(R.string.log_title), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.log_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton({ saver.launch("camera-companion-log.txt") }) { Text(stringResource(R.string.save)) }
-            TextButton({
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuietButton({ saver.launch("camera-companion-log.txt") }) { Text(stringResource(R.string.save)) }
+            QuietButton({
                 withLog { file ->
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, shareableUri(context, file))
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -213,11 +222,20 @@ private fun LogRow(connection: ConnectionState) {
     }
 }
 
+/** Things that belong together, on one rounded card. */
+@Composable
+private fun Group(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    SectionHeading(title)
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer,
+    ) { Column(Modifier.padding(vertical = 8.dp), content = content) }
+}
+
 @Composable
 private fun SectionHeading(text: Int) = Text(
     stringResource(text),
-    Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
-    style = MaterialTheme.typography.titleSmall,
+    Modifier.padding(start = 28.dp, end = 16.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
+    style = MaterialTheme.typography.titleMedium,
     color = MaterialTheme.colorScheme.primary,
 )
 

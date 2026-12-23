@@ -4,9 +4,11 @@ import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraLibrary
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.core.SeriesKind
+import io.github.jobersi10.cameracompanion.core.ShotSeries
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import java.io.IOException
 
 private const val DAY_MILLIS = 86_400_000L
 
@@ -100,7 +102,16 @@ internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
     List(count) {
         skip(4)
         val contentId = getInt()
-        skip(20 + 8 + 8)
+        skip(4 + 4)
+        val seriesKind = when (getInt()) {
+            1 -> SeriesKind.Burst
+            2 -> SeriesKind.TimeLapse
+            3 -> SeriesKind.Bracket
+            else -> null
+        }
+        val seriesId = getInt()
+        val isRepresentative = getInt() != 0
+        skip(8 + 8)
         val takenAt = getLong()
         skip(8 + 4 + 4)
         val isPlaceholder = getInt() != 0
@@ -108,7 +119,10 @@ internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
         val fileCount = getInt()
         checkProtocol(fileCount in 0..64)
         val files = List(fileCount) { contentFile(slot, contentId) }.filterNotNull()
-        CameraShot(contentId.toLong() and 0xffffffffL, takenAt, if (isPlaceholder) emptyList() else files)
+        CameraShot(
+            contentId.toLong() and 0xffffffffL, takenAt, if (isPlaceholder) emptyList() else files,
+            seriesKind?.let { ShotSeries(it, seriesId, isRepresentative) },
+        )
     }
 }
 

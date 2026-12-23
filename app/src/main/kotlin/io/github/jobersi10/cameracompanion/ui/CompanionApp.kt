@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +48,8 @@ fun CompanionTheme(isDark: Boolean = isSystemInDarkTheme(), content: @Composable
     val context = LocalContext.current
     MaterialTheme(
         colorScheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
+        shapes = roundShapes,
+        typography = boldType,
         content = content,
     )
 }
@@ -58,8 +62,11 @@ private enum class Tab(@get:StringRes val title: Int, @get:DrawableRes val icon:
 }
 
 @Composable
-private fun TabIcon(tab: Tab) =
-    if (tab.icon == null) Icon(Icons.Default.Settings, null) else Icon(painterResource(tab.icon), null)
+private fun TabIcon(tab: Tab, isSelected: Boolean) {
+    val scale by animateFloatAsState(if (isSelected) 1.15f else 1f, bouncy(), label = "tab icon")
+    val modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    if (tab.icon == null) Icon(Icons.Default.Settings, null, modifier) else Icon(painterResource(tab.icon), null, modifier)
+}
 
 /** [openedPhotos] were handed over by another app and are shown on top of everything else. */
 @Composable
@@ -122,7 +129,7 @@ fun CompanionApp(
                                 NavigationRailItem(
                                     selected = tab == it,
                                     onClick = { tab = it },
-                                    icon = { TabIcon(it) },
+                                    icon = { TabIcon(it, tab == it) },
                                     label = { Text(stringResource(it.title)) },
                                 )
                             }
@@ -138,7 +145,7 @@ fun CompanionApp(
                             NavigationBarItem(
                                 selected = tab == it,
                                 onClick = { tab = it },
-                                icon = { TabIcon(it) },
+                                icon = { TabIcon(it, tab == it) },
                                 label = { Text(stringResource(it.title)) },
                             )
                         }

@@ -48,7 +48,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,13 +156,13 @@ fun PhotoViewer(
             title = { Text(stringResource(R.string.delete_question)) },
             text = { Text(stringResource(R.string.delete_body)) },
             confirmButton = {
-                TextButton({
+                QuietButton({
                     asksToDelete = false
                     current.saved?.let { onDelete?.invoke(it) }
                     onClose()
                 }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton({ asksToDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { QuietButton({ asksToDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -330,7 +329,7 @@ private fun SaveButton(item: ViewerItem) {
     }
     Box {
         IconButton({ isMenuOpen = true }, enabled = !isSaving) {
-            if (isSaving) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+            if (isSaving) CircularProgressIndicator(Modifier.size(24.dp))
             else Icon(painterResource(R.drawable.ic_save), stringResource(R.string.save), tint = Color.White)
         }
         DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
@@ -388,9 +387,9 @@ private fun EditButton(item: ViewerItem, onEditHere: () -> Unit) {
     }
 
     Box {
-        TextButton({ isMenuOpen = true }, enabled = !isPreparing) {
-            if (isPreparing) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
-            else Text(stringResource(R.string.edit), color = Color.White)
+        QuietButton({ isMenuOpen = true }, enabled = !isPreparing) {
+            if (isPreparing) CircularProgressIndicator(Modifier.size(24.dp))
+            else Text(stringResource(R.string.edit))
         }
         DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.edit_here)) }, {
@@ -424,7 +423,7 @@ private fun ShareButton(item: ViewerItem) {
 
     Box {
         IconButton({ if (type in WIDELY_SUPPORTED) context.share(item.uri, type) else isMenuOpen = true }, enabled = !isConverting) {
-            if (isConverting) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+            if (isConverting) CircularProgressIndicator(Modifier.size(24.dp))
             else Icon(Icons.Default.Share, stringResource(R.string.share), tint = Color.White)
         }
         DropdownMenu(isMenuOpen, { isMenuOpen = false }) {

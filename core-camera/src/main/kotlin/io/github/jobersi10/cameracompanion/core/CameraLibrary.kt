@@ -12,7 +12,23 @@ enum class MediaKind(val mimeType: String) {
 data class CameraFile(val id: Long, val name: String, val kind: MediaKind, val size: Long)
 
 /** One press of the shutter, which can produce several files such as RAW and JPEG. */
-data class CameraShot(val id: Long, val takenAtMillis: Long, val files: List<CameraFile>)
+data class CameraShot(val id: Long, val takenAtMillis: Long, val files: List<CameraFile>, val series: ShotSeries? = null)
+
+enum class SeriesKind { Burst, TimeLapse, Bracket }
+
+/** Shots with the same series were taken together. The camera marks one of them to stand for all. */
+data class ShotSeries(val kind: SeriesKind, val id: Int, val isRepresentative: Boolean = false)
+
+/** Puts the shots of each series together, where its first one is. All others stay alone. */
+fun groupSeries(shots: List<CameraShot>): List<List<CameraShot>> {
+    val groups = LinkedHashMap<Any, MutableList<CameraShot>>()
+    // Cameras may count series anew, so only shots of the same day belong together.
+    shots.forEach { shot ->
+        val key: Any = shot.series?.let { Triple(it.kind, it.id, shot.takenAtMillis.floorDiv(86_400_000L)) } ?: shot.id
+        groups.getOrPut(key) { mutableListOf() } += shot
+    }
+    return groups.values.toList()
+}
 
 /** Photos and videos on the camera's card. Nothing here ever changes or deletes them. */
 interface CameraLibrary {

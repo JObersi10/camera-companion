@@ -33,11 +33,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -45,12 +43,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -216,7 +212,7 @@ private fun Progress(state: ConnectionState, onCancel: () -> Unit) = CenteredMes
         style = MaterialTheme.typography.bodyLarge,
         textAlign = TextAlign.Center,
     )
-    OutlinedButton(onCancel) { Text(stringResource(R.string.cancel)) }
+    QuietButton(onCancel) { Text(stringResource(R.string.cancel)) }
 }
 
 @Composable
@@ -230,7 +226,7 @@ private fun Failure(state: ConnectionState.Failed, viewModel: CameraViewModel) =
         textAlign = TextAlign.Center,
     )
     if (state.failure == CameraFailure.WifiOff) {
-        OutlinedButton({ context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }) {
+        QuietButton({ context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }) {
             Text(stringResource(R.string.wifi_turn_on))
         }
     }
@@ -406,8 +402,8 @@ private val RecordRed = Color(0xffe5342b)
 @Composable
 private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
     val label = stringResource(if (isRecording) R.string.record_stop else R.string.record_start)
-    val side by animateDpAsState(if (isRecording) 22.dp else 40.dp, label = "record size")
-    val corner by animateDpAsState(if (isRecording) 5.dp else 20.dp, label = "record shape")
+    val side by animateDpAsState(if (isRecording) 22.dp else 40.dp, bouncy(), label = "record size")
+    val corner by animateDpAsState(if (isRecording) 6.dp else 20.dp, label = "record shape")
     Box(
         Modifier.size(56.dp).border(3.dp, Color.White, CircleShape).clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
@@ -420,7 +416,7 @@ private fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.shutter)
     var isPressed by remember { mutableStateOf(false) }
-    val gap by animateDpAsState(if (isPressed || isCapturing) 13.dp else 7.dp, label = "shutter press")
+    val gap by animateDpAsState(if (isPressed || isCapturing) 14.dp else 7.dp, bouncy(), label = "shutter press")
     Box(
         Modifier
             .size(84.dp)
@@ -464,11 +460,9 @@ private fun ToolRow(onOpenMonitor: () -> Unit, onOpenAll: () -> Unit) =
 
 @Composable
 private fun Tool(icon: Int, title: Int, onClick: () -> Unit) =
-    TextButton(onClick) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(icon), null)
-            Text(stringResource(title), style = MaterialTheme.typography.labelSmall)
-        }
+    QuietButton(onClick) {
+        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(stringResource(title))
     }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

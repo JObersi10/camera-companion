@@ -196,7 +196,10 @@ internal class FakeCamera(
         ByteArray(140) + littleEndian(8) { putInt(1); putInt(page.size) } +
             page.map(::shot).fold(ByteArray(0), ByteArray::plus)
 
-    private fun shot(shot: FakeShot): ByteArray = littleEndian(28) { putInt(1); putInt(shot.id) } +
+    private fun shot(shot: FakeShot): ByteArray = littleEndian(28) {
+        putInt(1); putInt(shot.id); putInt(100); putInt(shot.id)
+        putInt(if (shot.series == 0) 0 else 1); putInt(shot.series); putInt(if (shot.series == shot.id) 1 else 0)
+    } +
         littleEndian(32) { putLong(0); putLong(0); putLong(shot.takenAt); putLong(0) } +
         ByteArray(12) + littleEndian(6) { putInt(2) } + littleEndian(4) { putInt(shot.files.size) } +
         shot.files.map { (fileId, format, path) ->
@@ -241,5 +244,5 @@ private class SilentStream : InputStream() {
     override fun close() = closed.countDown()
 }
 
-/** [files] holds Sony's file ID, format code and path. */
-internal class FakeShot(val id: Int, val takenAt: Long, val files: List<Triple<Int, Int, String>>)
+/** [files] holds Sony's file ID, format code and path. [series] is the burst it belongs to, or 0. */
+internal class FakeShot(val id: Int, val takenAt: Long, val files: List<Triple<Int, Int, String>>, val series: Int = 0)

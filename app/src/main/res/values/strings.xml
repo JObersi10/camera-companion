@@ -384,4 +384,23 @@
     <string name="camera_picture">Your camera</string>
     <string name="camera_picture_change">Choose a photo</string>
     <string name="camera_picture_reset">Use the drawing</string>
+    <string name="lock_recording">Probably because the camera is recording.</string>
+    <string name="lock_dial">Probably because the dial on the camera decides the mode.</string>
+    <string name="lock_not_movie">Probably because the camera is not in a video mode.</string>
+    <string name="lock_lens">Maybe because the lens has its own ring or switch for this.</string>
+    <string name="lock_automatic">Probably because the camera decides this itself in the current mode.</string>
+    <string name="lock_manual_exposure">Probably because exposure is fully manual, so there is nothing to correct.</string>
+    <string name="lock_white_balance">Probably because white balance is not set to a colour temperature.</string>
+    <string name="lock_manual_focus">Probably because focus is manual.</string>
+    <string name="lock_flash">Probably because no flash is attached or switched on.</string>
+    <string name="lock_movie">Probably because the camera is in a video mode.</string>
+    <string name="lock_look">Maybe because of the current mode, picture profile or log shooting.</string>
+    <string name="lock_format">Probably because of the chosen file format.</string>
+    <string name="lock_mode">Maybe because of the current mode.</string>
+    <string name="support_delete">Deleting from the card</string>
+    <string name="series_burst">Burst of %1$d</string>
+    <string name="series_time_lapse">Time lapse of %1$d</string>
+    <string name="series_bracket">Bracket of %1$d</string>
+    <string name="group_bursts">Group bursts</string>
+    <string name="group_bursts_body">Shows photos taken in one go as a stack. Tap it to see them all.</string>
 </resources>

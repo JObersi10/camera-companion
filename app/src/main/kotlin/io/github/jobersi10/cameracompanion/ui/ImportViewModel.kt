@@ -90,6 +90,11 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun select(shots: Set<Long>) = mutableSelection.update { shots }
     fun toggle(shot: CameraShot) = mutableSelection.update { if (shot.id in it) it - shot.id else it + shot.id }
+    /** Selects all of a burst, or none of it if all were selected already. */
+    fun toggleAll(shots: List<CameraShot>) = mutableSelection.update { selected ->
+        val ids = shots.map { it.id }
+        if (selected.containsAll(ids)) selected - ids.toSet() else selected + ids
+    }
     fun clearSelection() = mutableSelection.update { emptySet() }
 
     fun selectNew(shots: List<CameraShot>) {
@@ -118,6 +123,12 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     fun cancelImport() = importer.cancel()
     fun dismissProgress() = importer.dismiss()
     fun refresh() = refreshes.update { it + 1 }
+
+    val areBurstsGrouped = repository.preferences.areBurstsGrouped.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setBurstsGrouped(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setBurstsGrouped(isOn) }
+    }
 
     val isAutoImportOn = repository.preferences.isAutoImportOn
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)

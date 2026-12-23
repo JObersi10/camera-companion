@@ -20,19 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -245,8 +241,8 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
     }
     Positions(viewModel, isEnabled = !tracking.isOn)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(viewModel::centerGimbal, enabled = !tracking.isOn) { Text(stringResource(R.string.gimbal_center)) }
-        OutlinedButton(viewModel::disconnectGimbal) { Text(stringResource(R.string.disconnect)) }
+        QuietButton(viewModel::centerGimbal, enabled = !tracking.isOn) { Text(stringResource(R.string.gimbal_center)) }
+        QuietButton(viewModel::disconnectGimbal) { Text(stringResource(R.string.disconnect)) }
     }
 }
 
@@ -330,7 +326,7 @@ private fun Positions(viewModel: CameraViewModel, isEnabled: Boolean) = Column(v
     Text(stringResource(R.string.gimbal_positions), style = MaterialTheme.typography.titleMedium)
     positions.forEachIndexed { index, position ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ viewModel.goTo(position, seconds) }, Modifier.weight(1f), enabled = isEnabled && !isOnRoute) {
+            QuietButton({ viewModel.goTo(position, seconds) }, Modifier.weight(1f), enabled = isEnabled && !isOnRoute) {
                 val angles = stringResource(R.string.gimbal_angles, position.pan.roundToInt(), position.tilt.roundToInt())
                 Text("${index + 1}.  $angles", Modifier.fillMaxWidth())
             }
@@ -338,7 +334,7 @@ private fun Positions(viewModel: CameraViewModel, isEnabled: Boolean) = Column(v
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ viewModel.savePosition() }) { Text(stringResource(R.string.gimbal_save_position)) }
+        QuietButton({ viewModel.savePosition() }) { Text(stringResource(R.string.gimbal_save_position)) }
         if (positions.size > 1) {
             if (isOnRoute) Button(viewModel::stopRoute) { Text(stringResource(R.string.gimbal_stop)) }
             else Button({ viewModel.startRoute(seconds) }, enabled = isEnabled) { Text(stringResource(R.string.gimbal_visit_all)) }

@@ -24,17 +24,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -93,13 +89,13 @@ fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
             Card(R.drawable.ic_lut, R.string.lut_title, R.string.lut_body) {
                 FilledTonalButton({ areLutsOpen = true }) { Text(stringResource(R.string.lut_open)) }
             }
-            OutlinedCard { GpsSetting() }
+            SoftCard { GpsSetting() }
         }
     }
 }
 
 @Composable
-private fun Card(icon: Int, title: Int, body: Int, content: @Composable () -> Unit) = OutlinedCard(Modifier.fillMaxWidth()) {
+private fun Card(icon: Int, title: Int, body: Int, content: @Composable () -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary)
@@ -195,7 +191,7 @@ private fun NetworkFields(onClose: () -> Unit, onAdd: (name: String, password: S
     val askForLocation = rememberLauncherForActivityResult(RequestMultiplePermissions()) { granted ->
         if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) fillIn() else problem = R.string.network_own_refused
     }
-    TextButton({
+    QuietButton({
         val isAllowed = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (isAllowed) fillIn()
         else askForLocation.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
@@ -215,7 +211,7 @@ private fun NetworkFields(onClose: () -> Unit, onAdd: (name: String, password: S
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ onAdd(name, password) }, enabled = isValid) { Text(stringResource(R.string.network_send)) }
-        TextButton(onClose) { Text(stringResource(R.string.cancel)) }
+        QuietButton(onClose) { Text(stringResource(R.string.cancel)) }
     }
 }
 
@@ -236,7 +232,7 @@ private fun LutScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
                 title = { Text(stringResource(R.string.lut_title)) },
                 navigationIcon = { IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
                 // Android does not know .cube files, so filtering would hide them.
-                actions = { TextButton({ picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.lut_add)) } },
+                actions = { QuietButton({ picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.lut_add)) } },
             )
         },
     ) { insets ->
@@ -254,7 +250,7 @@ private fun LutScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
                             Text(stringResource(R.string.lut_grid, it), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    TextButton({ sending = file }, enabled = canSend && !state.isRunning) { Text(stringResource(R.string.lut_send)) }
+                    QuietButton({ sending = file }, enabled = canSend && !state.isRunning) { Text(stringResource(R.string.lut_send)) }
                     IconButton({ viewModel.deleteLut(file) }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
                 }
             }
@@ -296,7 +292,7 @@ private fun LutScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton({ sending = null }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = { QuietButton({ sending = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,14 +27,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,16 +121,17 @@ fun SettingsPanel(
 @Composable
 private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
+    val corner by animateDpAsState(if (isSelected) 30.dp else 16.dp, bouncy(), label = "tile shape")
+    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
     val content = when {
         !canChange -> colors.onSurface.copy(alpha = 0.38f)
-        isSelected -> colors.onPrimaryContainer
+        isSelected -> colors.onPrimary
         else -> colors.onSurface
     }
     // What cannot be changed loses its filled background, so it no longer looks like a button.
     val look = when {
         !canChange -> Modifier.border(1.dp, if (isSelected) colors.outline else colors.outlineVariant.copy(alpha = 0.5f), shape)
-        isSelected -> Modifier.background(colors.primaryContainer)
+        isSelected -> Modifier.background(colors.primary)
         else -> Modifier.background(colors.surfaceContainerHigh)
     }
     val title = stringResource(setting.kind.title)
@@ -203,7 +203,7 @@ private fun ModeSheet(
         if (otherSide != null) {
             val change = { onChange(SettingKind.ModeControl, otherSide) }
             if (mode.options.isEmpty()) Button(change) { Text(stringResource(R.string.mode_dial_take)) }
-            else OutlinedButton(change) { Text(stringResource(R.string.mode_dial_give_back)) }
+            else QuietButton(change) { Text(stringResource(R.string.mode_dial_give_back)) }
         }
     }
 }

@@ -32,18 +32,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -255,10 +252,11 @@ private fun CameraPicture(id: String) {
             changes++
         }
     }
+    val picture = remember { wavyShape() }
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     Box {
         Box(
-            Modifier.size(88.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primary)
+            Modifier.size(96.dp).clip(picture).background(MaterialTheme.colorScheme.primary)
                 .clickable(onClickLabel = stringResource(R.string.camera_picture_change), role = Role.Button) {
                     if (photo == null) pick() else isMenuOpen = true
                 },
@@ -270,7 +268,7 @@ private fun CameraPicture(id: String) {
             } else {
                 Icon(
                     painterResource(R.drawable.ic_camera_drawing), stringResource(R.string.camera_picture),
-                    Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onPrimary,
+                    Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         }
@@ -375,7 +373,7 @@ private fun PermissionCard(onChanged: () -> Unit) {
 
 @Composable
 private fun MessageCard(title: String?, body: String, action: String, onAction: () -> Unit) {
-    OutlinedCard(cardModifier) {
+    SoftCard(cardModifier) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodyMedium)

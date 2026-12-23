@@ -7,6 +7,7 @@ import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.core.groupSeries
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -212,7 +214,7 @@ class SonySessionTest {
         val raw = Triple(2, 0xb101, "DCIM/100MSDCF/DSC1.ARW")
         val sidecar = Triple(6, 0xba82, "PRIVATE/CLIP.XML")
         val old = FakeShot(1, 5 * day + 10, listOf(jpeg, raw, sidecar))
-        val burst = (2..451).map { FakeShot(it, 7 * day + 500, listOf(jpeg)) }
+        val burst = (2..451).map { FakeShot(it, 7 * day + 500, listOf(jpeg), series = 2) }
         val newest = FakeShot(900, 7 * day + 900, listOf(raw))
         val session = open(FakeCamera(shots = listOf(old, newest) + burst))
         val steps = session.shots().toList()
@@ -220,6 +222,10 @@ class SonySessionTest {
         assertEquals(900L, steps.last().first().id)
         assertEquals(1L, steps.last().last().id)
         assertEquals(listOf("DSC1.JPG", "DSC1.ARW"), steps.last().last().files.map { it.name })
+        val groups = groupSeries(steps.last())
+        assertEquals(listOf(1, 450, 1), groups.map { it.size })
+        assertEquals(2L, groups[1].single { it.series!!.isRepresentative }.id)
+        assertNull(steps.last().last().series)
     }
 
     @Test

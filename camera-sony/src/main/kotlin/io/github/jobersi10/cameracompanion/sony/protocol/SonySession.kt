@@ -58,6 +58,7 @@ internal object Operation {
     const val UPLOAD = 0x921a
     const val USE_UPLOAD = 0x921b
     const val GET_DESCRIPTION_FILE = 0x923a
+    const val DELETE_OBJECT = 0x100b
     const val GET_CAPTURE_DATES = 0x923b
     const val GET_CONTENTS_LIST = 0x923c
     const val GET_CONTENT_DATA = 0x923d
@@ -132,6 +133,7 @@ internal class SonySession private constructor(
         canImport = isCombinedSession && operations.containsAll(
             listOf(Operation.GET_CAPTURE_DATES, Operation.GET_CONTENTS_LIST, Operation.GET_CONTENT_DATA),
         ),
+        canDelete = Operation.DELETE_OBJECT in operations,
     )
 
     private fun supportsControl(code: Int) = Operation.CONTROL_DEVICE in operations && code in extended.controls

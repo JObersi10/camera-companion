@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
@@ -55,9 +57,11 @@ import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.LutStatus
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
+import io.github.jobersi10.cameracompanion.core.SeriesKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SetupResult
+import io.github.jobersi10.cameracompanion.core.ShotSeries
 import io.github.jobersi10.cameracompanion.core.WifiBand
 import io.github.jobersi10.cameracompanion.core.WifiBands
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
@@ -336,6 +340,25 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Import this photo").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a burst is one tile that opens and can be selected whole`() {
+        openImport()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Burst of 7"))
+        compose.waitForIdle()
+        save("burst-stack")
+        compose.onNodeWithContentDescription("Select Burst of 7").performClick()
+        waitFor("7 selected")
+        save("burst")
+        compose.onNodeWithContentDescription("Select Burst of 7").performClick()
+        compose.onNodeWithContentDescription("Burst of 7").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("BURST3.JPG")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Select BURST3.JPG").performClick()
+        waitFor("1 selected")
+        save("burst-open")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("1/7")
     }
 
     @Test
@@ -644,8 +667,17 @@ private class ScriptedClient : CameraClient {
                     CameraFile(index * 2L + 1, "DSC$index.ARW", MediaKind.Raw, 34_000_000),
                 ),
             )
-        },
+        } + burst,
     )
+
+    /** On a day of its own, so that it is out of the way of other tests. */
+    private val burst = List(7) { index ->
+        CameraShot(
+            100L + index, 1_766_000_000_000L - index * 100L,
+            listOf(CameraFile(200L + index * 3, "BURST$index.JPG", MediaKind.Jpeg, 9_000_000)),
+            ShotSeries(SeriesKind.Burst, 5, isRepresentative = index == 6),
+        )
+    }
 
     override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = picture(Color.HSVToColor(floatArrayOf(file.id * 15f % 360, 0.4f, 0.7f)))
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) = Unit

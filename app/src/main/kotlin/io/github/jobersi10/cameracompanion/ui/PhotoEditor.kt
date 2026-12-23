@@ -31,8 +31,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +39,6 @@ import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -124,11 +121,11 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
                     IconButton(onClose, enabled = !isSaving) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
                 },
                 actions = {
-                    TextButton(
+                    QuietButton(
                         { saveAs.launch((name?.substringBeforeLast('.') ?: "photo") + "-edited.jpg") },
                         enabled = !isSaving && photo != null && !edits.isUnchanged,
                     ) { Text(stringResource(R.string.save_as)) }
-                    TextButton(save, enabled = !isSaving && photo != null && !edits.isUnchanged) {
+                    Button(save, Modifier.padding(horizontal = 8.dp), enabled = !isSaving && photo != null && !edits.isUnchanged) {
                         Text(stringResource(R.string.save))
                     }
                 },
@@ -210,7 +207,7 @@ private fun EditControls(photo: Bitmap, edits: PhotoEdits, onChange: (PhotoEdits
                 Text(stringResource(R.string.edit_auto))
             }
             FilledTonalButton(level) { Text(stringResource(R.string.edit_level)) }
-            TextButton({ onChange(PhotoEdits()) }, enabled = !edits.isUnchanged) { Text(stringResource(R.string.edit_reset)) }
+            QuietButton({ onChange(PhotoEdits()) }, enabled = !edits.isUnchanged) { Text(stringResource(R.string.edit_reset)) }
         }
         SecondaryTabRow(page.ordinal) {
             EditPage.entries.forEach { Tab(page == it, { page = it }, text = { Text(stringResource(it.title)) }) }

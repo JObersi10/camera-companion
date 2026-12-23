@@ -106,6 +106,12 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         store.edit { it[IMPORT_SIZE] = size.name }
     }
 
+    val areBurstsGrouped: Flow<Boolean> = store.data.map { it[GROUP_BURSTS] != false }
+
+    suspend fun setBurstsGrouped(isOn: Boolean) {
+        store.edit { it[GROUP_BURSTS] = isOn }
+    }
+
     val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
 
     suspend fun setClockSync(isOn: Boolean) {
@@ -169,6 +175,7 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
+        val GROUP_BURSTS = booleanPreferencesKey("group_bursts")
         val LOCATION = booleanPreferencesKey("location")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")

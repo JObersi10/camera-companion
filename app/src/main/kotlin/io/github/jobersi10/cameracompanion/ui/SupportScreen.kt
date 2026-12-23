@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,8 @@ import io.github.jobersi10.cameracompanion.core.SettingKind
 
 private enum class Support { Yes, Locked, No }
 
+private data class Entry(val title: Int, val support: Support, val reason: Int? = null)
+
 /** A checklist of what the connected camera offers at the moment. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,17 +41,19 @@ fun SupportScreen(connection: ConnectionState, status: CameraStatus, onClose: ()
     BackHandler(onBack = onClose)
     val capabilities = (connection as? ConnectionState.Connected)?.capabilities
     val entries = if (capabilities == null) emptyList() else buildList {
-        fun add(title: Int, isOffered: Boolean) = add(title to if (isOffered) Support.Yes else Support.No)
+        fun add(title: Int, isOffered: Boolean) = add(Entry(title, if (isOffered) Support.Yes else Support.No))
         add(R.string.support_capture, capabilities.canCapture)
         add(R.string.live_view, capabilities.canLiveView)
         add(R.string.support_record, capabilities.canRecord)
         add(R.string.support_touch, status.canTouchFocus)
         add(R.string.support_import, capabilities.canImport)
+        add(R.string.support_delete, capabilities.canDelete)
         add(R.string.support_lut_import, status.luts?.canImport == true)
         add(R.string.support_lut_select, status.luts?.canSelect == true)
         SettingKind.entries.forEach { kind ->
             val setting = status.settings.firstOrNull { it.kind == kind }
-            add(kind.title to if (setting == null) Support.No else if (setting.options.isEmpty()) Support.Locked else Support.Yes)
+            val support = if (setting == null) Support.No else if (setting.options.isEmpty()) Support.Locked else Support.Yes
+            add(Entry(kind.title, support, if (support == Support.Locked) likelyLockReason(kind, status) else null))
         }
     }
     Scaffold(
@@ -66,7 +71,7 @@ fun SupportScreen(connection: ConnectionState, status: CameraStatus, onClose: ()
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(entries) { (title, support) ->
+            items(entries) { (title, support, reason) ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
@@ -77,7 +82,12 @@ fun SupportScreen(connection: ConnectionState, status: CameraStatus, onClose: ()
                         Support.Locked -> Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.unavailable), tint = colors.outline)
                         Support.No -> Icon(Icons.Default.Close, stringResource(R.string.support_no), tint = colors.error)
                     }
-                    Text(stringResource(title))
+                    Column {
+                        Text(stringResource(title))
+                        if (reason != null) Text(
+                            stringResource(reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
