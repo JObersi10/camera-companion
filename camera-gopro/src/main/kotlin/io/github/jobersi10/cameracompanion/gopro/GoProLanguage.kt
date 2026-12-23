@@ -20,6 +20,7 @@ interface GoProLanguage {
     fun modePath(mode: GoProMode): String
     fun settingPath(id: Int, value: Long): String
     fun thumbnailPath(file: String, isLarge: Boolean): String
+    fun previewPath(isOn: Boolean): String
     fun modeOf(state: GoProState): GoProMode?
 
     /** Whether one press takes photos in this mode, so that the app need not switch to another. */
@@ -47,6 +48,9 @@ class ModernGoPro(private val askCapabilities: suspend () -> Map<Int, List<Long>
     override fun settingPath(id: Int, value: Long) = ":8080/gopro/camera/setting?setting=$id&option=$value"
     override fun thumbnailPath(file: String, isLarge: Boolean) =
         ":8080/gopro/media/${if (isLarge) "screennail" else "thumbnail"}?path=$file"
+
+    override fun previewPath(isOn: Boolean) =
+        ":8080/gopro/camera/stream/" + if (isOn) "start?port=$PREVIEW_PORT" else "stop"
 
     override fun modeOf(state: GoProState) = state.fact(96)?.let { GoProMode.entries.getOrNull((it - 1000).toInt()) }
     override fun takesPhotos(mode: GoProMode?) = mode == GoProMode.Photo
@@ -115,6 +119,8 @@ class ClassicGoPro(description: String) : GoProLanguage {
     /** There is only one small size. For a large view of a photo, the photo itself has to do. */
     override fun thumbnailPath(file: String, isLarge: Boolean) =
         if (isLarge && file.endsWith(".JPG")) FILES + file else "/gp/gpMediaMetadata?p=$file"
+
+    override fun previewPath(isOn: Boolean) = "/gp/gpControl/execute?p1=gpStream&a1=proto_v2&c1=" + if (isOn) "restart" else "stop"
 
     override fun modeOf(state: GoProState) = state.fact(43)?.let { GoProMode.entries.getOrNull(it.toInt()) }
     override fun takesPhotos(mode: GoProMode?) = mode == GoProMode.Photo || mode == GoProMode.Series

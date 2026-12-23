@@ -642,8 +642,9 @@ HERO9 and newer are built from the published Open GoPro description
   awake. `32` followed by numbers of settings asks which values they accept.
 - Everything else is HTTP on `10.5.5.9:8080`: state, settings, mode, shutter, media
   list, thumbnails and files.
-- The preview is H.264 in an MPEG transport stream over UDP port 8554. The app
-  cannot show that yet. It would need a small stream reader and `MediaCodec`.
+- The preview is H.264 in an MPEG transport stream over UDP port 8554.
+  `TransportStream` takes the pictures out and `PreviewStream` decodes them. Older
+  cameras stop sending unless they get `_GPHD_:0:0:2:0.000000` every 2.5 seconds.
 - **HERO5 to HERO8** use the older `gpControl` interface. The Bluetooth part is the
   same. `/gp/gpControl` returns a description of every setting with names, values and
   impossible combinations, so `ClassicGoPro` only maps their names to places in the

@@ -11,7 +11,7 @@ files it points to.
 | `core-camera` | Camera-neutral interfaces, reconnection, resuming downloads, subject tracking. Plain Kotlin. |
 | `camera-link` | Bluetooth and Wi-Fi access shared by all camera brands |
 | `camera-sony` | PTP/IP, live view, settings, card access, GPS link |
-| `camera-gopro` | GoPro HERO5 and newer, never tried with a real one. The owner has a HERO7 |
+| `camera-gopro` | GoPro HERO5 and newer. The owner has a HERO7 Black |
 | `gimbal-dji` | DJI Ronin gimbals over Bluetooth, tested with the RS 4 Mini |
 | `gestures` | Finds raised hands with MediaPipe, on the phone only |
 | `media` | HIF decoding (libheif, C++), ARW previews, photo details |
@@ -33,123 +33,103 @@ the owner, but fast movements still lose them.
 Location tagging needs only Bluetooth. It works without the camera's Wi-Fi and
 without remote control.
 
-## Built, but not yet confirmed on real hardware
+**Confirmed on 2026-12-22 and 23:** bursts shown as one stack; the camera's picture on
+the cameras page; back without disconnecting; sleep, wake, battery and calibration
+messages as recorded from DJI's app (our own buttons are not tried yet).
 
-Version 0.16.0, newest first:
+## Where to go on: 0.16.0
 
-1. Gimbal: push mode, saved positions, and visiting them in order.
-2. Filling in the phone's own network name (beta), and adding a network.
-4. LUT names, sending a LUT, LUT preview on the live view.
-5. Remaining video time in movie modes, picture profile.
-6. Shutter setting (on touch, focus while held, burst while held).
-7. Waveform, RGB histogram, false colour, desqueeze, mirror, flip.
-8. Import of small previews, automatic import, import notifications.
-9. Automatic picture rotation. The tilt sensor's `x` is roll: 0 level, -92
-   upright, 180 upside down. **Which way is up when upright is a guess.** If the
-   owner has to turn it over, change the sign in `Turn.following`.
-10. Taking over the mode dial, video recording, reconnecting.
+**0.16.0 is installed on the owner's phone** and started without a crash.
+New in it: raising a hand, GoPro live view, and letting go of Bluetooth when
+a GoPro stays silent.
 
-`adb logcat -s SonyCamera Importer AutoImporter HeifDecoder SonyLocation DjiGimbal CameraTilt`
-shows what happens. The logs hold no names, addresses or passwords.
+### First: the owner's HERO7 Black does not connect yet
 
-## Next steps
+What was seen, in order:
 
-Agreed with the project owner on 2026-12-22, in this order. "Yes, exactly" was
-the answer to the plan for looks, bursts, buttons and fast tracking.
+1. Finding, pairing and switching on its Wi-Fi work.
+2. It ignored every `gpControl` request until `command/wireless/pair/complete` was
+   sent. Fixed in 0.15.3.
+3. Its description uses three forms of rules. Fixed in 0.15.4, and tested with the
+   published description of a HERO7 Black.
+4. Since then the phone joins the Wi-Fi with a strong signal and gets an address
+   after several seconds, but the camera answers nothing at all, not even a ping.
+   The owner was asked to take the battery out for ten seconds; whether that was
+   done before the last attempt is unknown.
 
-### 1 to 4. Built in 0.11.0, not yet tried on real equipment
+Idea in 0.16.0: after two silent attempts the app closes Bluetooth, because both
+share the 2.4 GHz band. `adb logcat -s GoPro` shows the steps. While the phone is on
+the camera's Wi-Fi, `adb shell curl --interface wlan0 http://10.5.5.9/gp/gpControl/status`
+asks the camera directly, which was the quickest way to find the first problems.
+After "Language: ClassicGoPro" appears, check: file sizes (`HEAD`), thumbnails,
+`Range` downloads, settings, live view.
 
-- **Location** is remembered in `AppPreferences` and starts again when the app
-  opens. Android does not allow that from the background.
-- **HIF files** go to `Documents/Camera Companion/` with a `.nomedia` file, so
-  that galleries skip them. The library offers to move older ones, and only does
-  so when the owner taps the button. Whether Samsung's gallery obeys, and whether
-  Android lets the app create that file, has to be checked on the phone.
-- **Tracking:** looks up to three subject sizes away, follows by colour for up to
-  eight blurred frames, and hurries beyond the chosen speed after the subject was
-  far off for a tenth of a second. The values come from a simulated gimbal seen
-  0.17 to 0.27 s late. A higher gain made it swing, so do not simply raise it.
-- **Cameras page:** Connected, Camera nearby or Offline. Back keeps the camera
-  connected. The owner can replace our drawing with a photo.
-- **Looks:** `ui/Buttons.kt` holds the app's own buttons, chips, shapes and type.
-  Use those instead of Material's. Everything that can be pressed is filled.
-  Buttons stay still: the owner disliked shapes that change when pressed.
-- **Checklist:** `LockReason.kt` guesses why something is locked. Sony's app never
-  uses `0x920B`, so how to ask the camera is unknown.
-- **Bursts:** `groupSeries` uses the camera's own marks. It also knows time lapses
-  and brackets.
+### Then: what the owner asked for ("implement everything")
 
-- **Look page (0.12.0):** picture profiles, creative looks and their fine tuning.
-  Looks are named by the camera itself (display names, list 19). What is inside a
-  picture profile, such as gamma, has no known code, so it cannot be changed.
-- **Camera picture (0.12.0):** `ModelPicture.kt` gets Sony's product picture from
-  its open catalogue once per model, as the owner asked. It belongs to Sony, so
-  never put it in this repository.
+Can be built without the owner:
 
-### 5. Deleting from the camera's card
+1. **Panorama and time lapse** with the gimbal and the Sony: turn with the exact move
+   `04/14`, wait until the angles arrive, take the photo, go on. A plain time lapse
+   without a gimbal too.
+2. **Record the live view** on the phone, and a **screen lock**.
+3. **Vectorscope**, and a recording time or timecode on the monitor.
+4. **Volume or headset buttons** that start and stop following.
+5. Later: image overlay, chroma key, refresh rate, focus puller, better touch
+   functions, USB, QR pairing, the phone's own camera as the tracker, game
+   controller, balance check, LibRaw, tablets, translations.
 
-**The owner's camera does not list `0x100B`** (seen in its log on 2026-12-22), so
-this cannot be built with what is known. What follows is the plan if that changes.
+Need the owner first:
 
-- A delete button for selected photos that always asks first, and a setting to
-  delete after import, off by default. Only after the full file is on the phone
-  with the right size, never after importing previews, never for protected files.
-- **Sony's app has no command for this**, so the camera may not allow it. The
-  standard PTP command is `0x100B`. Check whether the camera lists it among its
-  operations before building anything (the checklist now shows it), and test with a photo that does not matter.
-- `CameraLibrary` promises that nothing is ever changed or deleted. Update that.
+- **Smooth track with key points:** a recording with one slow and one fast run. What
+  the first number of a point does is unknown until then.
+- **Follow speed, joystick speed and more:** the numbers were recorded, but the owner
+  has to say which settings were changed around 00:10, and in what order.
+- **OpenCV's VitTrack** (library 123 MB) was offered and never decided.
 
-### 6. Other cameras and accessories
+### Built, but not yet confirmed
 
-- **GoPro is built (0.14.0), but nobody has tried it.** It connects, shoots,
-  records, changes the main settings and imports. Live view is missing. See
-  `TECHNICAL_RESEARCH.md` §13. `AnyCameraClient` picks the brand.
-- **Why GoPro was first.** GoPro publishes an official interface for
-  Bluetooth, Wi-Fi and USB (`gopro/OpenGoPro`), with shutter, settings and
-  preview, for HERO9 and newer. It says MIT, but check the licence file. Needs
-  somebody with a GoPro to test.
-- For later, two generations: HERO3 to HERO8 use GoPro's older Wi-Fi interface
-  (`KonradIT/goprowifihack`, `KonradIT/gopro-py-api`, `KonradIT/gopro-ble-py`),
-  HERO9 and newer use Open GoPro. HERO9 depends on its firmware. Check licences.
-- `core-camera` is already independent of Sony, so a new brand is a new module.
+- **Raise a hand to be followed** (0.16.0, switch in the gimbal menu, off by default).
+  An open hand next to a face for 0.7 s starts following that face. The module
+  `gestures` uses MediaPipe 0.10.35, which wants to send statistics to Google. That
+  part is left out and replaced by classes that do nothing. **Keep it that way**, the
+  owner said so. After updating the library, check that the app contains none of
+  `datatransport`, `CctTransport` and `firebaselogging`.
+- **Gimbal** (0.13 and 0.14): sleep, wake, battery, motor calibration. Also push mode,
+  saved positions, and visiting them.
+- **Location** per camera, in Camera setup. Starts again when the app opens.
+- **HIF files** go to `Documents/Camera Companion/` with a `.nomedia` file. Whether
+  Samsung's gallery obeys has to be checked. Older ones move only when the owner taps
+  the button in the library.
+- **Tracking fast movement.** The values come from a simulated gimbal seen 0.17 to
+  0.27 s late. A higher gain made it swing, so do not simply raise it.
+- **Look page:** picture profiles, creative looks and their fine tuning. The contents
+  of a picture profile have no known code.
+- **Checklist reasons** in `LockReason.kt` are guesses.
+- From before: network name (beta), adding a network, LUT names and sending, remaining
+  video time, shutter modes, monitor tools, preview and automatic import, reconnecting.
+- Automatic picture rotation: which way is up when upright is a guess. If it is
+  wrong, change the sign in `Turn.following`.
 
-### 7. Asked for earlier
+### Known limits
 
-1. **Ronin settings.** Sleep, wake, battery and motor calibration are built (0.14.0) from the owner's own
-   recording. Follow speed, deadband and the rest are in it too, but which number
-   is which has to be asked. See `TECHNICAL_RESEARCH.md`.
-   - How to record on the owner's Samsung phone: set the Bluetooth HCI snoop log to
-     Enabled, then **restart the phone**; switching Bluetooth off and on is not
-     enough. An `adb bugreport` then holds `FS/data/log/bt/btsnoop_hci.log`.
-     No service menu is needed. The recording holds private traffic: keep it local.
-   - DJI's app (2.2.2) is locked by a commercial protection. Do not try to break it.
-   - Names of messages: `comm_dissector` in `o-gs/dji-firmware-tools` (GPL-3.0).
-2. **Ronin moves:** panorama, time lapse and track with key points, built on the
-   exact moves that exist now. Game controller, balance check.
-3. **Monitor:** vectorscope, image overlay, chroma key, timecode, screen lock,
-   recording the live view on the phone, choice of refresh rate, focus puller.
-4. Better touch functions, USB connection and card access, QR code pairing.
-5. **Other brands.** Known projects: `frifox/zhiyun` (no licence, facts only),
-   `alkersan/om-research` (DJI Osmo Mobile, MIT), `xaionaro-go/djictl` (DJI Osmo
-   cameras, CC0), `camerahacks/canon-ccapi-node` (Canon, MIT). Nothing was found
-   for the settings of DJI microphones.
-6. **Raise a hand to be followed** is built (0.16.0), not yet tried on the phone. The
-   module `gestures` uses MediaPipe, which wants to send statistics to Google. That
-   part is left out and replaced by classes that do nothing. **Keep it that way**,
-   the owner said so, and check it again when updating the library.
-7. **Phone's own camera as the tracker.** `VisualTracker` can do the recognising;
-   it needs pictures from the phone camera.
-7. Later: full RAW development (LibRaw), tablets, translations. The owner
-   mentioned a status picture with wanted features that never arrived.
+- **Deleting from the card is impossible** with what is known: the owner's camera does
+  not list `0x100B`.
+- **HERO9 and newer** were built from the description and need somebody with one.
 
-Trackers considered: OpenCV's VitTrack (Apache-2.0). The model is 0.7 MB, the
-library a 123 MB download. The owner has not decided yet.
+### Useful to know
 
-9. **Phone as the tracker.** An alternative to the Sony picture: the phone's own
-   camera finds the subject and steers the gimbal. `VisualTracker` can do the
-   recognising; it needs pictures from the phone camera.
-10. The project owner may send examples for the look of the camera controls.
-11. Later: full RAW development (LibRaw), USB-C, tablets, translations.
+- Logs: `adb logcat -s SonyCamera GoPro DjiGimbal ModelPicture HandFinder Importer
+  AutoImporter HeifDecoder SonyLocation CameraTilt`. They hold no names or passwords.
+- **Recording what DJI's app sends:** set the Bluetooth HCI snoop log to Enabled, then
+  **restart the phone**; switching Bluetooth off and on is not enough. An
+  `adb bugreport` then holds `FS/data/log/bt/btsnoop_hci.log`. The recording holds
+  private traffic: keep it local. The owner was asked to set it back to Disabled.
+- DJI's app is locked by a commercial protection. Do not try to break it.
+- `ui/Buttons.kt` holds the app's own buttons, chips and shapes. Use those.
+- A camera's name can be changed by its owner and may hold private data. Never write
+  it down. The model comes from the camera itself (`CameraCapabilities.model`).
+- After every install, check the crash log. 0.11.1 crashed at every start because of
+  a value that was removed from the settings without being there.
 
 ## Decisions to keep
 

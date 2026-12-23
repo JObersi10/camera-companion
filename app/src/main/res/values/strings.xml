@@ -20,7 +20,7 @@
     <string name="shutter">Take photo</string>
     <string name="live_view">Live view from the camera</string>
     <string name="live_view_waiting">Starting live view…</string>
-    <string name="live_view_unsupported">No live view for this camera. Shooting and settings work.</string>
+    <string name="live_view_unsupported">This camera offers no live view.</string>
     <string name="captured">Photo taken</string>
     <string name="capture_rejected">The camera did not take the photo</string>
     <string name="capture_uncertain">No confirmation from the camera. Check it before shooting again.</string>

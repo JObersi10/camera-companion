@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion.gopro
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.net.Network
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraCapabilities
 import io.github.jobersi10.cameracompanion.core.CameraClient
@@ -28,9 +29,12 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -38,14 +42,17 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Bluetooth starts the camera's Wi-Fi and keeps it awake. Everything else runs over that Wi-Fi. Call from the main thread. */
@@ -60,6 +67,12 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
 
     @Volatile
     private var session: GoProSession? = null
+
+    /** Switches the preview on or off, and the network it arrives on. */
+    @Volatile
+    private var preview: Preview? = null
+
+    private class Preview(val network: Network, val switch: suspend (Boolean) -> Unit)
 
     override fun connect(device: CameraDevice) {
         val previous = job
@@ -125,6 +138,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
             throw CameraException(CameraFailure.CameraRefused, "Camera does not answer", error)
         }
         session = opened
+        preview = Preview(network.network) { isOn -> http.get(language.previewPath(isOn)) }
         val jobs = listOf(
             launch { opened.status.collect { mutableStatus.value = it } },
             launch { opened.cardChanges.collect { mutableCardChanges.emit(Unit) } },
@@ -151,14 +165,14 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
             }
         }
         try {
-            // The preview is a video stream that this app cannot show yet.
-            onConnected(CameraCapabilities(canCapture = true, canLiveView = false, canRecord = true, canImport = true))
+            onConnected(CameraCapabilities(canCapture = true, canLiveView = true, canRecord = true, canImport = true))
             select<Unit> {
                 network.lost.onAwait { }
                 watcher.onAwait { }
             }
         } finally {
             session = null
+            preview = null
             mutableStatus.value = CameraStatus()
             watcher.cancel()
             jobs.forEach { it.cancel() }
@@ -169,7 +183,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
     /** [onSilence] runs once if the camera does not answer at all, which is different from refusing. */
     private suspend fun <T> patiently(onSilence: () -> Unit = { }, block: suspend () -> T): T {
         repeat(OPEN_ATTEMPTS - 1) { attempt ->
-            if (attempt == 1) onSilence()
+            if (attempt == 2) onSilence()
             try {
                 return block()
             } catch (error: IOException) {
@@ -222,7 +236,29 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
     override suspend fun captureHeld(isBurst: Boolean, awaitRelease: suspend () -> Boolean): CaptureResult =
         if (awaitRelease()) capture() else CaptureResult.Cancelled
 
-    override fun liveView(): Flow<LiveViewFrame> = emptyFlow()
+    override fun liveView(): Flow<LiveViewFrame> = channelFlow {
+        val source = preview ?: return@channelFlow
+        PreviewStream(source.network).use { stream ->
+            try {
+                source.switch(true)
+                stream.run { jpeg ->
+                    // Silence comes as an empty picture, so that the end of the flow is noticed meanwhile.
+                    if (jpeg.isNotEmpty()) trySend(LiveViewFrame(jpeg))
+                    isActive
+                }
+            } catch (error: IllegalStateException) {
+                throw IOException("The preview could not be decoded", error)
+            } finally {
+                withContext(NonCancellable) {
+                    try {
+                        withTimeoutOrNull(2_000) { source.switch(false) }
+                    } catch (error: IOException) {
+                        Log.i(TAG, "Preview not switched off: ${error.javaClass.simpleName}")
+                    }
+                }
+            }
+        }
+    }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
     override suspend fun change(kind: SettingKind, option: SettingOption) = command { it.change(kind, option) }
     override suspend fun setRecording(isRecording: Boolean) = command { it.setRecording(isRecording) }
     override suspend fun focusAt(x: Float, y: Float) = false
