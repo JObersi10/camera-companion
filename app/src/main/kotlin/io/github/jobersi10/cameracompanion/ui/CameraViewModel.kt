@@ -24,6 +24,7 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.Framing
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.SettingKind
@@ -39,6 +40,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -219,6 +221,46 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun searchGimbals() = gimbal.search()
     fun connectGimbal(device: GimbalDevice) = gimbal.connect(device)
     fun centerGimbal() = gimbal.center()
+
+    private val mutablePushMode = MutableStateFlow(false)
+    val isPushModeOn = mutablePushMode.asStateFlow()
+    fun setPushMode(isOn: Boolean) {
+        gimbal.setPushMode(isOn)
+        mutablePushMode.value = isOn
+    }
+
+    /** Places to return to, kept until the app closes. */
+    private val mutablePositions = MutableStateFlow(emptyList<GimbalAngles>())
+    val positions = mutablePositions.asStateFlow()
+    fun savePosition() = gimbal.report.value.angles?.let { here -> mutablePositions.update { it + here } }
+    fun removePosition(position: GimbalAngles) = mutablePositions.update { it - position }
+    fun goTo(position: GimbalAngles, seconds: Float) = gimbal.goTo(position, seconds)
+
+    private var route: Job? = null
+    private val mutableIsOnRoute = MutableStateFlow(false)
+    val isOnRoute = mutableIsOnRoute.asStateFlow()
+
+    /** Visits all saved places in order. */
+    fun startRoute(seconds: Float) {
+        route?.cancel()
+        route = viewModelScope.launch(Dispatchers.Default) {
+            mutableIsOnRoute.value = true
+            try {
+                for (place in positions.value) {
+                    gimbal.goTo(place, seconds)
+                    delay((seconds * 1000).toLong() + 400)
+                }
+            } finally {
+                mutableIsOnRoute.value = false
+            }
+        }
+    }
+
+    fun stopRoute() {
+        route?.cancel()
+        // Asking for the present place ends a move that is under way.
+        gimbal.report.value.angles?.let { gimbal.goTo(it, 1f) }
+    }
     fun moveGimbal(pan: Float, tilt: Float) = gimbal.move(pan, tilt)
     fun disconnectGimbal() {
         setTracking(false)
@@ -253,6 +295,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (isOn == mutableTracking.value.isOn) return
         forgetSubject()
         gimbal.move(0f, 0f)
+        if (isOn) route?.cancel()
         mutableTracking.update { it.copy(isOn = isOn) }
         // A lighter picture arrives sooner, and tracking does not need the detail.
         status.value.settings.firstOrNull { it.kind == SettingKind.LiveViewQuality }?.let { quality ->

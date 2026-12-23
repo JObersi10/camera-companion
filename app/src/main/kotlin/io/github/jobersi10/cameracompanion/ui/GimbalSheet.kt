@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -16,10 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -27,6 +32,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,7 +119,7 @@ private fun Problem(text: Int) = Text(
 fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: () -> Unit) {
     val state by viewModel.gimbalState.collectAsStateWithLifecycle()
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -225,6 +232,18 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
             FilterChip(tracking.speed == speed, { viewModel.setTrackingSpeed(speed) }, { Text(stringResource(title)) })
         }
     }
+    val isPushModeOn by viewModel.isPushModeOn.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().toggleable(isPushModeOn, role = Role.Switch, onValueChange = viewModel::setPushMode),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(stringResource(R.string.gimbal_push), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.gimbal_push_body), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(isPushModeOn, onCheckedChange = null)
+    }
+    Positions(viewModel, isEnabled = !tracking.isOn)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(viewModel::centerGimbal, enabled = !tracking.isOn) { Text(stringResource(R.string.gimbal_center)) }
         OutlinedButton(viewModel::disconnectGimbal) { Text(stringResource(R.string.disconnect)) }
@@ -296,5 +315,36 @@ private fun Joystick(isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Un
             Modifier.offset { IntOffset((knob.x * 40.dp.toPx()).roundToInt(), (knob.y * 40.dp.toPx()).roundToInt()) }
                 .size(48.dp).background(if (isEnabled) colors.primary else colors.outline, CircleShape),
         )
+    }
+}
+
+private val MOVE_SECONDS = listOf(2f, 5f, 10f, 20f)
+
+/** Saves where the gimbal points, returns there, or visits all places in order. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Positions(viewModel: CameraViewModel, isEnabled: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val positions by viewModel.positions.collectAsStateWithLifecycle()
+    val isOnRoute by viewModel.isOnRoute.collectAsStateWithLifecycle()
+    var seconds by remember { mutableStateOf(MOVE_SECONDS[1]) }
+    Text(stringResource(R.string.gimbal_positions), style = MaterialTheme.typography.titleMedium)
+    positions.forEachIndexed { index, position ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ viewModel.goTo(position, seconds) }, Modifier.weight(1f), enabled = isEnabled && !isOnRoute) {
+                val angles = stringResource(R.string.gimbal_angles, position.pan.roundToInt(), position.tilt.roundToInt())
+                Text("${index + 1}.  $angles", Modifier.fillMaxWidth())
+            }
+            IconButton({ viewModel.removePosition(position) }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ viewModel.savePosition() }) { Text(stringResource(R.string.gimbal_save_position)) }
+        if (positions.size > 1) {
+            if (isOnRoute) Button(viewModel::stopRoute) { Text(stringResource(R.string.gimbal_stop)) }
+            else Button({ viewModel.startRoute(seconds) }, enabled = isEnabled) { Text(stringResource(R.string.gimbal_visit_all)) }
+        }
+    }
+    if (positions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MOVE_SECONDS.forEach { FilterChip(seconds == it, { seconds = it }, { Text(stringResource(R.string.gimbal_seconds, it.toInt())) }) }
     }
 }

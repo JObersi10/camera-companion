@@ -599,6 +599,9 @@ what the camera focuses on.
   tilt, roll and pan as 16-bit stick positions from 364 to 1684, with 1024 as
   the middle, followed by `00 00 02`. Full speed is about 32 degrees a second.
 - Centring: command `04/4C` with `FE 01`. The reply is `00` when accepted.
+- Push mode: `04/0F` three times with `14 01 xx`, `15 01 xx`, `16 01 00`, where xx
+  is 1 for on. Exact moves: `04/14` with pan, roll and tilt in tenths of a degree,
+  `05`, and the time in tenths of a second. Both confirmed by rs4-remote.
 - Angles: `04/05` about once a second, starting with three 16-bit numbers in
   tenths of a degree: 1800 minus tilt, roll, pan. The app uses them to notice
   when the gimbal is told to turn but stays still.

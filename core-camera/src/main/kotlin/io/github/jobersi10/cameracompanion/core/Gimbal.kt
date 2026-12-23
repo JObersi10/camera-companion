@@ -33,4 +33,10 @@ interface Gimbal {
      */
     fun move(pan: Float, tilt: Float)
     fun center()
+
+    /** Lets the axes be turned by hand, and keeps them where they are left. */
+    fun setPushMode(isOn: Boolean)
+
+    /** Turns to exact angles within [seconds]. Moving by speed takes over at once. */
+    fun goTo(angles: GimbalAngles, seconds: Float)
 }

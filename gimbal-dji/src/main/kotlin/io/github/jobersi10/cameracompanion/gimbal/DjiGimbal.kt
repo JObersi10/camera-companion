@@ -11,9 +11,11 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -41,8 +43,8 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
     @Volatile
     private var movement = Movement(0f, 0f, 0)
 
-    @Volatile
-    private var wantsCenter = false
+    /** Single commands that go out between the speeds. */
+    private val commands = ConcurrentLinkedQueue<ByteArray>()
 
     private val mutableFound = MutableStateFlow(emptyList<GimbalDevice>())
     override val found = mutableFound.asStateFlow()
@@ -80,7 +82,15 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
     }
 
     override fun center() {
-        wantsCenter = true
+        commands += GimbalCommands.center(next())
+    }
+
+    override fun setPushMode(isOn: Boolean) {
+        commands += GimbalCommands.pushMode(isOn, ::next)
+    }
+
+    override fun goTo(angles: GimbalAngles, seconds: Float) {
+        commands += GimbalCommands.goTo(next(), angles, seconds)
     }
 
     private suspend fun run(device: BluetoothDevice): GimbalState {
@@ -96,7 +106,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
             }
             Log.i(TAG, "Connected")
             movement = Movement(0f, 0f, 0)
-            wantsCenter = false
+            commands.clear()
             mutableState.value = GimbalState.Ready
             steer(link)
             return GimbalState.Lost
@@ -112,9 +122,10 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
     private suspend fun steer(link: GimbalLink) {
         var isMoving = false
         while (!link.isClosed) {
-            if (wantsCenter) {
-                wantsCenter = false
-                link.write(GimbalCommands.center(next()))
+            // One per round, because Bluetooth drops messages that follow each other too closely.
+            commands.poll()?.let {
+                link.write(it)
+                delay(INTERVAL_MILLIS)
             }
             val now = movement
             val isFresh = SystemClock.elapsedRealtime() - now.atMillis < STALE_MILLIS
@@ -140,6 +151,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         mutableReport.update { it.copy(angles = angles, isStuck = isStuck ?: it.isStuck) }
     }
 
+    @Synchronized
     private fun next(): Int {
         sequence = (sequence + 1) and 0xffff
         return sequence

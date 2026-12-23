@@ -278,6 +278,26 @@ class ScreensTest {
     }
 
     @Test
+    fun `gimbal returns to saved positions and visits them in order`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        openGimbal()
+        compose.onNodeWithText("Push mode").performScrollTo().performClick()
+        assertTrue(gimbal.isPushModeOn)
+        compose.onNodeWithText("Save this position").performScrollTo().performClick()
+        gimbal.report.value = GimbalReport(GimbalAngles(40f, 5f))
+        compose.onNodeWithText("Save this position").performScrollTo().performClick()
+        waitFor("Visit all")
+        compose.onNodeWithText("2 s").performScrollTo().performClick()
+        save("gimbal-positions")
+        compose.onNodeWithText("Visit all").performScrollTo().performClick()
+        compose.waitUntil(5_000) { gimbal.places.size >= 1 }
+        compose.waitUntil(10_000) { gimbal.places.size >= 2 }
+        assertEquals(listOf(GimbalAngles(12f, -3f), GimbalAngles(40f, 5f)), gimbal.places.toList())
+    }
+
+    @Test
     fun `gimbal says when it does not move`() {
         connect()
         show()
@@ -523,6 +543,14 @@ private class ScriptedGimbal : Gimbal {
     }
 
     override fun center() = Unit
+    var isPushModeOn = false
+    override fun setPushMode(isOn: Boolean) {
+        isPushModeOn = isOn
+    }
+    val places = java.util.concurrent.CopyOnWriteArrayList<GimbalAngles>()
+    override fun goTo(angles: GimbalAngles, seconds: Float) {
+        places += angles
+    }
 }
 
 private class ScriptedClient : CameraClient {

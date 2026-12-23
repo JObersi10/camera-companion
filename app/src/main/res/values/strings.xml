@@ -360,4 +360,11 @@
     <string name="network_own_hint">Fills in the name of the Wi-Fi you are on. Android asks for your location, because network names can reveal it. You still type the password yourself.</string>
     <string name="network_own_unknown">The name could not be read. Check that Wi-Fi and location are on, or type it.</string>
     <string name="network_own_refused">Without precise location, Android does not show the network name. Type it instead.</string>
+    <string name="gimbal_push">Push mode</string>
+    <string name="gimbal_push_body">Turn the camera by hand and it stays there.</string>
+    <string name="gimbal_positions">Saved positions</string>
+    <string name="gimbal_save_position">Save this position</string>
+    <string name="gimbal_visit_all">Visit all</string>
+    <string name="gimbal_stop">Stop</string>
+    <string name="gimbal_seconds">%1$d s</string>
 </resources>

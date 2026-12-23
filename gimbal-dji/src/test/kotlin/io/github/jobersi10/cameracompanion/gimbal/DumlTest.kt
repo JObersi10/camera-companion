@@ -54,4 +54,17 @@ class DumlTest {
         assertEquals(false, second(5f, 0.6f))
         assertEquals(null, second(5f, 0.05f))
     }
+
+    private fun payload(message: ByteArray) = DumlMessage.decode(message)!!.payload.toList()
+
+    @Test
+    fun `push mode and exact moves use the recorded layout and stay within limits`() {
+        var sequence = 0
+        assertEquals(listOf(listOf<Byte>(0x14, 1, 1), listOf<Byte>(0x15, 1, 1), listOf<Byte>(0x16, 1, 0)),
+            GimbalCommands.pushMode(true) { ++sequence }.map(::payload))
+        assertEquals(listOf<Byte>(0, 0, 0), GimbalCommands.pushMode(false) { ++sequence }.map { payload(it).last() })
+        // -127.4 degrees is -1274, or 06 FB, and 30.2 degrees is 302, or 2E 01.
+        assertEquals(listOf<Byte>(0x06, 0xfb.toByte(), 0, 0, 0x2e, 1, 5, 20), payload(GimbalCommands.goTo(1, GimbalAngles(-127.4f, 30.2f), 2f)))
+        assertEquals(listOf<Byte>(0x08, 0x07, 0, 0, 0x58, 0x02, 5, 10), payload(GimbalCommands.goTo(1, GimbalAngles(900f, 90f), 0f)))
+    }
 }

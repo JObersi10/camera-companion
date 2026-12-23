@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.gimbal
 
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** DJI's message format. [target] and the command numbers select what a message is for. */
 internal class DumlMessage(
@@ -144,6 +145,25 @@ internal object GimbalCommands {
 
     fun center(sequence: Int): ByteArray =
         DumlMessage(0x02, GIMBAL, sequence, 0x40, 0x04, 0x4c, byteArrayOf(0xfe.toByte(), 0x01)).encode()
+
+    /** One message per axis, as DJI's app sends them. The last axis stays off in both cases. */
+    fun pushMode(isOn: Boolean, nextSequence: () -> Int): List<ByteArray> = listOf(0x14, 0x15, 0x16).map { key ->
+        val value: Byte = if (isOn && key != 0x16) 1 else 0
+        DumlMessage(0x02, GIMBAL, nextSequence(), 0x40, 0x04, 0x0f, byteArrayOf(key.toByte(), 1, value)).encode()
+    }
+
+    /** Angles go out in tenths of a degree and the time in tenths of a second, within limits that are safe for a camera. */
+    fun goTo(sequence: Int, angles: GimbalAngles, seconds: Float): ByteArray {
+        val pan = (angles.pan.coerceIn(-180f, 180f) * 10).roundToInt()
+        val tilt = (angles.tilt.coerceIn(-60f, 60f) * 10).roundToInt()
+        val time = (seconds.coerceIn(1f, 25f) * 10).roundToInt()
+        val payload = byteArrayOf(
+            pan.toByte(), (pan shr 8).toByte(), 0, 0, tilt.toByte(), (tilt shr 8).toByte(), ABSOLUTE, time.toByte(),
+        )
+        return DumlMessage(0x02, GIMBAL, sequence, 0x40, 0x04, 0x14, payload).encode()
+    }
+
+    private const val ABSOLUTE: Byte = 0x05
 
     private fun stick(speed: Float) = STICK_CENTER + (speed.coerceIn(-1f, 1f) * STICK_RANGE).toInt()
 }
