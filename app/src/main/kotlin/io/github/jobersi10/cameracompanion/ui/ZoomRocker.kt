@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,20 +28,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.core.CameraStatus
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Which way a rocker that is pushed this far zooms. Around the middle it rests. */
 fun zoomDirection(push: Float): Int = if (abs(push) < 0.18f) 0 else if (push > 0) 1 else -1
 
 /** Pushed to a side, it zooms until it is let go. The line behind it shows how far the zoom is. */
 @Composable
-fun ZoomRocker(place: Float, modifier: Modifier = Modifier, onZoom: (Int) -> Unit) {
+fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null, onZoom: (Int) -> Unit) {
     var push by remember { mutableFloatStateOf(0f) }
     val latest by rememberUpdatedState(onZoom)
     // The rocker can disappear while it is held, for example when the connection drops.
@@ -49,44 +52,59 @@ fun ZoomRocker(place: Float, modifier: Modifier = Modifier, onZoom: (Int) -> Uni
     val nearer = stringResource(R.string.zoom_in)
     val wider = stringResource(R.string.zoom_out)
     val accent = MaterialTheme.colorScheme.primary
-    Row(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Text("W", color = Color.White, style = MaterialTheme.typography.titleSmall)
-        Canvas(
-            Modifier.weight(1f).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).semantics {
-                contentDescription = label
-                customActions = listOf(
-                    CustomAccessibilityAction(nearer) { latest(1); latest(0); true }, CustomAccessibilityAction(wider) { latest(-1); latest(0); true },
-                )
-            }.pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    fun set(x: Float) {
-                        push = (x / size.width * 2 - 1).coerceIn(-1f, 1f)
-                        latest(zoomDirection(push))
+    Column(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        text?.let { Text(it, color = Color.White, style = MaterialTheme.typography.labelLarge) }
+        Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text("W", color = Color.White, style = MaterialTheme.typography.titleSmall)
+            Canvas(
+                Modifier.weight(1f).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).semantics {
+                    contentDescription = label
+                    customActions = listOf(
+                        CustomAccessibilityAction(nearer) { latest(1); latest(0); true }, CustomAccessibilityAction(wider) { latest(-1); latest(0); true },
+                    )
+                }.pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        fun set(x: Float) {
+                            push = (x / size.width * 2 - 1).coerceIn(-1f, 1f)
+                            latest(zoomDirection(push))
+                        }
+                        try {
+                            set(down.position.x)
+                            do {
+                                val finger = awaitPointerEvent().changes.first()
+                                if (finger.pressed) set(finger.position.x)
+                                finger.consume()
+                            } while (finger.pressed)
+                        } finally {
+                            push = 0f
+                            latest(0)
+                        }
                     }
-                    try {
-                        set(down.position.x)
-                        do {
-                            val finger = awaitPointerEvent().changes.first()
-                            if (finger.pressed) set(finger.position.x)
-                            finger.consume()
-                        } while (finger.pressed)
-                    } finally {
-                        push = 0f
-                        latest(0)
-                    }
-                }
-            },
-        ) {
-            val inset = 18.dp.toPx()
-            val high = 4.dp.toPx()
-            val top = (size.height - high) / 2
-            val room = size.width - 2 * inset
-            drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(inset, top), Size(room, high), CornerRadius(high))
-            drawRoundRect(accent, Offset(inset, top), Size(room * place, high), CornerRadius(high))
-            drawCircle(Color.White, 15.dp.toPx(), Offset(size.width / 2 + push * (size.width / 2 - inset), size.height / 2))
+                },
+            ) {
+                val inset = 18.dp.toPx()
+                val high = 4.dp.toPx()
+                val top = (size.height - high) / 2
+                val room = size.width - 2 * inset
+                drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(inset, top), Size(room, high), CornerRadius(high))
+                drawRoundRect(accent, Offset(inset, top), Size(room * place, high), CornerRadius(high))
+                drawCircle(Color.White, 15.dp.toPx(), Offset(size.width / 2 + push * (size.width / 2 - inset), size.height / 2))
+            }
+            Text("T", color = Color.White, style = MaterialTheme.typography.titleSmall)
         }
-        Text("T", color = Color.White, style = MaterialTheme.typography.titleSmall)
     }
+}
+
+/** Such as 70 mm. Null when the camera does not say. */
+@Composable
+fun lensText(status: CameraStatus): String? = status.focalLength?.let { stringResource(R.string.zoom_millimetres, it.roundToInt()) }
+
+/** Such as 70 mm, and how much the camera adds to it by itself. Null when the camera says neither. */
+@Composable
+fun zoomText(status: CameraStatus): String? {
+    val lens = lensText(status)
+    val added = status.zoomScale?.takeIf { it >= 1.05f }?.let { stringResource(R.string.zoom_times, it) }
+    return listOfNotNull(lens, added).joinToString(" · ").ifEmpty { null }
 }

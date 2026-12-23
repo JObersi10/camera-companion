@@ -191,6 +191,34 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `whoever was once followed is never refused for having been left for something else`() {
+        val tracker = startedOnSomebody(80f)
+        fun me(x: Float) = Scene().put(subject, x, 100f).picture()
+        repeat(20) { tracker.update(me(80f), people = people(body(80f, 100f))) }
+        repeat(20) { tracker.update(Scene().picture(), people = people()) }
+        for (step in 0..40) tracker.update(me(120f + step), people = people(body(120f + step, 100f)))
+        // A tap on a thing, and then on them again.
+        tracker.start(Scene().put(subject, 160f, 100f).put(other, 260f, 100f).picture(), 260f / WIDTH, 100f / HEIGHT, 40f / WIDTH, 40f / HEIGHT)
+        assertEquals(0, tracker.strangerCount)
+    }
+
+    @Test
+    fun `somebody who walks about is not refused, although they were taken for a stranger`() {
+        val tracker = startedOnSomebody(80f)
+        fun poster() = Scene().put(other, 250f, 100f).put(subject, 237f, 100f, size = 14f)
+        // In plain view, somebody in these clothes stood beside them, so they are known as a stranger.
+        repeat(40) { tracker.update(poster().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f), body(250f, 100f))) }
+        assertEquals(1, tracker.strangerCount)
+        repeat(20) { tracker.update(Scene().picture(), people = people()) }
+        // Now the subject wears that as well, and walks.
+        val back = (0..90).firstNotNullOfOrNull { step ->
+            val x = 100f + step
+            tracker.update(Scene().put(other, x, 100f).put(subject, x - 13f, 100f, size = 14f).picture(), people = people(body(x, 100f)))
+        }
+        assertNotNull(back)
+    }
+
+    @Test
     fun `whoever stands still after coming back is not taken for a picture`() {
         val tracker = startedOnSomebody(80f)
         repeat(30) { tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f))) }

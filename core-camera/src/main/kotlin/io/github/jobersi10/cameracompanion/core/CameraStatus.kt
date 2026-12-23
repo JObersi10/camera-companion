@@ -120,4 +120,6 @@ data class CameraStatus(
     val zoom: Float? = null,
     /** In millimetres, as written on the lens. Null when the camera does not say. */
     val focalLength: Float? = null,
+    /** How much larger the camera makes the picture by itself, beyond what the lens does. 1 for not at all, null when it does not say. */
+    val zoomScale: Float? = null,
 )

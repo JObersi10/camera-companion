@@ -42,6 +42,13 @@ class HandsNearTest {
     }
 
     @Test
+    fun `a head that is nearly out of the picture leaves nothing tiny to look at`() {
+        for ((x, y) in listOf(1.2f to 0.5f, -0.2f to 0.5f, 0.5f to 1.3f, 1.19f to 1.2f)) {
+            handsNear(listOf(face(x, y, 0.04f)), picture) { assertTrue("$x $y: ${it.width} x ${it.height}", it.width >= 48 && it.height >= 48); emptyList() }
+        }
+    }
+
+    @Test
     fun `a flat log picture gets contrast, a normal one stays as it is`() {
         fun picture(dark: Int, bright: Int) = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).also { bitmap ->
             for (x in 0 until 200) for (y in 0 until 100) (dark + (bright - dark) * x / 199).let { bitmap.setPixel(x, y, Color.rgb(it, it, it)) }

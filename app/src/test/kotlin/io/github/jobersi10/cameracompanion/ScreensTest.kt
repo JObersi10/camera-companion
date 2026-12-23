@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -40,6 +42,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraCapabilities
@@ -189,6 +192,21 @@ class ScreensTest {
         show()
         compose.onNodeWithText("Allow nearby devices").assertExists()
         save("start")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h731dp-xhdpi")
+    fun `on a short screen, the controls hardly cover the picture`() {
+        connect()
+        show()
+        waitForPicture()
+        waitFor("f/2.8")
+        save("remote-short")
+        val picture = compose.onNodeWithContentDescription("Live view from the camera").getBoundsInRoot()
+        val tile = compose.onNodeWithContentDescription("Aperture").getBoundsInRoot()
+        // The settings themselves are below it. Only what adjusts them may reach a little into it.
+        assertTrue("$picture $tile", tile.top >= picture.bottom)
+        assertTrue("$picture $tile", tile.bottom - tile.top < 56.dp)
     }
 
     @Test
@@ -380,13 +398,14 @@ class ScreensTest {
     @Test
     fun `the zoom rocker zooms while it is held and always stops`() {
         connect()
-        client.status.value = client.status.value.copy(zoom = 0.3f)
+        client.status.value = client.status.value.copy(zoom = 0.3f, focalLength = 70f, zoomScale = 1.4f)
         show()
         waitForPicture()
         compose.onNodeWithContentDescription("Zoom. Hold towards one side.").assertDoesNotExist()
         compose.onNodeWithContentDescription("Zoom").performClick()
         compose.onNodeWithContentDescription("Zoom. Hold towards one side.").performTouchInput { down(center.copy(x = width * 0.95f)) }
         compose.waitUntil(5_000) { client.zooms.lastOrNull() == 1 }
+        assertTrue(compose.onAllNodesWithText("70 mm · 1.4x").fetchSemanticsNodes().isNotEmpty())
         save("zoom")
         compose.onNodeWithContentDescription("Zoom. Hold towards one side.").performTouchInput { up() }
         compose.waitUntil(5_000) { client.zooms.lastOrNull() == 0 }

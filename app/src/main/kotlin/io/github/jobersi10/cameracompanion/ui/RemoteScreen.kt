@@ -301,8 +301,9 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val isPictureWide by viewModel.isPictureWide.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val isWide = maxWidth > maxHeight
-        // An upright picture needs the height that the controls would take.
-        val isCompact = isWide || !isPictureWide
+        // An upright picture needs the height that the controls would take. On a short screen, such as 16:9, they would cover
+        // half of a wide one.
+        val isCompact = isWide || !isPictureWide || maxHeight - maxWidth * 2 / 3 < CONTROLS_HEIGHT
         AroundPicture(
             isWide,
             picture = { Box(contentAlignment = Alignment.Center) { LiveView(viewModel, state, status, tracking) } },
@@ -355,6 +356,9 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
         MonitorSheet(viewModel, options, luts.map { it.name }, viewModel::setMonitor) { isMonitorOpen = false }
     }
 }
+
+/** What the controls take when they are not compact. */
+private val CONTROLS_HEIGHT = 390.dp
 
 /**
  * The picture gets all the room there is. The controls below it, or beside it if [isWide], lie over it only where both do

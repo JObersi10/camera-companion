@@ -229,6 +229,7 @@ class SonySessionTest {
             // Half way through the second of two parts.
             assertEquals(0.75f, session.status.value.zoom!!, 0.001f)
             assertEquals(70f, session.status.value.focalLength!!, 0.001f)
+            assertEquals(1.4f, session.status.value.zoomScale!!, 0.001f)
             fake.log.clear()
             assertTrue(session.zoom(1))
             assertTrue(session.zoom(0))

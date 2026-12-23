@@ -69,6 +69,8 @@ internal fun handsNear(faces: List<FocusBox>, upright: Bitmap, find: (Bitmap) ->
         val bottom = ((face.centerY + face.height * 3f) * upright.height).toInt().coerceIn(top + 1, upright.height)
         val width = right - left
         val height = bottom - top
+        // Of somebody who is about to leave, hardly anything is left to look at.
+        if (width < LEAST_PIXELS || height < LEAST_PIXELS) return@forEach
         if (width * height > upright.width * upright.height * 0.7f) return find(upright)
         val found = find(Bitmap.createBitmap(upright, left, top, width, height)) ?: return null
         fun x(value: Float) = (left + value * width) / upright.width
@@ -79,6 +81,7 @@ internal fun handsNear(faces: List<FocusBox>, upright: Bitmap, find: (Bitmap) ->
 }
 
 private const val REACH = 4.5f
+private const val LEAST_PIXELS = 48
 
 /**
  * Log pictures are so flat and pale that faces and hands are not recognised in them, and that everything seems to have

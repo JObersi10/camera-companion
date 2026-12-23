@@ -38,7 +38,8 @@ A property that cannot be changed at the moment says so, and the app shows a loc
 | `0xD251` | Heat 📖: 0 fine, 1 getting hot, 2 too hot. There is no temperature in degrees |
 | `0xD0D9` | Stabilisation 📖: 1 off, 2 on. Listed by [libgphoto2](https://github.com/gphoto/libgphoto2). Not every camera offers it |
 | `0xD25B`, `0xD25D` | Whether zooming is possible, and how far it is 📖: number of parts, current part, percent in it |
-| `0xD00B` | Focal length in thousandths of a millimetre 📖. Percent instead if `0xD029` says so. Not every camera offers it |
+| `0xD00B` | Focal length in thousandths of a millimetre ✅. Percent instead if `0xD029` says so 📖. Not every camera offers it |
+| `0xD25C` | How much the camera enlarges by itself, 1000 for not at all 📖 |
 | `0xD218`, `0xD249`, `0xD24A` | Battery in percent, photos left, seconds of video left |
 
 All others are in [`SonyProperties.kt`](../../camera-sony/src/main/kotlin/io/github/jobersi10/cameracompanion/sony/protocol/SonyProperties.kt).

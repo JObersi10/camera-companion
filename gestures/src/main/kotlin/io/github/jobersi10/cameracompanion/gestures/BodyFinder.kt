@@ -18,12 +18,14 @@ import io.github.jobersi10.cameracompanion.core.Framing
 class BodyFinder(private val context: Context) : AutoCloseable {
     private var landmarker: PoseLandmarker? = null
     private var hasFailed = false
+    private var failures = 0
 
     /** Null when this phone cannot do it. */
     fun find(picture: Bitmap): List<Body>? {
         if (hasFailed) return null
         return try {
             val result = (landmarker ?: create().also { landmarker = it }).detect(BitmapImageBuilder(picture).build())
+            failures = 0
             val shape = picture.width / picture.height.toFloat()
             result.landmarks().mapNotNull { points ->
                 Body.of(
@@ -40,10 +42,17 @@ class BodyFinder(private val context: Context) : AutoCloseable {
 
     private fun NormalizedLandmark.place() = Framing(x(), y())
 
+    /** One picture that it cannot cope with says nothing about the next one. So it begins afresh, and only gives up after several. */
     private fun fail(error: Throwable): List<Body>? {
         Log.w("BodyFinder", "People cannot be found", error)
-        hasFailed = true
-        return null
+        try {
+            close()
+        } catch (again: RuntimeException) {
+            Log.w("BodyFinder", "Not closed", again)
+            landmarker = null
+        }
+        hasFailed = error is LinkageError || ++failures >= MOST_FAILURES
+        return if (hasFailed) null else emptyList()
     }
 
     private fun create() = PoseLandmarker.createFromOptions(
@@ -59,6 +68,8 @@ class BodyFinder(private val context: Context) : AutoCloseable {
     }
 
     private companion object {
+        const val MOST_FAILURES = 3
+
         /** Numbers of points in MediaPipe's model of a body. */
         const val NOSE = 0
         const val LEFT_EYE = 2

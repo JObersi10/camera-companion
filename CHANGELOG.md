@@ -21,6 +21,10 @@ What changed for people who use the app. Technical details are in the
 - Somebody who left the picture is searched, somebody lost in the middle is waited for
 - Following measures by the background how late the picture is and how far the gimbal turns, and then centres faster
 - While following, the camera focuses on the subject again when it focused on something else
+- On short screens, such as 16:9, the controls are lower and leave the picture free
+- One picture that cannot be looked at no longer switches off finding hands or people
+- The zoom button shows the focal length, and how much the camera enlarges by itself
+- The connection survives when Android changes to another connection with the camera’s Wi-Fi, such as after joining it by hand
 - Somebody on a poster no longer passes for the one who was lost, because nobody alive stands that still. It also learns from a tap on the right person
 - The gimbal no longer swings after the picture stuttered
 - A raised hand works at the first try, also when the face alone is hard to make out

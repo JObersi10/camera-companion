@@ -16,12 +16,14 @@ import io.github.jobersi10.cameracompanion.core.OpenHand
 class HandFinder(private val context: Context) : AutoCloseable {
     private var recognizer: GestureRecognizer? = null
     private var hasFailed = false
+    private var failures = 0
 
     /** Null when this phone cannot do it. */
     fun find(picture: Bitmap): List<OpenHand>? {
         if (hasFailed) return null
         return try {
             val result = (recognizer ?: create().also { recognizer = it }).recognize(BitmapImageBuilder(picture).build())
+            failures = 0
             result.gestures().zip(result.landmarks()).filter { (gestures, _) ->
                 gestures.firstOrNull()?.let { it.categoryName() == "Open_Palm" && it.score() > MIN_SCORE } == true
             }.map { (_, points) -> OpenHand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y()) }
@@ -32,10 +34,17 @@ class HandFinder(private val context: Context) : AutoCloseable {
         }
     }
 
+    /** One picture that it cannot cope with says nothing about the next one. So it begins afresh, and only gives up after several. */
     private fun fail(error: Throwable): List<OpenHand>? {
         Log.w("HandFinder", "Hands cannot be recognised", error)
-        hasFailed = true
-        return null
+        try {
+            close()
+        } catch (again: RuntimeException) {
+            Log.w("HandFinder", "Not closed", again)
+            recognizer = null
+        }
+        hasFailed = error is LinkageError || ++failures >= MOST_FAILURES
+        return if (hasFailed) null else emptyList()
     }
 
     private fun create() = GestureRecognizer.createFromOptions(
@@ -52,6 +61,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
 
     private companion object {
         const val MIN_SCORE = 0.5f
+        const val MOST_FAILURES = 3
 
         /** Numbers of points in MediaPipe's model of a hand. */
         const val WRIST = 0

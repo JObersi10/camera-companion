@@ -708,7 +708,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val isMeasured = backgroundShift.update(small, lastInPicture)
         val measuredZoom = backgroundShift.zoom.takeIf { isMeasured }
         if (measuredZoom != null && measuredZoom != 1f) visualTracker.zoomed(measuredZoom, small)
-        val zoomed = zoomWatch.next(measuredZoom, synchronized(tracker) { tracker.headHeight }, status.value.focalLength, now)
+        val zoomed = zoomWatch.next(measuredZoom, synchronized(tracker) { tracker.headHeight }, status.value.run { focalLength?.times(zoomScale ?: 1f) }, now)
         if (zoomed != 1f) synchronized(tracker) { tracker.onZoom(zoomed) }
         zoomedSinceLog *= zoomed
         val inPicture = if (state.source == TrackingSource.Camera) null else look(withFaces, picture, small, state.source == TrackingSource.Network)

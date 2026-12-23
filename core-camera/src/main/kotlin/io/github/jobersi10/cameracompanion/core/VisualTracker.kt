@@ -146,10 +146,10 @@ class VisualTracker {
             x * picture.width, y * picture.height,
             (width * picture.width).coerceAtLeast(MIN_SIZE), (height * picture.height).coerceAtLeast(MIN_SIZE),
         )
-        // It was on somebody else, or the user would not point at another place.
-        target?.let { before -> if (isPerson && !isLost && wasFoundAgain && distance(before, chosen) > maxOf(before.width, before.height) * 0.6f) rememberStranger(picture, before) }
-        wasFoundAgain = false
+        // Whoever never moved since they were found again was somebody on a poster, or the user would not point at somebody else.
+        target?.let { before -> if (person != null && isPerson && !isLost && proof != null && distance(before, chosen) > maxOf(before.width, before.height) * 0.6f) rememberStranger(picture, before) }
         proof = null
+        walkers.clear()
         target = chosen
         chosenHeight = chosen.height
         face = null
@@ -195,7 +195,39 @@ class VisualTracker {
         if (strangers.isEmpty()) return false
         val colors = colorsOf(picture, place)
         val own = alike(colors, chosenColors)
-        return strangers.any { alike(it, colors) > own + 0.05f }
+        return strangers.any { alike(it, colors).let { match -> match > 0.9f && match > own + 0.1f } }
+    }
+
+    /** Somebody who is seen while the subject is lost. Whoever moves by themselves is not on a poster, whatever they look like. */
+    private class Walker(var x: Float, var y: Float, val fromX: Float, val fromY: Float, var lastFrame: Int, var isAlive: Boolean = false)
+
+    private val walkers = mutableListOf<Walker>()
+    private var walkersRoom = 0f
+
+    private fun watchWalkers(people: People, picture: TrackingPicture) {
+        // Only while the camera stands still, everything that moves does so by itself.
+        val room = roomX + roomY
+        if (abs(room - walkersRoom) > picture.width * 0.01f) walkers.clear()
+        if (walkers.isEmpty()) walkersRoom = room
+        walkers.removeAll { frame - it.lastFrame > WALKER_FRAMES }
+        for (head in people.heads) {
+            val x = head.centerX * picture.width
+            val y = head.centerY * picture.height
+            val height = head.height * picture.height
+            val known = walkers.filter { it.lastFrame != frame }.minByOrNull { hypot(it.x - x, it.y - y) }?.takeIf { hypot(it.x - x, it.y - y) < height * 0.7f }
+            if (known == null) {
+                walkers += Walker(x, y, x, y, frame)
+                continue
+            }
+            known.x = x
+            known.y = y
+            known.lastFrame = frame
+            if (hypot(x - known.fromX, y - known.fromY) > height * WALKED) known.isAlive = true
+        }
+    }
+
+    private fun isAlive(head: FocusBox, picture: TrackingPicture) = walkers.any {
+        it.isAlive && hypot(it.x - head.centerX * picture.width, it.y - head.centerY * picture.height) < head.height * picture.height * 0.7f
     }
 
     /** 1 for the same mix of colours, 0 for nothing in common. */
@@ -212,7 +244,6 @@ class VisualTracker {
     private class Proof(var x: Float, var y: Float, var sinceFrame: Int, var room: Float)
 
     private var proof: Proof? = null
-    private var wasFoundAgain = false
 
     /** Whether the [head] of somebody who was found again turns out to be only a picture. */
     private fun isOnlyPicture(head: FocusBox, place: Target, picture: TrackingPicture): Boolean {
@@ -291,7 +322,9 @@ class VisualTracker {
         strangePictures = 0
         val head = people.heads[places.indexOf(mine)]
         // Two heads beside each other are two people, however close they are.
-        for ((i, place) in places.withIndex()) if (place !== mine && abs(people.heads[i].centerX - head.centerX) > (people.heads[i].width + head.width) / 2) rememberStranger(picture, place)
+        // But only while it is certain which of them is the subject, and not the poster.
+        val isCertain = proof == null && colorMatch(picture, mine) > usualColorMatch * 0.85f
+        for ((i, place) in places.withIndex()) if (isCertain && place !== mine && abs(people.heads[i].centerX - head.centerX) > (people.heads[i].width + head.width) / 2) rememberStranger(picture, place)
         if (isOnlyPicture(head, mine, picture)) {
             note = "It was only a picture, for it never moved, colours ${(colorMatch(picture, mine) / usualColorMatch * 100).toInt()} %"
             rememberStranger(picture, mine)
@@ -334,7 +367,7 @@ class VisualTracker {
         val candidates = faces.map { found ->
             val place = placeUnder(found, known, picture, current)
             Triple(place, place.height / current.height, colorMatch(picture, place))
-        }.filterNot { (place) -> isPerson && (isDouble(Match(place.x, place.y, 1f, SURE), current, ofPeople = true) || isStranger(picture, place)) }
+        }.filterIndexed { i, (place) -> !isPerson || isAlive(faces[i], picture) || !isDouble(Match(place.x, place.y, 1f, SURE), current, ofPeople = true) && !isStranger(picture, place) }
         val (place, scale, colors) = candidates.maxByOrNull { it.third } ?: return null
         // A lone face right where somebody was lost, who did not leave, is most likely theirs.
         val isSamePlace = candidates.size == 1 && !hasLeft && scale in 0.7f..1.4f && distance(place, current) < minOf(current.width, current.height) * 1.5f
@@ -365,6 +398,7 @@ class VisualTracker {
         lostFrames = if (isLost) lostFrames + 1 else 0
         nobodyFrames = if (people == null || people.heads.isEmpty()) nobodyFrames + 1 else 0
         val heads = if (isPerson && people != null) people.heads else faces
+        if (!isLost) walkers.clear() else if (isPerson && people != null && people.isNew) watchWalkers(people, picture)
         val found = if (isLost) (returnByFace(picture, current, heads) ?: searchEverywhere(picture, current)?.takeIf { isSomebody(it, picture, current, people) }).confirmed(picture, current)
         else checked(follow(picture, current), picture, current, people) ?: returnByFace(picture, current, heads)
         val wasLost = isLost
@@ -379,7 +413,6 @@ class VisualTracker {
             return null
         }
         if (wasLost && isPerson) {
-            wasFoundAgain = true
             proof = Proof(-1e6f, -1e6f, frame, Float.MAX_VALUE)
             note = note?.plus(", colours ${(colorMatch(picture, Target(found.x, found.y, current.width, current.height)) / usualColorMatch * 100).toInt()} %")
         }
@@ -788,6 +821,10 @@ class VisualTracker {
 
         /** Four seconds. */
         const val PROOF_FRAMES = 120
+        const val WALKER_FRAMES = 30
+
+        /** Of the height of the head. Clearly more than somebody on a poster seems to move. */
+        const val WALKED = 0.3f
         const val DOUBLE_FRAMES = 900
         const val FLEETING_FRAMES = 40
 

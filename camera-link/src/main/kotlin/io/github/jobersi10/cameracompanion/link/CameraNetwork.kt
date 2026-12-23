@@ -14,6 +14,12 @@ import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import java.net.Inet4Address
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Not a data class, so the password can never end up in a log through toString(). */
@@ -23,11 +29,25 @@ class WifiCredentials(val ssid: String, val password: String, val bssid: String?
 class CameraNetwork private constructor(
     private val connectivity: ConnectivityManager,
     private val callback: ConnectivityManager.NetworkCallback,
-    val network: Network,
-    val cameraHost: String,
-    val lost: CompletableDeferred<Unit>,
+    private val joined: StateFlow<Joined?>,
+    private val current: Joined,
     private val fastWifi: WifiManager.WifiLock,
 ) : AutoCloseable {
+    private class Joined(val network: Network, val host: String, val lost: CompletableDeferred<Unit> = CompletableDeferred())
+
+    val network get() = current.network
+    val cameraHost get() = current.host
+    val lost get() = current.lost
+
+    /**
+     * When the user joined the Wi-Fi by hand, Android soon changes to a connection of its own, and for a moment there is
+     * none. Letting go then would also end the new one. Returns the new one, or null if none comes. Close only the first.
+     */
+    suspend fun replacement(): CameraNetwork? {
+        val next = withTimeoutOrNull(REPLACEMENT_MILLIS) { joined.first { it != null && it !== current } } ?: return null
+        return CameraNetwork(connectivity, callback, joined, next, fastWifi)
+    }
+
     override fun close() {
         if (fastWifi.isHeld) fastWifi.release()
         connectivity.unregisterNetworkCallback(callback)
@@ -39,20 +59,24 @@ class CameraNetwork private constructor(
                 throw CameraException(CameraFailure.WifiOff, "Wi-Fi is off")
             }
             val connectivity = context.getSystemService(ConnectivityManager::class.java)
-            val ready = CompletableDeferred<Pair<Network, String>?>()
-            val lost = CompletableDeferred<Unit>()
+            val joined = MutableStateFlow<Joined?>(null)
+            val refused = CompletableDeferred<Unit>()
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
-                    gateway(properties)?.let { ready.complete(network to it) }
+                    val before = joined.value
+                    if (before?.network == network) return
+                    joined.value = Joined(network, gateway(properties) ?: return)
+                    before?.lost?.complete(Unit)
                 }
 
                 override fun onUnavailable() {
-                    ready.complete(null)
+                    refused.complete(Unit)
                 }
 
                 override fun onLost(network: Network) {
-                    ready.complete(null)
-                    lost.complete(Unit)
+                    val before = joined.value?.takeIf { it.network == network } ?: return
+                    joined.value = null
+                    before.lost.complete(Unit)
                 }
             }
             val specifier = WifiNetworkSpecifier.Builder()
@@ -66,17 +90,19 @@ class CameraNetwork private constructor(
                 .setNetworkSpecifier(specifier)
                 .build()
             connectivity.requestNetwork(request, callback, JOIN_TIMEOUT_MILLIS)
-            var joined: CameraNetwork? = null
+            var result: CameraNetwork? = null
             try {
-                val (network, host) = withTimeoutOrNull(JOIN_TIMEOUT_MILLIS + 5_000L) { ready.await() }
+                val first = withTimeoutOrNull(JOIN_TIMEOUT_MILLIS + 5_000L) {
+                    merge(joined.filterNotNull(), flow<Joined?> { refused.await(); emit(null) }).first()
+                }
                     ?: throw CameraException(CameraFailure.WifiJoinRejected, "Phone did not join the camera's Wi-Fi")
                 // Otherwise the phone sleeps between packets to save power, and live view arrives in jerks.
                 val fastWifi = context.getSystemService(WifiManager::class.java)
                     .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "CameraCompanion:LiveView")
                 fastWifi.acquire()
-                return CameraNetwork(connectivity, callback, network, host, lost, fastWifi).also { joined = it }
+                return CameraNetwork(connectivity, callback, joined, first, fastWifi).also { result = it }
             } finally {
-                if (joined == null) connectivity.unregisterNetworkCallback(callback)
+                if (result == null) connectivity.unregisterNetworkCallback(callback)
             }
         }
 
@@ -95,5 +121,6 @@ class CameraNetwork private constructor(
 
         private val EMPTY_ADDRESS = MacAddress.fromString("00:00:00:00:00:00")
         private const val JOIN_TIMEOUT_MILLIS = 60_000
+        private const val REPLACEMENT_MILLIS = 8_000L
     }
 }

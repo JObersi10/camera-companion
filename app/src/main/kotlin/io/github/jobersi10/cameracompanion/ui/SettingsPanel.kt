@@ -106,7 +106,7 @@ fun SettingsPanel(
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)) {
         Box(Modifier.fillMaxWidth().height(if (isCompact) 76.dp else 100.dp), Alignment.Center) {
             // The rocker takes the place of the wheel.
-            if (isZoom) ZoomRocker(zoom!!, onZoom = onZoom)
+            if (isZoom) ZoomRocker(zoom!!, text = zoomText(status), onZoom = onZoom)
             else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange)
         }
         // Null stands for the zoom, which is no setting with a value. Two rows are enough for everything.
@@ -116,7 +116,7 @@ fun SettingsPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { setting ->
                     if (setting == null) {
-                        ZoomTile(isZoom, isCompact, Modifier.weight(1f)) { onSelect(SettingKind.Zoom) }
+                        ZoomTile(lensText(status), zoomText(status), isZoom, isCompact, Modifier.weight(1f)) { onSelect(SettingKind.Zoom) }
                         return@forEach
                     }
                     val isMode = setting.kind == SettingKind.ExposureMode
@@ -141,13 +141,13 @@ fun SettingsPanel(
 }
 
 @Composable
-private fun ZoomTile(isSelected: Boolean, isCompact: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ZoomTile(text: String?, longText: String?, isSelected: Boolean, isCompact: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val title = stringResource(R.string.zoom)
     Box(
         modifier.clip(MaterialTheme.shapes.medium).background(if (isSelected) colors.primary else colors.surfaceContainerHigh).clickable(role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = title; this.selected = isSelected },
-    ) { TileContent(R.drawable.ic_zoom, stringResource(R.string.zoom), if (isSelected) colors.onPrimary else colors.onSurface, isCompact) }
+            .semantics { contentDescription = title; longText?.let { stateDescription = it }; this.selected = isSelected },
+    ) { TileContent(R.drawable.ic_zoom, text ?: title, if (isSelected) colors.onPrimary else colors.onSurface, isCompact) }
 }
 
 /** Icon and value on top of each other, or side by side where it has to be low. */

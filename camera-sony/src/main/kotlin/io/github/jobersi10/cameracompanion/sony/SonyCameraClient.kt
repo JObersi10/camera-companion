@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Call from the main thread. [clientId] is 16 bytes that identify this installation to cameras. */
 class SonyCameraClient(
@@ -154,10 +155,9 @@ class SonyCameraClient(
                 step(ConnectionStep.StartingWifi)
                 val credentials = gatt.startCameraWifi()
                 step(ConnectionStep.JoiningWifi)
-                CameraNetwork.join(context, credentials).use { network ->
-                    step(ConnectionStep.OpeningSession)
-                    coroutineScope {
-                        // Waits until remote control works, so that it can never delay or break connecting.
+                CameraNetwork.join(context, credentials).use { first ->
+                    // Waits until remote control works, so that it can never delay or break connecting.
+                    suspend fun runOnce(network: CameraNetwork) = coroutineScope {
                         val clock = launch(start = CoroutineStart.LAZY) {
                             if (shouldSetClock()) Log.i(TAG, "Clock: ${gatt.setClock()}")
                         }
@@ -170,6 +170,21 @@ class SonyCameraClient(
                         } finally {
                             clock.cancel()
                         }
+                    }
+                    var network = first
+                    while (true) {
+                        step(ConnectionStep.OpeningSession)
+                        val problem = try {
+                            runOnce(network)
+                            null
+                        } catch (error: IOException) {
+                            error
+                        }
+                        // Android may only have changed to another connection with the same Wi-Fi, which ends this one.
+                        val wasReplaced = withTimeoutOrNull(LOST_LATE_MILLIS) { network.lost.await() } != null
+                        if (wasReplaced) step(ConnectionStep.JoiningWifi)
+                        network = (if (wasReplaced) network.replacement() else null) ?: if (problem != null) throw problem else break
+                        Log.i(TAG, "The phone changed its connection to the camera")
                     }
                 }
             }
@@ -280,5 +295,8 @@ class SonyCameraClient(
         const val TAG = "SonyCamera"
         const val PTP_IP_PORT = 15740
         const val OPEN_ATTEMPTS = 4
+
+        /** The session can notice that the Wi-Fi is gone before Android says so. */
+        const val LOST_LATE_MILLIS = 1_500L
     }
 }

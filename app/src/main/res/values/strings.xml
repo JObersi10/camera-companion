@@ -797,6 +797,8 @@
     <string name="hand_no_face">A hand, but no face. Look at the camera, a bit closer.</string>
     <string name="follow_centred">Stopped following, because the gimbal was centred</string>
     <string name="zoom">Zoom</string>
+    <string name="zoom_millimetres">%1$d mm</string>
+    <string name="zoom_times">%1$.1fx</string>
     <string name="gimbal_path">Path</string>
     <string name="gimbal_path_empty">Point the gimbal somewhere and press +. Two places or more make a path.</string>
     <string name="gimbal_path_add">Add the place where the gimbal points</string>
