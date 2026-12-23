@@ -172,12 +172,3 @@ fun Loupe(photo: Bitmap, place: Offset, onScreen: Offset) {
 
 private const val LOUPE_PIXELS = 25
 
-/** Turned and mirrored for looking at it only. */
-fun Bitmap.viewed(turns: Int, isMirrored: Boolean): Bitmap {
-    if (turns % 4 == 0 && !isMirrored) return this
-    val matrix = Matrix().apply {
-        if (isMirrored) postScale(-1f, 1f)
-        postRotate(turns % 4 * 90f)
-    }
-    return Bitmap.createBitmap(this, 0, 0, width, height, matrix, false)
-}

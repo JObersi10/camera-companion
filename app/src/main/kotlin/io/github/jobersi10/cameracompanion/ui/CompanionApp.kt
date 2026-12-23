@@ -184,7 +184,13 @@ fun CompanionApp(
         val isLocked by camera.isLocked.collectAsStateWithLifecycle()
         LaunchedEffect(isShooting) { if (!isShooting) camera.setLocked(false) }
         if (isLocked && isShooting) LockedScreen { camera.setLocked(false) }
+        val viewer by library.viewer.collectAsStateWithLifecycle()
+        viewer?.let { open ->
+            val ratings by library.ratings.collectAsStateWithLifecycle()
+            PhotoViewer(open.items, open.startIndex, library::delete, ratings, library::rate) { library.open(null) }
+        }
         if (openedPhotos.isNotEmpty()) {
+            // Its own buttons are all that can be pressed while it is open.
             PhotoViewer(openedPhotos.map { ViewerItem(it) }, startIndex = 0, onClose = onCloseOpened)
         }
     } }

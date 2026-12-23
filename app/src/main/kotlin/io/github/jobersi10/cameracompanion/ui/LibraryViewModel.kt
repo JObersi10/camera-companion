@@ -66,6 +66,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     val edits = repository.edits
+    private val mutableViewer = MutableStateFlow<OpenViewer?>(null)
+
+    /** Kept here, so that turning the phone does not close it. */
+    val viewer = mutableViewer.asStateFlow()
+    fun open(viewer: OpenViewer?) {
+        mutableViewer.value = viewer
+    }
+
     val ratings = repository.preferences.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     fun rate(uri: Uri, rating: Rating?) {
         viewModelScope.launch { repository.preferences.rate(uri, rating) }

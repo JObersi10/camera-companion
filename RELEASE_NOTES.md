@@ -5,8 +5,8 @@
 **Edit photos without leaving the app.** The editor is new from the ground up:
 
 - **Auto** fixes light, colour and a slanted horizon with one tap.
-- **Subject**, **Sky** and **Blur background** select by themselves. Or tap any object, set a control point, paint, or
-  use gradients, colours and brightness.
+- **Tap anything** in the photo to change only that. The app also finds the subject, the background and the sky by itself.
+  Add or remove with a tap or a finger, or use gradients, control points, colours and brightness.
 - Curves, colour mixer, grading wheels, noise, perspective, grain, LUTs, and presets you can share.
 - Undo everything, keep several versions of one photo, and edit many photos at once.
 - RAW and HIF keep all their shades. Export as JPEG, PNG or TIFF.

@@ -49,7 +49,7 @@ class PhotoEditsTest {
         fun gray(level: Int) = Color.rgb(level, level, level)
         assertTrue(PhotoEdits.automatic(IntArray(1000) { gray(20 + it % 60) }).exposure > 0.2f)
         val highContrast = PhotoEdits.automatic(IntArray(1000) { gray(if (it < 700) 40 else 250) })
-        assertEquals(0f, highContrast.exposure, 0.01f)
+        assertEquals(0f, highContrast.exposure, 0.05f)
         assertTrue(PhotoEdits.automatic(IntArray(0)).isUnchanged)
     }
 

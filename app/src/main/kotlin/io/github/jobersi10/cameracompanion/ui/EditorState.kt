@@ -14,6 +14,7 @@ import io.github.jobersi10.cameracompanion.edit.CropFrame
 import io.github.jobersi10.cameracompanion.edit.EditVersion
 import io.github.jobersi10.cameracompanion.edit.LocalEdit
 import io.github.jobersi10.cameracompanion.edit.PhotoRecord
+import io.github.jobersi10.cameracompanion.edit.towards
 import io.github.jobersi10.cameracompanion.media.DeepPhoto
 
 /** A photo in the size of the screen. [deep] holds more shades than [picture], if its file does. [draft] is quick to work on. */
@@ -39,6 +40,8 @@ private fun Bitmap.smaller(size: Int): Bitmap? {
 /** [title] says what was changed, as a text resource. */
 class EditStep(val title: Int, val edits: PhotoEdits)
 
+class Offer(val title: Int, val from: PhotoEdits, val until: PhotoEdits, val amount: Float)
+
 /** All edits of one photo while the editor is open, with every step that led to them. */
 @Stable
 class EditorState(record: PhotoRecord?) {
@@ -52,6 +55,24 @@ class EditorState(record: PhotoRecord?) {
     val canUndo get() = place > 0
     val canRedo get() = place < steps.lastIndex
     private var lastChange = 0L
+
+    /** What automatic changes or a preset started from and led to, so that they can be made weaker. */
+    var offered by mutableStateOf<Offer?>(null)
+        private set
+
+    fun offer(title: Int, better: PhotoEdits) {
+        offered = Offer(title, edits, better, 1f)
+        change(title, better)
+    }
+
+    fun setStrength(amount: Float) {
+        val offer = offered ?: return
+        offered = Offer(offer.title, offer.from, offer.until, amount)
+        change(offer.title, offer.from.towards(offer.until, amount))
+    }
+
+    /** False once something else was changed since. */
+    val isOfferCurrent get() = offered?.let { it.from.towards(it.until, it.amount) == edits || it.amount == 1f && it.until == edits } == true
 
     /** The part that is being worked on. */
     var selected by mutableStateOf<String?>(null)

@@ -91,3 +91,27 @@ fun editsOfJson(json: JSONObject): PhotoEdits? = try {
     // Lists that are too short, or numbers that are none.
     null
 }
+
+/** Part of the way from here to [other]: 0 stays, 1 arrives. Shape and parts stay as they are, except for the angle. */
+fun PhotoEdits.towards(other: PhotoEdits, amount: Float): PhotoEdits {
+    fun mix(from: Float, until: Float) = from + (until - from) * amount
+    fun tone(from: Tone, until: Tone) = Tone(if (until.amount > 0) until.hue else from.hue, mix(from.amount, until.amount))
+    fun curve(from: Curve, until: Curve): Curve {
+        if (from == until) return from
+        // Both lines are read at the places where either of them bends.
+        val old = from.table(101)
+        val new = until.table(101)
+        return Curve((listOf(0f, 1f) + from.points.map { it.first } + until.points.map { it.first }).distinct().sorted().map { x -> (x * 100).toInt().coerceIn(0, 100).let { x to mix(old[it], new[it]) } })
+    }
+    val sliders = SLIDERS.fold(this) { edits, (name, read, write) -> if (name == "vertical" || name == "horizontal") edits else write(edits, mix(read(this), read(other))) }
+    return sliders.copy(
+        curves = ChannelCurves(curve(curves.all, other.curves.all), curve(curves.red, other.curves.red), curve(curves.green, other.curves.green), curve(curves.blue, other.curves.blue)),
+        mixer = (mixer.keys + other.mixer.keys).associateWith { index ->
+            val old = mixer[index] ?: HueChange()
+            val new = other.mixer[index] ?: HueChange()
+            HueChange(mix(old.hue, new.hue), mix(old.saturation, new.saturation), mix(old.light, new.light))
+        }.filterValues { !it.isNothing },
+        grade = ColorGrade(tone(grade.shadows, other.grade.shadows), tone(grade.middle, other.grade.middle), tone(grade.highlights, other.grade.highlights)),
+        lut = other.lut, lutStrength = if (other.lut == lut) mix(lutStrength, other.lutStrength) else other.lutStrength * amount,
+    )
+}

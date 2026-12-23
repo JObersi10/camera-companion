@@ -4,26 +4,47 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -32,8 +53,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke as LineStyle
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.CropShape
 import io.github.jobersi10.cameracompanion.PhotoEdits
@@ -46,20 +72,27 @@ import io.github.jobersi10.cameracompanion.edit.MaskShape
 import io.github.jobersi10.cameracompanion.edit.PartFinder
 import io.github.jobersi10.cameracompanion.edit.PlaceMap
 import io.github.jobersi10.cameracompanion.edit.Stroke
+import io.github.jobersi10.cameracompanion.edit.cutOut
 import io.github.jobersi10.cameracompanion.edit.joined
 import io.github.jobersi10.cameracompanion.edit.maskOverlay
+import io.github.jobersi10.cameracompanion.edit.neutral
+import io.github.jobersi10.cameracompanion.edit.without
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What a finger on the photo does while parts are edited. */
-enum class PartTool { None, PickThing, PickPoint, PickColor, Paint, Erase }
+/**
+ * What a finger on the photo does while parts are edited. Without a tool, a tap selects whatever it lands on.
+ * Adding and removing work with a tap for whole things, and with a drag for painting.
+ */
+enum class PartTool { None, Add, Remove, PickPoint, PickColor }
 
-/** Parts that are found without pointing at them. */
-enum class AutoPart(val title: Int) { Subject(R.string.part_subject), Sky(R.string.part_sky), Background(R.string.part_blur_background) }
+/** Parts that the app looks for by itself. */
+enum class AutoPart(val title: Int) { Subject(R.string.part_subject), Background(R.string.part_background), Sky(R.string.part_sky) }
 
 private fun newId() = UUID.randomUUID().toString().take(8)
 
@@ -69,13 +102,43 @@ class PartTools {
         private set
     var isWorking by mutableStateOf(false)
         private set
-    var showsMask by mutableStateOf(true)
+
+    /** Shows what is selected for a moment. While something is added or removed, it stays visible. */
+    var isFlashing by mutableStateOf(false)
+    var flashes by mutableIntStateOf(0)
+        private set
+    val showsMask get() = isFlashing || tool == PartTool.Add || tool == PartTool.Remove
+
+    /** What was found in this photo without being asked. Missing until the app has looked. */
+    val found = mutableStateMapOf<AutoPart, MaskGrid>()
+    var isLooking by mutableStateOf(false)
+        private set
+    private var searched: Bitmap? = null
+
+    /** The next tap says what should be white or grey. */
+    var picksWhite by mutableStateOf(false)
+
+    fun pickWhite(point: Offset, state: EditorState, zoom: ZoomState, photo: Bitmap) {
+        val place = zoom.placeInPhoto(point) ?: return
+        val (x, y) = PlaceMap(state.edits, photo.width, photo.height).toOriginal(place.x, place.y)
+        val color = averageAround(photo, (x * photo.width).toInt(), (y * photo.height).toInt())
+        val (warmth, tint) = neutral((color shr 16 and 0xff).toFloat(), (color shr 8 and 0xff).toFloat(), (color and 0xff).toFloat())
+        state.change(R.string.color_pick, state.edits.copy(warmth = warmth, tint = tint))
+        picksWhite = false
+    }
 
     /** Radius of the brush, as a part of the longer side of what is on the screen. */
     var brush by mutableFloatStateOf(0.05f)
 
     /** The line that is being painted, on the screen. */
     var line by mutableStateOf(emptyList<Offset>())
+
+    /** Where the last tap was, until its answer is there. */
+    var asked by mutableStateOf<Offset?>(null)
+        private set
+
+    /** How close a finger has to come to a handle, in pixels. */
+    var reach = 90f
     private var grip: Int? = null
     private var last = Offset.Zero
 
@@ -84,69 +147,103 @@ class PartTools {
         line = emptyList()
     }
 
+    fun flash() {
+        flashes++
+    }
+
     private suspend fun <T> working(block: suspend () -> T): T {
         isWorking = true
         return try {
             block()
         } finally {
             isWorking = false
+            asked = null
         }
     }
 
     private fun tell(context: Context, text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
-    suspend fun addAutomatic(context: Context, part: AutoPart, state: EditorState, photo: Bitmap, finder: PartFinder) {
-        val grid = working { if (part == AutoPart.Sky) finder.sky(photo) else finder.subject(photo) }
-            ?: return tell(context, if (part == AutoPart.Sky) R.string.part_sky_none else R.string.part_subject_none)
-        val shape = MaskShape.Found(if (part == AutoPart.Sky) FoundKind.Sky else FoundKind.Subject, grid)
-        state.addLocal(
-            part.title,
+    /** Looks for the subject and the sky once for each photo. */
+    suspend fun look(photo: Bitmap, finder: PartFinder) {
+        if (searched === photo) return
+        searched = photo
+        isLooking = true
+        try {
+            finder.subject(photo)?.let {
+                found[AutoPart.Subject] = it
+                found[AutoPart.Background] = it
+            }
+            finder.sky(photo)?.let { found[AutoPart.Sky] = it }
+        } finally {
+            isLooking = false
+        }
+    }
+
+    fun select(part: AutoPart, state: EditorState) {
+        val grid = found[part] ?: return
+        val same = state.edits.locals.find { (it.shape as? MaskShape.Found)?.grid === grid && it.isInverted == (part == AutoPart.Background) }
+        if (same != null) state.selected = same.id
+        else state.addLocal(part.title, LocalEdit(newId(), MaskShape.Found(if (part == AutoPart.Sky) FoundKind.Sky else FoundKind.Subject, grid), isInverted = part == AutoPart.Background))
+        use(PartTool.None)
+        flash()
+    }
+
+    /** One tap on the first page: finds the part and changes it right away. */
+    suspend fun improve(context: Context, part: AutoPart, state: EditorState, photo: Bitmap, finder: PartFinder) {
+        working { look(photo, finder) }
+        if (found[part] == null) return tell(context, if (part == AutoPart.Sky) R.string.part_sky_none else R.string.part_subject_none)
+        select(part, state)
+        state.changeLocal(part.title) {
             when (part) {
-                // A first suggestion that shows right away what was found.
-                AutoPart.Subject -> LocalEdit(newId(), shape, exposure = 0.12f, shadows = 0.15f)
-                AutoPart.Sky -> LocalEdit(newId(), shape, exposure = -0.12f, highlights = -0.35f, dehaze = 0.2f, saturation = 0.1f)
-                AutoPart.Background -> LocalEdit(newId(), shape, isInverted = true, blur = 0.45f)
-            },
-        )
-        showsMask = false
+                AutoPart.Subject -> it.copy(exposure = 0.12f, shadows = 0.15f)
+                AutoPart.Sky -> it.copy(exposure = -0.12f, highlights = -0.35f, dehaze = 0.2f, saturation = 0.1f)
+                AutoPart.Background -> it.copy(blur = 0.45f)
+            }
+        }
     }
 
     /** [point] is a place on the screen. */
     suspend fun tap(context: Context, point: Offset, state: EditorState, zoom: ZoomState, photo: Bitmap, finder: PartFinder) {
         val place = zoom.placeInPhoto(point) ?: return
-        val (x, y) = PlaceMap(state.edits, photo.width, photo.height).toOriginal(place.x, place.y)
+        val (x, y) = PlaceMap(state.edits, photo.width, photo.height).toOriginal(place.x, place.y).let { it.first.coerceIn(0f, 1f) to it.second.coerceIn(0f, 1f) }
+        val color = averageAround(photo, (x * photo.width).toInt(), (y * photo.height).toInt())
+        val red = color shr 16 and 0xff
+        val green = color shr 8 and 0xff
+        val blue = color and 0xff
         when (tool) {
-            PartTool.PickThing -> {
-                val found = working { finder.thing(photo, x.coerceIn(0f, 1f), y.coerceIn(0f, 1f)) } ?: return tell(context, R.string.part_thing_none)
-                val known = state.local?.shape as? MaskShape.Found
-                // Tapping on more things adds them.
-                if (known != null) state.changeLocal(R.string.part_thing) { it.copy(shape = MaskShape.Found(known.kind, known.grid.joined(found))) }
-                else state.addLocal(R.string.part_thing, LocalEdit(newId(), MaskShape.Found(FoundKind.Object, found)))
-                showsMask = true
+            PartTool.PickPoint -> state.addLocal(R.string.part_point, LocalEdit(newId(), MaskShape.Point(x, y, 0.22f, red, green, blue, photo.width / photo.height.toFloat())))
+            PartTool.PickColor -> state.addLocal(R.string.part_color, LocalEdit(newId(), MaskShape.ColorRange(red, green, blue)))
+            PartTool.None -> {
+                // Something that is selected already is picked up again instead of being selected twice.
+                val known = state.edits.locals.lastOrNull { it.id != state.selected && it.shape is MaskShape.Found && !it.isInverted && it.strength(x, y, red.toFloat(), green.toFloat(), blue.toFloat()) > 0.5f }
+                if (known != null) state.selected = known.id
+                else {
+                    asked = point
+                    val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
+                    state.addLocal(R.string.part_thing, LocalEdit(newId(), MaskShape.Found(FoundKind.Object, grid)))
+                }
             }
-            PartTool.PickPoint -> {
-                val color = averageAround(photo, (x * photo.width).toInt(), (y * photo.height).toInt())
-                state.addLocal(R.string.part_point, LocalEdit(newId(), MaskShape.Point(x, y, 0.22f, color shr 16 and 0xff, color shr 8 and 0xff, color and 0xff, photo.width / photo.height.toFloat())))
-                use(PartTool.None)
-                showsMask = true
+            PartTool.Add, PartTool.Remove -> {
+                val shape = state.local?.shape as? MaskShape.Found ?: return
+                asked = point
+                val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
+                // On the background, adding something means taking it out of the subject.
+                val isJoined = (tool == PartTool.Add) != (state.local?.isInverted == true)
+                state.changeLocal(R.string.part_changed) { it.copy(shape = MaskShape.Found(shape.kind, if (isJoined) shape.grid.joined(grid) else shape.grid.without(grid))) }
+                return
             }
-            PartTool.PickColor -> {
-                val color = averageAround(photo, (x * photo.width).toInt(), (y * photo.height).toInt())
-                val shape = MaskShape.ColorRange(color shr 16 and 0xff, color shr 8 and 0xff, color and 0xff, (state.local?.shape as? MaskShape.ColorRange)?.reach ?: 0.3f)
-                if (state.local?.shape is MaskShape.ColorRange) state.changeLocal(R.string.part_color) { it.copy(shape = shape) }
-                else state.addLocal(R.string.part_color, LocalEdit(newId(), shape))
-                showsMask = true
-            }
-            else -> showsMask = !showsMask
         }
+        use(PartTool.None)
+        flash()
     }
 
     fun dragHandler(state: EditorState, zoom: ZoomState, photo: Bitmap): DragHandler? {
-        if (tool == PartTool.Paint || tool == PartTool.Erase) return DragHandler(
+        if (tool == PartTool.Add || tool == PartTool.Remove) return DragHandler(
             onStart = { line = listOf(it); true },
             onMove = { if (hypot(it.x - line.last().x, it.y - line.last().y) > 3) line = line + it },
             onEnd = { isComplete ->
-                if (isComplete) paint(state, zoom, photo)
+                // A finger that hardly moved was a tap.
+                if (isComplete && line.zipWithNext { a, b -> (b - a).getDistance() }.sum() > reach / 6) paint(state, zoom, photo)
                 line = emptyList()
             },
         )
@@ -157,7 +254,7 @@ class PartTools {
                 val now = state.local?.shape
                 val handles = now?.let { handlesOf(it, state.edits, zoom, photo) }.orEmpty()
                 val nearest = handles.indices.minByOrNull { (handles[it] - point).getDistance() }
-                grip = nearest?.takeIf { (handles[it] - point).getDistance() < GRIP_PIXELS } ?: if (nearest != null) MIDDLE else null
+                grip = nearest?.takeIf { (handles[it] - point).getDistance() < reach } ?: if (nearest != null) MIDDLE else null
                 last = point
                 grip != null
             },
@@ -180,11 +277,11 @@ class PartTools {
         val map = PlaceMap(state.edits, photo.width, photo.height)
         val points = line.mapNotNull { zoom.placeInPhoto(it) }.flatMap { place -> map.toOriginal(place.x, place.y).let { listOf(it.first, it.second) } }
         if (points.isEmpty()) return
-        val stroke = Stroke(points, brush / zoom.scale, tool == PartTool.Erase)
+        val stroke = Stroke(points, brush / zoom.scale, tool == PartTool.Remove)
         val aspect = photo.width / photo.height.toFloat()
         val local = state.local
         if (local == null) {
-            if (tool == PartTool.Paint) state.addLocal(R.string.part_brush, LocalEdit(newId(), MaskShape.Brush(listOf(stroke), aspect)))
+            if (tool == PartTool.Add) state.addLocal(R.string.part_brush, LocalEdit(newId(), MaskShape.Brush(listOf(stroke), aspect)))
         } else state.changeLocal(R.string.part_brush) {
             // On an inverted part, painting adds to what the user sees as selected.
             val fitting = if (it.isInverted) stroke.copy(isErasing = !stroke.isErasing) else stroke
@@ -192,12 +289,10 @@ class PartTools {
             if (shape is MaskShape.Brush) it.copy(shape = shape.copy(strokes = shape.strokes + fitting))
             else it.copy(touchUp = MaskShape.Brush(it.touchUp?.strokes.orEmpty() + fitting, aspect))
         }
-        showsMask = true
     }
 
     companion object {
         const val MIDDLE = 99
-        const val GRIP_PIXELS = 90f
     }
 }
 
@@ -255,6 +350,12 @@ private fun handlesOf(shape: MaskShape, edits: PhotoEdits, zoom: ZoomState, phot
 fun rememberOverlay(photo: Bitmap, state: EditorState, tools: PartTools): Bitmap? {
     val local = state.local
     val isShown = tools.showsMask && local != null
+    LaunchedEffect(tools.flashes) {
+        if (tools.flashes == 0) return@LaunchedEffect
+        tools.isFlashing = true
+        delay(900)
+        tools.isFlashing = false
+    }
     // The sliders of the part do not change what is selected.
     val shape = local?.let { LocalEdit(it.id, it.shape, it.touchUp, it.isInverted) }
     val overlay by produceState<Bitmap?>(null, shape, isShown, state.edits.shapeOnly) {
@@ -265,13 +366,17 @@ fun rememberOverlay(photo: Bitmap, state: EditorState, tools: PartTools): Bitmap
 
 @Composable
 fun PartOverlay(state: EditorState, zoom: ZoomState, tools: PartTools, photo: Bitmap) = Canvas(Modifier.fillMaxSize()) {
-    if (tools.line.isNotEmpty()) {
+    tools.asked?.let {
+        drawCircle(Color.White.copy(alpha = 0.35f), 26.dp.toPx(), it)
+        drawCircle(Color.White, 26.dp.toPx(), it, style = LineStyle(2.dp.toPx()))
+    }
+    if (tools.line.size > 1) {
         val path = Path().apply {
             moveTo(tools.line.first().x, tools.line.first().y)
             tools.line.forEach { lineTo(it.x, it.y) }
         }
         val across = zoom.shownLongSide * tools.brush * 2
-        val color = if (tools.tool == PartTool.Erase) Color.White.copy(alpha = 0.45f) else Color(0x73ff2d55)
+        val color = if (tools.tool == PartTool.Remove) Color.White.copy(alpha = 0.45f) else Color(0x73ff2d55)
         drawPath(path, color, style = LineStyle(across, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
     val shape = state.local?.shape ?: return@Canvas
@@ -318,103 +423,145 @@ private val LocalEdit.title
         is MaskShape.LightRange -> R.string.part_light
     }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Cut-outs of everything that can be changed. Tapping the photo itself selects whatever is there. */
 @Composable
 fun PartsPage(photo: Bitmap, state: EditorState, tools: PartTools, finder: PartFinder) {
-    val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val local = state.local
-    if (local != null) return PartControls(local, state, tools)
-    if (state.edits.locals.isNotEmpty()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
-            state.edits.locals.forEachIndexed { index, part ->
-                FilterChip(true, { state.selected = part.id; tools.use(PartTool.None); tools.showsMask = true }, { Text("${index + 1}  " + stringResource(part.title)) })
+    LaunchedEffect(photo) { tools.look(photo, finder) }
+    state.local?.let { return PartControls(it, state, tools) }
+    val small = remember(photo) {
+        val scale = 220f / minOf(photo.width, photo.height)
+        Bitmap.createScaledBitmap(photo, (photo.width * scale).toInt().coerceAtLeast(1), (photo.height * scale).toInt().coerceAtLeast(1), true)
+    }
+    val hint = when (tools.tool) {
+        PartTool.PickColor -> R.string.part_color_hint
+        PartTool.PickPoint -> R.string.part_point_hint
+        PartTool.Add -> R.string.part_brush_hint
+        else -> R.string.part_hint
+    }
+    Text(stringResource(hint), Modifier.fillMaxWidth().padding(bottom = 10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+        state.edits.locals.forEach { part ->
+            CutOut(small, part, stringResource(part.title), isUsed = true) {
+                state.selected = part.id
+                tools.use(PartTool.None)
+                tools.flash()
             }
         }
-    }
-    Text(stringResource(R.string.part_add), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AutoPart.entries.forEach { part ->
-            Button({ scope.launch { tools.addAutomatic(context, part, state, photo, finder) } }, enabled = !tools.isWorking) { Text(stringResource(part.title)) }
+            val grid = tools.found[part] ?: return@forEach
+            val isInverted = part == AutoPart.Background
+            if (state.edits.locals.any { (it.shape as? MaskShape.Found)?.grid === grid && it.isInverted == isInverted }) return@forEach
+            val preview = remember(grid, isInverted) { LocalEdit("", MaskShape.Found(FoundKind.Subject, grid), isInverted = isInverted) }
+            CutOut(small, preview, stringResource(part.title), isUsed = false) { tools.select(part, state) }
         }
-        fun pick(tool: PartTool) = tools.use(if (tools.tool == tool) PartTool.None else tool)
-        FilterChip(tools.tool == PartTool.PickThing, { pick(PartTool.PickThing) }, { Text(stringResource(R.string.part_thing)) })
-        FilterChip(tools.tool == PartTool.PickPoint, { pick(PartTool.PickPoint) }, { Text(stringResource(R.string.part_point)) })
-        FilterChip(tools.tool == PartTool.Paint, { pick(PartTool.Paint) }, { Text(stringResource(R.string.part_brush)) })
-        FilterChip(false, { tools.use(PartTool.None); state.addLocal(R.string.part_linear, LocalEdit(newId(), MaskShape.Linear(0.5f, 0.1f, 0.5f, 0.6f))); tools.showsMask = true }, { Text(stringResource(R.string.part_linear)) })
-        FilterChip(false, {
-            tools.use(PartTool.None)
-            val aspect = photo.width / photo.height.toFloat()
-            state.addLocal(R.string.part_radial, LocalEdit(newId(), MaskShape.Radial(0.5f, 0.5f, 0.28f / aspect.coerceAtLeast(1f), 0.28f * aspect.coerceAtMost(1f))))
-            tools.showsMask = true
-        }, { Text(stringResource(R.string.part_radial)) })
-        FilterChip(tools.tool == PartTool.PickColor, { pick(PartTool.PickColor) }, { Text(stringResource(R.string.part_color)) })
-        FilterChip(false, { tools.use(PartTool.None); state.addLocal(R.string.part_light, LocalEdit(newId(), MaskShape.LightRange(0.7f, 1f))); tools.showsMask = true }, { Text(stringResource(R.string.part_light)) })
+        if (tools.isLooking) Box(Modifier.size(76.dp), Alignment.Center) { CircularProgressIndicator() }
+        MoreShapes(photo, state, tools)
     }
-    when (tools.tool) {
-        PartTool.PickThing -> Quiet(stringResource(R.string.part_thing_hint))
-        PartTool.PickPoint -> Quiet(stringResource(R.string.part_point_hint))
-        PartTool.PickColor -> Quiet(stringResource(R.string.part_color_hint))
-        PartTool.Paint -> {
-            Quiet(stringResource(R.string.part_brush_hint))
-            EditSlider(R.string.part_brush_size, tools.brush, 0.01f..0.2f, neutral = 0.05f) { tools.brush = it }
+}
+
+/** The part as it is, on a dark background. */
+@Composable
+private fun CutOut(photo: Bitmap, part: LocalEdit, title: String, isUsed: Boolean, onClick: () -> Unit) {
+    val picture by produceState<Bitmap?>(null, photo, part.shape, part.touchUp, part.isInverted) { value = withContext(Dispatchers.Default) { cutOut(photo, part) } }
+    Column(Modifier.width(76.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = title, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(76.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(if (isUsed) 2.dp else 0.dp, if (isUsed) MaterialTheme.colorScheme.primary else Color.Transparent, MaterialTheme.shapes.small),
+        ) { picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+        Text(title, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Everything that is not a thing in the photo. */
+@Composable
+private fun MoreShapes(photo: Bitmap, state: EditorState, tools: PartTools) {
+    var isOpen by remember { mutableStateOf(false) }
+    val aspect = photo.width / photo.height.toFloat()
+    val title = stringResource(R.string.part_more)
+    Box {
+        Column(Modifier.width(76.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = title) { isOpen = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(76.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest), Alignment.Center) { Text("+", style = MaterialTheme.typography.headlineMedium) }
+            Text(title, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium)
         }
-        else -> Unit
+        DropdownMenu(isOpen, { isOpen = false }) {
+            @Composable
+            fun item(title: Int, action: () -> Unit) = DropdownMenuItem({ Text(stringResource(title)) }, { isOpen = false; action() })
+            fun add(title: Int, shape: MaskShape) {
+                state.addLocal(title, LocalEdit(newId(), shape))
+                tools.flash()
+            }
+            item(R.string.part_brush) { tools.use(PartTool.Add) }
+            item(R.string.part_linear) { add(R.string.part_linear, MaskShape.Linear(0.5f, 0.1f, 0.5f, 0.6f)) }
+            item(R.string.part_radial) { add(R.string.part_radial, MaskShape.Radial(0.5f, 0.5f, 0.28f / aspect.coerceAtLeast(1f), 0.28f * aspect.coerceAtMost(1f))) }
+            item(R.string.part_point) { tools.use(PartTool.PickPoint) }
+            item(R.string.part_color) { tools.use(PartTool.PickColor) }
+            item(R.string.part_light) { add(R.string.part_light, MaskShape.LightRange(0.7f, 1f)) }
+        }
     }
 }
 
 @Composable
 private fun PartControls(local: LocalEdit, state: EditorState, tools: PartTools) {
     val shape = local.shape
-    fun change(title: Int, block: (LocalEdit) -> LocalEdit) {
-        // The red paint would hide what the sliders do.
-        tools.showsMask = false
-        state.changeLocal(title, block)
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+    fun change(title: Int, block: (LocalEdit) -> LocalEdit) = state.changeLocal(title, block)
+    fun use(tool: PartTool) = tools.use(if (tools.tool == tool) PartTool.None else tool)
+    var isMenuOpen by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Button({ state.selected = null; tools.use(PartTool.None) }) { Text(stringResource(R.string.done)) }
-        fun use(tool: PartTool) = tools.use(if (tools.tool == tool) PartTool.None else tool)
-        if (shape is MaskShape.Found) FilterChip(tools.tool == PartTool.PickThing, { use(PartTool.PickThing) }, { Text(stringResource(R.string.part_add_thing)) })
-        if (shape is MaskShape.ColorRange) FilterChip(tools.tool == PartTool.PickColor, { use(PartTool.PickColor) }, { Text(stringResource(R.string.part_pick)) })
-        FilterChip(tools.tool == PartTool.Paint, { use(PartTool.Paint) }, { Text(stringResource(R.string.part_paint)) })
-        FilterChip(tools.tool == PartTool.Erase, { use(PartTool.Erase) }, { Text(stringResource(R.string.part_erase)) })
-        FilterChip(local.isInverted, { state.changeLocal(R.string.part_invert) { it.copy(isInverted = !it.isInverted) }; tools.showsMask = true }, { Text(stringResource(R.string.part_invert)) })
-        FilterChip(tools.showsMask, { tools.showsMask = !tools.showsMask }, { Text(stringResource(R.string.part_show)) })
-        QuietButton({ state.addLocal(R.string.part_duplicate, local.copy(id = newId())) }) { Text(stringResource(R.string.part_duplicate)) }
-        QuietButton({
-            state.change(R.string.part_delete, state.edits.copy(locals = state.edits.locals.filterNot { it.id == local.id }))
-            state.selected = null
-            tools.use(PartTool.None)
-        }) { Text(stringResource(R.string.part_delete)) }
+        FilterChip(tools.tool == PartTool.Add, { use(PartTool.Add) }, { Text(stringResource(R.string.part_plus)) })
+        FilterChip(tools.tool == PartTool.Remove, { use(PartTool.Remove) }, { Text(stringResource(R.string.part_minus)) })
+        Box(Modifier.weight(1f))
+        Box {
+            IconButton({ isMenuOpen = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.part_options)) }
+            DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+                DropdownMenuItem({ Text(stringResource(R.string.part_invert)) }, { isMenuOpen = false; state.changeLocal(R.string.part_invert) { it.copy(isInverted = !it.isInverted) }; tools.flash() })
+                DropdownMenuItem({ Text(stringResource(R.string.part_duplicate)) }, { isMenuOpen = false; state.addLocal(R.string.part_duplicate, local.copy(id = newId())) })
+                DropdownMenuItem({ Text(stringResource(R.string.part_delete)) }, {
+                    isMenuOpen = false
+                    state.change(R.string.part_delete, state.edits.copy(locals = state.edits.locals.filterNot { it.id == local.id }))
+                    state.selected = null
+                    tools.use(PartTool.None)
+                })
+            }
+        }
     }
-    if (tools.tool == PartTool.Paint || tools.tool == PartTool.Erase) EditSlider(R.string.part_brush_size, tools.brush, 0.01f..0.2f, neutral = 0.05f) { tools.brush = it }
     fun reshape(new: MaskShape) {
-        tools.showsMask = true
+        tools.flash()
         state.changeLocal(R.string.part_moved) { it.copy(shape = new) }
     }
-    when (shape) {
-        is MaskShape.Radial -> EditSlider(R.string.part_feather, shape.feather, 0f..1f, neutral = 0.5f) { reshape(shape.copy(feather = it)) }
-        is MaskShape.Point -> EditSlider(R.string.part_size, shape.size, 0.03f..0.8f, neutral = 0.22f) { reshape(shape.copy(size = it)) }
-        is MaskShape.ColorRange -> EditSlider(R.string.part_reach, shape.reach, 0.05f..1f, neutral = 0.3f) { reshape(shape.copy(reach = it)) }
-        is MaskShape.LightRange -> {
-            EditSlider(R.string.part_light_from, shape.from, 0f..1f) { reshape(shape.copy(from = it.coerceAtMost(shape.until))) }
-            EditSlider(R.string.part_light_until, shape.until, 0f..1f, neutral = 1f) { reshape(shape.copy(until = it.coerceAtLeast(shape.from))) }
-        }
-        else -> Unit
+    val own = when (shape) {
+        is MaskShape.Radial -> listOf(EditTool(R.string.part_feather, shape.feather, 0f..1f, neutral = 0.5f) { reshape(shape.copy(feather = it)) })
+        is MaskShape.Point -> listOf(EditTool(R.string.part_size, shape.size, 0.03f..0.8f, neutral = 0.22f) { reshape(shape.copy(size = it)) })
+        is MaskShape.ColorRange -> listOf(EditTool(R.string.part_reach, shape.reach, 0.05f..1f, neutral = 0.3f) { reshape(shape.copy(reach = it)) })
+        is MaskShape.LightRange -> listOf(
+            EditTool(R.string.part_light_from, shape.from, 0f..1f) { reshape(shape.copy(from = it.coerceAtMost(shape.until))) },
+            EditTool(R.string.part_light_until, shape.until, 0f..1f, neutral = 1f) { reshape(shape.copy(until = it.coerceAtLeast(shape.from))) },
+        )
+        else -> emptyList()
     }
-    EditSlider(R.string.edit_exposure, local.exposure) { v -> change(R.string.edit_exposure) { it.copy(exposure = v) } }
-    EditSlider(R.string.edit_contrast, local.contrast) { v -> change(R.string.edit_contrast) { it.copy(contrast = v) } }
-    EditSlider(R.string.edit_highlights, local.highlights) { v -> change(R.string.edit_highlights) { it.copy(highlights = v) } }
-    EditSlider(R.string.edit_shadows, local.shadows) { v -> change(R.string.edit_shadows) { it.copy(shadows = v) } }
-    EditSlider(R.string.edit_whites, local.whites) { v -> change(R.string.edit_whites) { it.copy(whites = v) } }
-    EditSlider(R.string.edit_blacks, local.blacks) { v -> change(R.string.edit_blacks) { it.copy(blacks = v) } }
-    EditSlider(R.string.edit_warmth, local.warmth) { v -> change(R.string.edit_warmth) { it.copy(warmth = v) } }
-    EditSlider(R.string.edit_tint, local.tint) { v -> change(R.string.edit_tint) { it.copy(tint = v) } }
-    EditSlider(R.string.edit_saturation, local.saturation) { v -> change(R.string.edit_saturation) { it.copy(saturation = v) } }
-    EditSlider(R.string.edit_clarity, local.clarity) { v -> change(R.string.edit_clarity) { it.copy(clarity = v) } }
-    EditSlider(R.string.edit_dehaze, local.dehaze) { v -> change(R.string.edit_dehaze) { it.copy(dehaze = v) } }
-    EditSlider(R.string.edit_sharpness, local.sharpness) { v -> change(R.string.edit_sharpness) { it.copy(sharpness = v) } }
-    EditSlider(R.string.edit_blur, local.blur, 0f..1f) { v -> change(R.string.edit_blur) { it.copy(blur = v) } }
+    // While painting, only the size of the brush matters.
+    if (tools.tool == PartTool.Add || tools.tool == PartTool.Remove) {
+        Text(stringResource(if (shape is MaskShape.Found) R.string.part_tap_or_paint else R.string.part_paint_only), Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+        ToolPicker(listOf(EditTool(R.string.part_brush_size, tools.brush, 0.01f..0.2f, neutral = 0.05f) { tools.brush = it }), Modifier.padding(top = 8.dp))
+        return
+    }
+    val blur = EditTool(R.string.edit_blur, local.blur, 0f..1f) { v -> change(R.string.edit_blur) { it.copy(blur = v) } }
+    val light = listOf(
+        EditTool(R.string.edit_exposure, local.exposure) { v -> change(R.string.edit_exposure) { it.copy(exposure = v) } },
+        EditTool(R.string.edit_contrast, local.contrast) { v -> change(R.string.edit_contrast) { it.copy(contrast = v) } },
+        EditTool(R.string.edit_highlights, local.highlights) { v -> change(R.string.edit_highlights) { it.copy(highlights = v) } },
+        EditTool(R.string.edit_shadows, local.shadows) { v -> change(R.string.edit_shadows) { it.copy(shadows = v) } },
+        EditTool(R.string.edit_whites, local.whites) { v -> change(R.string.edit_whites) { it.copy(whites = v) } },
+        EditTool(R.string.edit_blacks, local.blacks) { v -> change(R.string.edit_blacks) { it.copy(blacks = v) } },
+        EditTool(R.string.edit_warmth, local.warmth) { v -> change(R.string.edit_warmth) { it.copy(warmth = v) } },
+        EditTool(R.string.edit_tint, local.tint) { v -> change(R.string.edit_tint) { it.copy(tint = v) } },
+        EditTool(R.string.edit_saturation, local.saturation) { v -> change(R.string.edit_saturation) { it.copy(saturation = v) } },
+        EditTool(R.string.edit_clarity, local.clarity) { v -> change(R.string.edit_clarity) { it.copy(clarity = v) } },
+        EditTool(R.string.edit_dehaze, local.dehaze) { v -> change(R.string.edit_dehaze) { it.copy(dehaze = v) } },
+        EditTool(R.string.edit_sharpness, local.sharpness) { v -> change(R.string.edit_sharpness) { it.copy(sharpness = v) } },
+    )
+    // Behind somebody, blurring is what one wants most.
+    ToolPicker(if (local.isInverted) listOf(blur) + light + own else light + blur + own, Modifier.padding(top = 8.dp))
 }
 
 // Cropping
@@ -429,11 +576,12 @@ private fun frameOf(edits: PhotoEdits, photo: Bitmap) = edits.frame ?: edits.cro
 @Composable
 fun rememberFrameDrag(state: EditorState, zoom: ZoomState, photo: Bitmap): DragHandler {
     val held = remember { arrayOfNulls<FrameGrip>(1) }
+    val finger = with(LocalDensity.current) { 40.dp.toPx() }
     val last = remember { arrayOf(Offset.Zero) }
     return DragHandler(
         onStart = { point ->
             val place = zoom.placeUnlimited(point)
-            val reach = zoom.placeUnlimited(point + Offset(GRIP, GRIP)) - place
+            val reach = zoom.placeUnlimited(point + Offset(finger, finger)) - place
             held[0] = gripOf(frameOf(state.edits, photo), place.x, place.y, reach.x, reach.y)
             last[0] = place
             held[0] != null
@@ -450,8 +598,6 @@ fun rememberFrameDrag(state: EditorState, zoom: ZoomState, photo: Bitmap): DragH
         onEnd = { held[0] = null },
     )
 }
-
-private const val GRIP = 60f
 
 @Composable
 fun FrameOverlay(state: EditorState, zoom: ZoomState, photo: Bitmap) = Canvas(Modifier.fillMaxSize()) {
@@ -507,7 +653,9 @@ fun ShapePage(photo: Bitmap, state: EditorState) {
             }, { Text(shape.label) })
         }
     }
-    EditSlider(R.string.edit_straighten, edits.angle, -PhotoEdits.MAX_ANGLE..PhotoEdits.MAX_ANGLE, "%+.1f°") { state.change(R.string.edit_straighten, state.edits.copy(angle = it)) }
-    EditSlider(R.string.edit_vertical, edits.vertical) { state.change(R.string.edit_vertical, state.edits.copy(vertical = it)) }
-    EditSlider(R.string.edit_horizontal, edits.horizontal) { state.change(R.string.edit_horizontal, state.edits.copy(horizontal = it)) }
+    ToolPicker(listOf(
+        EditTool(R.string.edit_straighten, edits.angle, -PhotoEdits.MAX_ANGLE..PhotoEdits.MAX_ANGLE, "%+.1f°") { state.change(R.string.edit_straighten, state.edits.copy(angle = it)) },
+        EditTool(R.string.edit_vertical, edits.vertical) { state.change(R.string.edit_vertical, state.edits.copy(vertical = it)) },
+        EditTool(R.string.edit_horizontal, edits.horizontal) { state.change(R.string.edit_horizontal, state.edits.copy(horizontal = it)) },
+    ))
 }

@@ -228,9 +228,7 @@ private class Look(private val edits: PhotoEdits, private val table: ColorTable?
     private val channels = edits.curves.run { listOf(red, green, blue) }.let { curves ->
         if (curves.all { it.isStraight }) null else curves.map { curve -> curve.table(TONES + 1).also { for (i in it.indices) it[i] *= 255f } }
     }
-    private val red = 1 + edits.warmth * 0.18f + edits.tint * 0.06f
-    private val green = 1 - edits.tint * 0.12f
-    private val blue = 1 - edits.warmth * 0.18f + edits.tint * 0.06f
+    private val balance = balance(edits.warmth, edits.tint)
     private val mixer = if (edits.mixer.values.all { it.isNothing }) null else HUES.indices.map { edits.mixer[it] ?: HueChange() }
     private val grade = edits.grade.takeUnless { it.isNothing }?.run { listOf(shadows, middle, highlights).map(::colorOf) }
     val changesNothing = edits.copy(sharpness = 0f) == PhotoEdits()
@@ -262,9 +260,11 @@ private class Look(private val edits: PhotoEdits, private val table: ColorTable?
                 b += (surroundings.air - b) * fog
             }
         }
-        r = (r * red).coerceAtLeast(0f)
-        g = (g * green).coerceAtLeast(0f)
-        b = (b * blue).coerceAtLeast(0f)
+        // What is burnt to white was white in any light, so it keeps no colour of its own.
+        val white = if (edits.warmth == 0f && edits.tint == 0f) 1f else 1 - soft((min(r, min(g, b)) - 215f) / 40f)
+        r = (r * (1 + (balance[0] - 1) * white)).coerceAtLeast(0f)
+        g = (g * (1 + (balance[1] - 1) * white)).coerceAtLeast(0f)
+        b = (b * (1 + (balance[2] - 1) * white)).coerceAtLeast(0f)
         if (edits.clarity != 0f && surroundings != null) {
             val light = luma(r, g, b)
             val middle = 1 - abs(light / 127.5f - 1).coerceAtMost(1f)
@@ -285,15 +285,28 @@ private class Look(private val edits: PhotoEdits, private val table: ColorTable?
             g = toneAt(channels[1], g)
             b = toneAt(channels[2], b)
         }
-        if (edits.saturation != 0f || edits.vibrance != 0f) {
+        // Brightened shadows would also show their colours, and mostly their noise, much stronger.
+        val calm = if (gain > 1.4f) 1 - ((gain - 1.4f) * 0.14f).coerceAtMost(0.3f) else 1f
+        if (edits.saturation != 0f || edits.vibrance != 0f || calm != 1f) {
             val after = luma(r, g, b)
             val high = max(r, max(g, b))
             val spread = if (high <= 0f) 0f else (high - min(r, min(g, b))) / high
-            // Vibrance helps dull colours most and leaves strong ones alone.
-            val strength = (1 + edits.saturation) * (1 + edits.vibrance * (1 - spread.coerceIn(0f, 1f)) * 0.8f)
+            // Vibrance helps dull colours most and leaves strong ones alone, and also skin, which soon looks sunburnt.
+            val isSkin = if (r > g && g > b && spread in 0.12f..0.68f) 1 - (abs((g - b) / (r - b) - 0.42f) / 0.3f).coerceAtMost(1f) else 0f
+            val strength = (1 + edits.saturation) * (1 + edits.vibrance * (1 - spread.coerceIn(0f, 1f)) * 0.9f * (1 - 0.6f * isSkin)) * calm
             r = after + (r - after) * strength
             g = after + (g - after) * strength
             b = after + (b - after) * strength
+        }
+        // A colour that is too strong for the screen gets paler. Cutting off its brightest part would change its hue.
+        val even = luma(r, g, b).coerceIn(0f, 255f)
+        val most = max(r, max(g, b))
+        val least = min(r, min(g, b))
+        val fit = min(if (most > 255f) (255f - even) / (most - even) else 1f, if (least < 0f) even / (even - least) else 1f)
+        if (fit < 1f) {
+            r = even + (r - even) * fit
+            g = even + (g - even) * fit
+            b = even + (b - even) * fit
         }
         pixels[at] = r
         pixels[at + 1] = g
@@ -679,4 +692,35 @@ internal class PlaceMap(edits: PhotoEdits, private val width: Int, private val h
         geometry.find(x * width - 0.5f, y * height - 0.5f, place)
         return (place[0] + 0.5f) / geometry.width to (place[1] + 0.5f) / geometry.height
     }
+}
+
+/** What [local] selects, on a transparent background, and enlarged if it is small. [photo] is the original. */
+internal fun cutOut(photo: Bitmap, local: LocalEdit): Bitmap {
+    val width = photo.width
+    val height = photo.height
+    val colors = IntArray(width * height).also { photo.getPixels(it, 0, width, 0, 0, width, height) }
+    var left = width
+    var top = height
+    var right = -1
+    var bottom = -1
+    for (index in colors.indices) {
+        val color = colors[index]
+        val x = index % width
+        val y = index / width
+        val strength = local.strength((x + 0.5f) / width, (y + 0.5f) / height, (color shr 16 and 0xff).toFloat(), (color shr 8 and 0xff).toFloat(), (color and 0xff).toFloat())
+        if (strength > 0.5f) {
+            left = min(left, x)
+            right = max(right, x)
+            top = min(top, y)
+            bottom = max(bottom, y)
+        }
+        // A trace of the rest stays, so that one sees where the part is.
+        colors[index] = (color and 0xffffff) or ((strength * 215 + 40).roundToInt() shl 24)
+    }
+    val whole = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888)
+    if (right < left) return whole
+    val side = (max(right - left, bottom - top) * 1.25f).roundToInt().coerceIn(24, min(width, height))
+    return Bitmap.createBitmap(
+        whole, ((left + right - side) / 2).coerceIn(0, width - side), ((top + bottom - side) / 2).coerceIn(0, height - side), side, side,
+    )
 }

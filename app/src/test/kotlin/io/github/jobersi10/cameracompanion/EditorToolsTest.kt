@@ -23,8 +23,10 @@ import io.github.jobersi10.cameracompanion.edit.PlaceMap
 import io.github.jobersi10.cameracompanion.edit.Stroke
 import io.github.jobersi10.cameracompanion.edit.Tone
 import io.github.jobersi10.cameracompanion.edit.editsOfJson
+import io.github.jobersi10.cameracompanion.edit.neutral
 import io.github.jobersi10.cameracompanion.edit.refine
 import io.github.jobersi10.cameracompanion.edit.toJson
+import io.github.jobersi10.cameracompanion.edit.towards
 import io.github.jobersi10.cameracompanion.ui.EditorState
 import io.github.jobersi10.cameracompanion.ui.FrameGrip
 import io.github.jobersi10.cameracompanion.ui.gripOf
@@ -247,5 +249,51 @@ class EditorToolsTest {
         assertEquals(0f, point.at(0.9f, 0.5f, 200f, 40f, 40f), 0f)
         // As far to the side as downwards, on a photo that is wider than high.
         assertEquals(point.at(0.6f, 0.5f, 200f, 40f, 40f), point.at(0.5f, 0.65f, 200f, 40f, 40f), 0.01f)
+    }
+
+    @Test
+    fun `picking a white makes it neutral and keeps its brightness`() {
+        for ((r, g, b) in listOf(Triple(200, 170, 130), Triple(120, 130, 160), Triple(150, 170, 150))) {
+            val (warmth, tint) = neutral(r.toFloat(), g.toFloat(), b.toFloat())
+            val photo = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(r, g, b)) }
+            val color = PhotoEdits(warmth = warmth, tint = tint).applyTo(photo).getPixel(4, 4)
+            val parts = listOf(Color.red(color), Color.green(color), Color.blue(color))
+            assertTrue("$r $g $b became $parts", parts.max() - parts.min() <= 6)
+            assertEquals(r * 0.2126f + g * 0.7152f + b * 0.0722f, parts[1].toFloat(), 8f)
+        }
+    }
+
+    @Test
+    fun `strong colours keep their hue and white stays white`() {
+        fun after(color: Int, edits: PhotoEdits) = edits.applyTo(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }).getPixel(4, 4)
+        val hsv = FloatArray(3)
+        fun hue(color: Int) = Color.colorToHSV(color, hsv).let { hsv[0] }
+        val orange = Color.rgb(230, 140, 40)
+        assertEquals(hue(orange), hue(after(orange, PhotoEdits(saturation = 1f))), 4f)
+        assertEquals(hue(orange), hue(after(orange, PhotoEdits(exposure = 0.4f))), 4f)
+        assertEquals(Color.WHITE, after(Color.WHITE, PhotoEdits(warmth = 0.8f, tint = -0.5f)))
+    }
+
+    @Test
+    fun `strength goes from nothing to everything`() {
+        val start = PhotoEdits(exposure = 0.1f, turns = 1)
+        val end = start.withLookOf(everything).copy(angle = 3f)
+        assertEquals(end.copy(curves = ChannelCurves()), start.towards(end, 1f).copy(curves = ChannelCurves()))
+        assertEquals(start.exposure, start.towards(end, 0f).exposure, 1e-5f)
+        assertEquals(1, start.towards(end, 0.5f).turns)
+        assertEquals((0.1f + 0.25f) / 2, start.towards(end, 0.5f).exposure, 1e-5f)
+        val whole = end.curves.all.table(50)
+        start.towards(end, 1f).curves.all.table(50).forEachIndexed { index, value -> assertEquals(whole[index], value, 0.02f) }
+    }
+
+    @Test
+    fun `automatic leaves good photos and nights nearly alone`() {
+        fun grey(level: Int) = Color.rgb(level, level, level)
+        val good = PhotoEdits.automatic(IntArray(1000) { grey(5 + it * 245 / 1000) })
+        assertTrue("$good", kotlin.math.abs(good.exposure) < 0.08f && good.contrast < 0.08f && good.warmth == 0f && good.tint == 0f)
+        val night = PhotoEdits.automatic(IntArray(1000) { grey(if (it < 950) 5 + it % 25 else 230) })
+        assertTrue("$night", night.exposure < 0.2f)
+        val sunset = PhotoEdits.automatic(IntArray(1000) { val level = 60 + it % 150; Color.rgb(level, level * 85 / 100, level * 72 / 100) })
+        assertTrue("$sunset", sunset.warmth in -0.35f..-0.05f)
     }
 }

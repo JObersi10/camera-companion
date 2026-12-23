@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -100,11 +99,7 @@ fun EditSlider(
     val label = stringResource(title)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(92.dp), style = MaterialTheme.typography.bodyMedium)
-        // Near the middle it snaps, so that nothing changed is easy to get back to.
-        val snap = (range.endInclusive - range.start) * 0.012f
-        Slider(
-            value.coerceIn(range), { onChange(if (kotlin.math.abs(it - neutral) < snap) neutral else it) }, Modifier.weight(1f).semantics { contentDescription = label }, valueRange = range,
-        )
+        CalmSlider(value, range, neutral, label, Modifier.weight(1f), onChange)
         val reset = stringResource(R.string.edit_reset_one, label)
         Text(
             format?.let { String.format(Locale.getDefault(), it, value) } ?: (value * 100).roundToInt().toString(),
@@ -120,11 +115,17 @@ fun QuickPage(photo: Bitmap, state: EditorState, store: EditStore, tools: PartTo
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        Button({ scope.launch { val better = withContext(Dispatchers.Default) { oneTap(photo, state.edits) }; state.change(R.string.edit_auto, better) } }) { Text(stringResource(R.string.edit_auto)) }
-        AutoPart.entries.forEach { part ->
-            FilledTonalButton({ scope.launch { tools.addAutomatic(context, part, state, photo, finder) } }, enabled = !tools.isWorking) { Text(stringResource(part.title)) }
-            // Next to the subject, because it helps when that was not what was meant.
-            if (part == AutoPart.Subject) FilledTonalButton(onPickThing) { Text(stringResource(R.string.part_thing)) }
+        Button({ scope.launch { val better = withContext(Dispatchers.Default) { oneTap(photo, state.edits) }; state.offer(R.string.edit_auto, better) } }) { Text(stringResource(R.string.edit_auto)) }
+        FilledTonalButton(onPickThing) { Text(stringResource(R.string.part_select)) }
+        listOf(AutoPart.Subject to R.string.quick_subject, AutoPart.Sky to R.string.quick_sky, AutoPart.Background to R.string.part_blur_background).forEach { (part, title) ->
+            FilledTonalButton({ scope.launch { tools.improve(context, part, state, photo, finder) } }, enabled = !tools.isWorking) { Text(stringResource(title)) }
+        }
+    }
+    state.offered?.takeIf { state.isOfferCurrent }?.let { offer ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.edit_strength), Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium)
+            CalmSlider(offer.amount, 0f..1f, 1f, stringResource(R.string.edit_strength), Modifier.weight(1f)) { state.setStrength(it) }
+            Text("${(offer.amount * 100).roundToInt()} %", Modifier.width(52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
         }
     }
     PresetPicker(photo, state, store)
@@ -154,7 +155,7 @@ private fun PresetPicker(photo: Bitmap, state: EditorState, store: EditStore) {
                         .border(if (current == look) 3.dp else 0.dp, if (current == look) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
                         .combinedClickable(
                             onLongClickLabel = if (isOwn) stringResource(R.string.delete) else null, onLongClick = if (isOwn) ({ asksToDelete = name }) else null, onClickLabel = name,
-                        ) { state.change(R.string.edit_preset, state.edits.withLookOf(look)) },
+                        ) { state.offer(R.string.edit_preset, (state.offered?.takeIf { state.isOfferCurrent && it.title == R.string.edit_preset }?.from ?: state.edits).withLookOf(look)) },
                 ) { picture?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) } }
                 Text(name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -316,10 +317,10 @@ fun MixerPage(mixer: Map<Int, HueChange>, onChange: (Map<Int, HueChange>) -> Uni
     }
     val change = mixer[chosen] ?: HueChange()
     fun set(new: (HueChange) -> HueChange) = onChange(latest + (chosen to new(latest[chosen] ?: HueChange())))
-    Text(stringResource(HUE_NAMES[chosen]), style = MaterialTheme.typography.titleSmall)
-    EditSlider(R.string.mixer_hue, change.hue) { value -> set { it.copy(hue = value) } }
-    EditSlider(R.string.edit_saturation, change.saturation) { value -> set { it.copy(saturation = value) } }
-    EditSlider(R.string.mixer_light, change.light) { value -> set { it.copy(light = value) } }
+    ToolPicker(listOf(
+        EditTool(R.string.mixer_hue, change.hue) { value -> set { it.copy(hue = value) } }, EditTool(R.string.edit_saturation, change.saturation) { value -> set { it.copy(saturation = value) } },
+        EditTool(R.string.mixer_light, change.light) { value -> set { it.copy(light = value) } },
+    ))
 }
 
 @Composable

@@ -38,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +52,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.ColorTable
 import io.github.jobersi10.cameracompanion.CompanionApplication
@@ -60,6 +63,7 @@ import io.github.jobersi10.cameracompanion.PhotoEdits
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.edit.EditStore
 import io.github.jobersi10.cameracompanion.edit.PartFinder
+import io.github.jobersi10.cameracompanion.edit.automaticColor
 import io.github.jobersi10.cameracompanion.levelAngle
 import io.github.jobersi10.cameracompanion.media.DeepDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
@@ -73,6 +77,12 @@ import kotlinx.coroutines.withContext
 
 private const val PREVIEW_SIZE = 1600
 
+/** Drawn within this time, a picture still seems to follow the finger. */
+private const val QUICK_MILLIS = 70L
+
+/** The photo that was edited last, with every step, so that coming back finds everything as it was. */
+private var lastEditor: Pair<Uri, EditorState>? = null
+
 private val Context.companion get() = applicationContext as CompanionApplication
 
 /** Changes are previewed instantly and only applied to the full-size photo when saving a copy. They are remembered for each photo. */
@@ -82,7 +92,7 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
     val store = remember { context.companion.cameras.edits }
     val state by produceState<EditorState?>(null, uri) {
         store.load()
-        value = EditorState(store.record(uri))
+        value = lastEditor?.takeIf { it.first == uri }?.second ?: EditorState(store.record(uri)).also { lastEditor = uri to it }
     }
     val photo by produceState<Editable?>(null, uri) {
         value = PhotoDecoder.decode(context, uri, PREVIEW_SIZE)?.let { withContext(Dispatchers.Default) { Editable(it, null) } }
@@ -99,7 +109,7 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
 
 private enum class EditPage(val title: Int) {
     Quick(R.string.edit_page_quick), Parts(R.string.edit_page_parts), Light(R.string.edit_page_light), Color(R.string.edit_page_color), Curves(R.string.edit_page_curves),
-    Mixer(R.string.edit_page_mixer), Grade(R.string.edit_page_grade), Effects(R.string.edit_page_effects), Detail(R.string.edit_page_detail), Shape(R.string.edit_page_shape),
+    Mixer(R.string.edit_page_mixer), Grade(R.string.edit_page_grade), Effects(R.string.edit_page_effects), Shape(R.string.edit_page_shape),
 }
 
 private enum class EditorSheet { History, Export, SavePreset }
@@ -119,10 +129,9 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
 
     // Kept a moment after the last change, and once more on the way out.
     LaunchedEffect(state) { snapshotFlow { state.record }.collectLatest { delay(600); store.save(uri, it) } }
-    val leave = {
-        scope.launch { withContext(NonCancellable) { store.save(uri, state.record) }; onClose() }
-        Unit
-    }
+    // However the editor is left, nothing is lost.
+    DisposableEffect(state) { onDispose { store.saveSoon(uri, state.record) } }
+    val leave = onClose
     BackHandler(enabled = !isSaving) {
         when {
             page == EditPage.Parts && state.selected != null -> { state.selected = null; tools.use(PartTool.None) }
@@ -132,7 +141,6 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
     val save = {
         isSaving = true
         scope.launch {
-            store.save(uri, state.record)
             val isSaved = saveEditedCopy(context, uri, name, state.edits, export)
             isSaving = false
             Toast.makeText(context, if (isSaved) R.string.edit_saved else R.string.edit_failed, Toast.LENGTH_LONG).show()
@@ -167,14 +175,14 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
                 Column(modifier) {
                     SecondaryScrollableTabRow(page.ordinal, edgePadding = 8.dp) {
                         EditPage.entries.forEach {
-                            Tab(page == it, { page = it; tools.use(PartTool.None); if (it == EditPage.Shape) zoom.reset() }, text = { Text(stringResource(it.title)) })
+                            Tab(page == it, { page = it; tools.use(PartTool.None); tools.picksWhite = false; if (it == EditPage.Shape) zoom.reset() }, text = { Text(stringResource(it.title)) })
                         }
                     }
-                    Column(height.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    Column(height.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Page(page, photo, state, store, tools, finder) {
                             state.selected = null
                             page = EditPage.Parts
-                            tools.use(PartTool.PickThing)
+                            tools.use(PartTool.None)
                         }
                     }
                 }
@@ -185,7 +193,7 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
             } else Column {
                 stage(Modifier.weight(1f).fillMaxWidth())
                 // A fixed height keeps the photo from jumping when the page changes.
-                controls(Modifier.fillMaxWidth(), Modifier.height(268.dp))
+                controls(Modifier.fillMaxWidth(), Modifier.height(196.dp))
             }
         }
     }
@@ -252,13 +260,22 @@ private fun Stage(
     // Keeps the edited picture while the developed RAW file replaces the first preview.
     var shown by remember { mutableStateOf(photo.picture) }
     LaunchedEffect(photo, table) {
-        // A small picture follows the finger, and the sharp one comes as soon as it rests.
+        var sharpMillis = Long.MAX_VALUE
         snapshotFlow { latest }.collectLatest { now ->
-            shown = withContext(Dispatchers.Default) { photo.with(now, table, isDraft = true) }
-            delay(140)
-            shown = withContext(Dispatchers.Default) { photo.with(now, table, isDraft = false) }
+            // Fast phones draw the sharp picture while the finger moves. On others a small one follows it, and the
+            // sharp one comes as soon as it rests.
+            if (sharpMillis > QUICK_MILLIS) {
+                shown = withContext(Dispatchers.Default) { photo.with(now, table, isDraft = true) }
+                delay(100)
+            }
+            val began = System.nanoTime()
+            val sharp = withContext(Dispatchers.Default + NonCancellable) { photo.with(now, table, isDraft = false) }
+            sharpMillis = (System.nanoTime() - began) / 1_000_000
+            shown = sharp
         }
     }
+    val density = LocalDensity.current
+    SideEffect { tools.reach = with(density) { 44.dp.toPx() } }
     val before by produceState(photo.picture, photo, wanted.shapeOnly, isComparing || isSplit) {
         if (isComparing || isSplit) value = withContext(Dispatchers.Default) { wanted.shapeOnly.applyTo(photo.picture) }
     }
@@ -277,11 +294,12 @@ private fun Stage(
                     if (isComparing) before else shown, zoom, Modifier.fillMaxSize(), if (isComparing) null else overlay, stringResource(R.string.edit_preview),
                     drag = drag, onHold = if (drag == null) ({ isComparing = it }) else null,
                 ) { point ->
+                    if (page == EditPage.Color && tools.picksWhite) tools.pickWhite(point, state, zoom, photo.picture)
                     if (page == EditPage.Parts) scope.launch { tools.tap(context, point, state, zoom, photo.picture, finder) }
                 }
                 if (page == EditPage.Shape) FrameOverlay(state, zoom, photo.picture)
                 if (page == EditPage.Parts) PartOverlay(state, zoom, tools, photo.picture)
-                if (tools.isWorking) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                if (tools.isWorking && tools.asked == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
                 if (isComparing) Label(stringResource(R.string.edit_original), Modifier.align(Alignment.TopCenter))
             }
         }
@@ -309,47 +327,55 @@ private fun Page(page: EditPage, photo: Editable, state: EditorState, store: Edi
         EditPage.Quick -> QuickPage(photo.picture, state, store, tools, finder, onPickThing)
         EditPage.Parts -> PartsPage(photo.picture, state, tools, finder)
         EditPage.Light -> {
-            EditSlider(R.string.edit_exposure, edits.exposure) { change(R.string.edit_exposure, state.edits.copy(exposure = it)) }
-            EditSlider(R.string.edit_contrast, edits.contrast) { change(R.string.edit_contrast, state.edits.copy(contrast = it)) }
-            EditSlider(R.string.edit_highlights, edits.highlights) { change(R.string.edit_highlights, state.edits.copy(highlights = it)) }
-            EditSlider(R.string.edit_shadows, edits.shadows) { change(R.string.edit_shadows, state.edits.copy(shadows = it)) }
-            EditSlider(R.string.edit_whites, edits.whites) { change(R.string.edit_whites, state.edits.copy(whites = it)) }
-            EditSlider(R.string.edit_blacks, edits.blacks) { change(R.string.edit_blacks, state.edits.copy(blacks = it)) }
+            ToolPicker(listOf(
+                EditTool(R.string.edit_exposure, edits.exposure) { change(R.string.edit_exposure, state.edits.copy(exposure = it)) },
+                EditTool(R.string.edit_contrast, edits.contrast) { change(R.string.edit_contrast, state.edits.copy(contrast = it)) },
+                EditTool(R.string.edit_highlights, edits.highlights) { change(R.string.edit_highlights, state.edits.copy(highlights = it)) },
+                EditTool(R.string.edit_shadows, edits.shadows) { change(R.string.edit_shadows, state.edits.copy(shadows = it)) },
+                EditTool(R.string.edit_whites, edits.whites) { change(R.string.edit_whites, state.edits.copy(whites = it)) },
+                EditTool(R.string.edit_blacks, edits.blacks) { change(R.string.edit_blacks, state.edits.copy(blacks = it)) },
+            ))
         }
         EditPage.Color -> {
-            EditSlider(R.string.edit_warmth, edits.warmth) { change(R.string.edit_warmth, state.edits.copy(warmth = it)) }
-            EditSlider(R.string.edit_tint, edits.tint) { change(R.string.edit_tint, state.edits.copy(tint = it)) }
-            EditSlider(R.string.edit_vibrance, edits.vibrance) { change(R.string.edit_vibrance, state.edits.copy(vibrance = it)) }
-            EditSlider(R.string.edit_saturation, edits.saturation) { change(R.string.edit_saturation, state.edits.copy(saturation = it)) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                FilledTonalButton({ automaticColor(readSmall(photo.picture)).let { (warmth, tint) -> change(R.string.color_auto, state.edits.copy(warmth = warmth, tint = tint)) } }) { Text(stringResource(R.string.color_auto)) }
+                FilterChip(tools.picksWhite, { tools.picksWhite = !tools.picksWhite }, { Text(stringResource(R.string.color_pick)) })
+            }
+            if (tools.picksWhite) Text(stringResource(R.string.color_pick_hint), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+            ToolPicker(listOf(
+                EditTool(R.string.edit_warmth, edits.warmth) { change(R.string.edit_warmth, state.edits.copy(warmth = it)) },
+                EditTool(R.string.edit_tint, edits.tint) { change(R.string.edit_tint, state.edits.copy(tint = it)) },
+                EditTool(R.string.edit_vibrance, edits.vibrance) { change(R.string.edit_vibrance, state.edits.copy(vibrance = it)) },
+                EditTool(R.string.edit_saturation, edits.saturation) { change(R.string.edit_saturation, state.edits.copy(saturation = it)) },
+            ))
         }
         EditPage.Curves -> CurvePage(photo.picture, edits.curves) { change(R.string.edit_page_curves, state.edits.copy(curves = it)) }
         EditPage.Mixer -> MixerPage(edits.mixer) { change(R.string.edit_page_mixer, state.edits.copy(mixer = it)) }
         EditPage.Grade -> GradePage(edits.grade) { change(R.string.edit_page_grade, state.edits.copy(grade = it)) }
         EditPage.Effects -> {
-            EditSlider(R.string.edit_clarity, edits.clarity) { change(R.string.edit_clarity, state.edits.copy(clarity = it)) }
-            EditSlider(R.string.edit_dehaze, edits.dehaze) { change(R.string.edit_dehaze, state.edits.copy(dehaze = it)) }
-            EditSlider(R.string.edit_vignette, edits.vignette) { change(R.string.edit_vignette, state.edits.copy(vignette = it)) }
-            EditSlider(R.string.edit_grain, edits.grain, 0f..1f) { change(R.string.edit_grain, state.edits.copy(grain = it)) }
+            ToolPicker(listOf(
+                EditTool(R.string.edit_clarity, edits.clarity) { change(R.string.edit_clarity, state.edits.copy(clarity = it)) },
+                EditTool(R.string.edit_dehaze, edits.dehaze) { change(R.string.edit_dehaze, state.edits.copy(dehaze = it)) },
+                EditTool(R.string.edit_vignette, edits.vignette) { change(R.string.edit_vignette, state.edits.copy(vignette = it)) },
+                EditTool(R.string.edit_grain, edits.grain, 0f..1f) { change(R.string.edit_grain, state.edits.copy(grain = it)) },
+                EditTool(R.string.edit_sharpness, edits.sharpness, 0f..1f) { change(R.string.edit_sharpness, state.edits.copy(sharpness = it)) },
+                EditTool(R.string.edit_noise, edits.noise, 0f..1f) { change(R.string.edit_noise, state.edits.copy(noise = it)) },
+                EditTool(R.string.edit_color_noise, edits.colorNoise, 0f..1f) { change(R.string.edit_color_noise, state.edits.copy(colorNoise = it)) },
+                EditTool(R.string.edit_fringes, edits.fringes, 0f..1f) { change(R.string.edit_fringes, state.edits.copy(fringes = it)) },
+            ))
             LutPicker(edits) { change(R.string.edit_lut, it) }
-        }
-        EditPage.Detail -> {
-            EditSlider(R.string.edit_sharpness, edits.sharpness, 0f..1f) { change(R.string.edit_sharpness, state.edits.copy(sharpness = it)) }
-            EditSlider(R.string.edit_noise, edits.noise, 0f..1f) { change(R.string.edit_noise, state.edits.copy(noise = it)) }
-            EditSlider(R.string.edit_color_noise, edits.colorNoise, 0f..1f) { change(R.string.edit_color_noise, state.edits.copy(colorNoise = it)) }
-            EditSlider(R.string.edit_fringes, edits.fringes, 0f..1f) { change(R.string.edit_fringes, state.edits.copy(fringes = it)) }
             if (photo.deep != null) Quiet(stringResource(R.string.edit_deep))
-            Quiet(stringResource(R.string.edit_detail_hint))
         }
         EditPage.Shape -> ShapePage(photo.picture, state)
     }
 }
 
-internal fun automaticFor(photo: Bitmap): PhotoEdits {
-    // A small copy has the same brightness spread and is instant to read.
-    val small = Bitmap.createScaledBitmap(photo, 128, 128, true)
-    val pixels = IntArray(small.width * small.height)
-    small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
-    return PhotoEdits.automatic(pixels)
+internal fun automaticFor(photo: Bitmap): PhotoEdits = PhotoEdits.automatic(readSmall(photo))
+
+/** A small copy has the same spread of light and colour and is instant to read. */
+private fun readSmall(photo: Bitmap): IntArray {
+    val small = Bitmap.createScaledBitmap(photo, 160, 160, true)
+    return IntArray(160 * 160).also { small.getPixels(it, 0, 160, 0, 0, 160, 160) }
 }
 
 /** The angle that makes the photo look level, with turns and mirroring of [edits] worked in. */

@@ -9,9 +9,12 @@ import io.github.jobersi10.cameracompanion.R
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
@@ -56,6 +59,13 @@ class EditStore(private val context: Context) {
         val versions = json.optJSONArray("versions")?.objects().orEmpty()
             .mapNotNull { version -> editsOfJson(version.getJSONObject("edits"))?.let { EditVersion(version.optString("name"), it) } }
         if (versions.isEmpty()) null else PhotoRecord(versions, json.optInt("current").coerceIn(versions.indices))
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** For when nobody can wait for it, such as when the screen closes. */
+    fun saveSoon(photo: Uri, record: PhotoRecord) {
+        scope.launch { save(photo, record) }
     }
 
     suspend fun save(photo: Uri, record: PhotoRecord) = withContext(Dispatchers.IO) {
@@ -156,17 +166,17 @@ val BUILT_IN_PRESETS: List<Pair<Int, PhotoEdits>> by lazy {
         R.string.preset_clean to PhotoEdits(contrast = 0.12f, highlights = -0.25f, shadows = 0.2f, vibrance = 0.18f, clarity = 0.1f),
         R.string.preset_punchy to PhotoEdits(contrast = 0.32f, blacks = -0.25f, whites = 0.2f, vibrance = 0.35f, clarity = 0.3f),
         R.string.preset_golden to PhotoEdits(
-            warmth = 0.28f, shadows = 0.15f, highlights = -0.2f, vibrance = 0.15f, grade = ColorGrade(Tone(265f, 0.12f), Tone(35f, 0.08f), Tone(42f, 0.25f)),
+            warmth = 0.17f, shadows = 0.15f, highlights = -0.2f, vibrance = 0.15f, grade = ColorGrade(Tone(265f, 0.12f), Tone(35f, 0.08f), Tone(42f, 0.25f)),
         ),
         R.string.preset_teal to PhotoEdits(
             contrast = 0.15f, grade = ColorGrade(Tone(195f, 0.3f), Tone(30f, 0.06f), Tone(35f, 0.22f)), mixer = mapOf(1 to HueChange(saturation = 0.15f), 3 to HueChange(saturation = -0.3f)),
         ),
         R.string.preset_film to PhotoEdits(
-            saturation = -0.12f, warmth = 0.08f, grain = 0.35f, curves = curve(0f to 0.06f, 0.25f to 0.24f, 0.75f to 0.78f, 1f to 0.95f), grade = ColorGrade(shadows = Tone(200f, 0.1f)),
+            saturation = -0.12f, warmth = 0.05f, grain = 0.35f, curves = curve(0f to 0.06f, 0.25f to 0.24f, 0.75f to 0.78f, 1f to 0.95f), grade = ColorGrade(shadows = Tone(200f, 0.1f)),
         ),
         R.string.preset_soft to PhotoEdits(contrast = -0.2f, clarity = -0.25f, shadows = 0.3f, highlights = -0.3f, saturation = -0.08f, exposure = 0.06f),
         R.string.preset_night to PhotoEdits(
-            exposure = 0.12f, shadows = 0.3f, highlights = -0.5f, noise = 0.5f, colorNoise = 0.6f, warmth = -0.12f, dehaze = 0.15f,
+            exposure = 0.12f, shadows = 0.3f, highlights = -0.5f, noise = 0.5f, colorNoise = 0.6f, warmth = -0.07f, dehaze = 0.15f,
         ),
         R.string.preset_mono to PhotoEdits(saturation = -1f, contrast = 0.2f, clarity = 0.2f),
         R.string.preset_mono_hard to PhotoEdits(saturation = -1f, contrast = 0.55f, blacks = -0.4f, clarity = 0.45f, grain = 0.4f),

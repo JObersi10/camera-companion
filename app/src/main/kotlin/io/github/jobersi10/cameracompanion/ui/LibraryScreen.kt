@@ -63,17 +63,17 @@ private enum class RatingFilter(val title: Int, val accepts: (Rating?) -> Boolea
     Unrated(R.string.filter_unrated, { it == null }), Rejected(R.string.filter_rejected, { it == Rating.Rejected }),
 }
 
-private class OpenViewer(val items: List<ViewerItem>, val startIndex: Int)
+/** What the viewer shows. It lies over the whole app, so that no other button can close it by accident. */
+class OpenViewer(val items: List<ViewerItem>, val startIndex: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(viewModel: LibraryViewModel) {
     val photos by viewModel.photos.collectAsStateWithLifecycle()
-    var viewer by remember { mutableStateOf<OpenViewer?>(null) }
     val ratings by viewModel.ratings.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(RatingFilter.All) }
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) viewer = OpenViewer(uris.map { ViewerItem(it) }, 0)
+        if (uris.isNotEmpty()) viewModel.open(OpenViewer(uris.map { ViewerItem(it) }, 0))
     }
     // Some file managers do not know RAW files as images, so any file can be picked.
     val openFiles = { picker.launch(arrayOf("image/*", "application/octet-stream")) }
@@ -138,7 +138,7 @@ fun LibraryScreen(viewModel: LibraryViewModel) {
                 itemsIndexed(shown, key = { _, photo -> photo.uri.toString() }) { index, photo ->
                     val toggle = { chosen = if (photo.uri in chosen) chosen - photo.uri else chosen + photo.uri }
                     PhotoCell(photo, ratings[photo.uri.toString()], viewModel, photo.uri in chosen, toggle) {
-                        if (chosen.isNotEmpty()) toggle() else viewer = OpenViewer(shown.map { ViewerItem(it.uri, it.isVideo, it) }, index)
+                        if (chosen.isNotEmpty()) toggle() else viewModel.open(OpenViewer(shown.map { ViewerItem(it.uri, it.isVideo, it) }, index))
                     }
                 }
             }
@@ -153,9 +153,6 @@ fun LibraryScreen(viewModel: LibraryViewModel) {
         confirmButton = { QuietButton({ asksToDelete = false; picked.forEach(viewModel::delete); chosen = emptySet() }) { Text(stringResource(R.string.delete)) } },
         dismissButton = { QuietButton({ asksToDelete = false }) { Text(stringResource(R.string.cancel)) } },
     )
-    viewer?.let { open ->
-        PhotoViewer(open.items, open.startIndex, viewModel::delete, ratings, viewModel::rate) { viewer = null }
-    }
 }
 
 @Composable

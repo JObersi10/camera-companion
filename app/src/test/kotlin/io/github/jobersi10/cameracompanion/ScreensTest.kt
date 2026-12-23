@@ -76,6 +76,7 @@ import io.github.jobersi10.cameracompanion.ui.CompanionApp
 import io.github.jobersi10.cameracompanion.ui.CompanionTheme
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
+import io.github.jobersi10.cameracompanion.ui.OpenViewer
 import io.github.jobersi10.cameracompanion.ui.PhotoViewer
 import io.github.jobersi10.cameracompanion.ui.SetupViewModel
 import io.github.jobersi10.cameracompanion.ui.ViewerItem
@@ -292,6 +293,9 @@ class ScreensTest {
         val files = listOf("one", "two").map { Uri.fromFile(File(ApplicationProvider.getApplicationContext<CompanionApplication>().cacheDir, "$it.mp4").apply { writeBytes(ByteArray(64)) }) }
         compose.setContent { CompanionTheme { PhotoViewer(files.map { ViewerItem(it, isVideo = true) }) { } } }
         compose.onNodeWithContentDescription("Play video").performClick()
+        compose.onNodeWithContentDescription("Shuttle").assertDoesNotExist()
+        save("video-plain")
+        compose.onNodeWithContentDescription("Tools").performClick()
         compose.onNodeWithContentDescription("Jog wheel, one notch is one frame").assertExists()
         compose.onNodeWithContentDescription("Shuttle").assertExists()
         compose.onNodeWithText("Loop from here").performScrollTo().performClick()
@@ -313,6 +317,34 @@ class ScreensTest {
         save("zoom")
         compose.onNodeWithContentDescription("Zoom. Hold towards one side.").performTouchInput { up() }
         compose.waitUntil(5_000) { client.zooms.lastOrNull() == 0 }
+    }
+
+    @Test
+    fun `editing covers the whole app and goes on where it was left`() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val file = File(application.cacheDir, "stay.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
+        val repository = CameraRepository(application, client, gimbal, setup, hands)
+        val library = LibraryViewModel(application)
+        val camera = CameraViewModel(repository)
+        val import = ImportViewModel(repository)
+        compose.setContent { CompanionApp(camera, import, library, SetupViewModel(repository), emptyList()) { } }
+        library.open(OpenViewer(listOf(ViewerItem(Uri.fromFile(file))), 0))
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Auto")
+        // Where the navigation bar is, a tap must not reach it.
+        compose.onAllNodes(isRoot()).onFirst().performTouchInput { click(Offset(width * 0.6f, height - 20f)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Auto").assertExists()
+        compose.onNodeWithText("Auto").performClick()
+        waitFor("Strength")
+        compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+        // Closing and coming back finds the edits and every step.
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Auto")
+        compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+        compose.onNodeWithText("Save").assertIsEnabled()
     }
 
     @Test
@@ -519,12 +551,12 @@ class ScreensTest {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
         val file = File(application.cacheDir, "photo.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
         compose.setContent { CompanionTheme { PhotoViewer(listOf(ViewerItem(Uri.fromFile(file)))) { } } }
-        compose.onNodeWithContentDescription("Save").performClick()
+        save("viewer")
+        compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Save JPEG as…").assertExists()
         save("save-menu")
         compose.onNodeWithText("Save JPEG as…").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Edit").performClick()
-        compose.onNodeWithText("Edit here").performClick()
         waitFor("Auto")
         compose.onNodeWithText("Auto").performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -539,10 +571,11 @@ class ScreensTest {
         save("editor-mixer")
         page("Grading")
         save("editor-grading")
-        page("Parts")
+        page("Select")
         save("editor-parts")
-        compose.onNodeWithText("Radial gradient").performScrollTo().performClick()
-        waitFor("Softness")
+        compose.onNodeWithText("More").performScrollTo().performClick()
+        compose.onNodeWithText("Radial gradient").performClick()
+        waitFor("+ Add")
         save("editor-radial")
         compose.onNodeWithText("Done").performClick()
         page("Crop")
@@ -835,9 +868,10 @@ class ScreensTest {
         }
         val rated = mutableListOf<Rating?>()
         compose.setContent { CompanionTheme { PhotoViewer(files.map { ViewerItem(Uri.fromFile(it)) }, onRate = { _, rating -> rated += rating }) { } } }
-        compose.onNodeWithContentDescription("Favourite").performClick()
+        compose.onNodeWithText("Favourite").performClick()
         assertEquals(listOf<Rating?>(Rating.Favourite), rated)
-        compose.onNodeWithContentDescription("Inspect").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Inspect").performClick()
         compose.onNodeWithText("Histogram").performClick()
         compose.onNodeWithText("Lost highlights and shadows").performScrollTo().performClick()
         // The white circle is lost, and fills about a tenth of the picture.
@@ -850,13 +884,14 @@ class ScreensTest {
         compose.mainClock.advanceTimeBy(1_000)
         save("inspect")
         waitFor("#2")
-        compose.onNodeWithContentDescription("Inspect").performClick()
-        compose.onNodeWithContentDescription("Compare").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Stop inspecting").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Compare").performClick()
         compose.onNodeWithContentDescription("Photo 3").performClick()
         compose.waitForIdle()
         save("compare")
         compose.onNodeWithContentDescription("Details").performClick()
-        save("facts-before")
         waitFor("Image Width")
         save("facts")
     }

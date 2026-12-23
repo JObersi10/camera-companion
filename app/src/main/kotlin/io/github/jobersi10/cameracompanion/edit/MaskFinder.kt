@@ -136,3 +136,8 @@ private fun FloatArray.averaged(width: Int, height: Int): FloatArray {
 fun MaskGrid.joined(other: MaskGrid): MaskGrid = MaskGrid(width, height, ByteArray(values.size) { index ->
     max(values[index].toInt() and 0xff, (other.at((index % width + 0.5f) / width, (index / width + 0.5f) / height) * 255).roundToInt()).toByte()
 })
+
+/** What is in the first one but not in [other]. */
+fun MaskGrid.without(other: MaskGrid): MaskGrid = MaskGrid(width, height, ByteArray(values.size) { index ->
+    ((values[index].toInt() and 0xff) * (1 - other.at((index % width + 0.5f) / width, (index / width + 0.5f) / height))).roundToInt().toByte()
+})

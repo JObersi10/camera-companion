@@ -12,13 +12,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,10 +36,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -48,6 +48,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,14 +58,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -75,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.Inspection
@@ -87,9 +90,9 @@ import io.github.jobersi10.cameracompanion.inspect
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDetails
 import io.github.jobersi10.cameracompanion.media.readPhotoDetails
+import io.github.jobersi10.cameracompanion.saveCopyTo
 import io.github.jobersi10.cameracompanion.saveJpegCopy
 import io.github.jobersi10.cameracompanion.saveJpegForEditing
-import io.github.jobersi10.cameracompanion.saveCopyTo
 import io.github.jobersi10.cameracompanion.saveOriginalTo
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -117,21 +120,18 @@ fun PhotoViewer(
     var showsControls by remember { mutableStateOf(true) }
     var showsDetails by remember { mutableStateOf(false) }
     var asksToDelete by remember { mutableStateOf(false) }
-    var isEditing by remember { mutableStateOf(false) }
+    // Saveable, so that turning the phone or a short visit to another app changes nothing.
+    var isEditing by rememberSaveable { mutableStateOf(false) }
     var playing by remember { mutableStateOf<ViewerItem?>(null) }
     var isInspecting by remember { mutableStateOf(false) }
     var isComparing by remember { mutableStateOf(false) }
     var other by remember { mutableStateOf<Int?>(null) }
     var options by remember { mutableStateOf(InspectionOptions()) }
     var result by remember { mutableStateOf<Inspection?>(null) }
-    var turns by remember { mutableIntStateOf(0) }
-    var isMirrored by remember { mutableStateOf(false) }
     val zoom = remember { ZoomState() }
     val current = items[pager.currentPage]
     LaunchedEffect(pager.settledPage) {
         zoom.reset()
-        turns = 0
-        isMirrored = false
         result = null
     }
     BackHandler(onBack = if (isComparing) ({ isComparing = false; other = null }) else onClose)
@@ -146,61 +146,37 @@ fun PhotoViewer(
             if (item.isVideo) VideoPage(item.uri) { playing = item }
             else PhotoPage(
                 item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = isCurrent,
-                zoom = if (isCurrent) zoom else remember { ZoomState() }, turns = if (isCurrent) turns else 0, isMirrored = isCurrent && isMirrored,
+                zoom = if (isCurrent) zoom else remember { ZoomState() },
                 options = if (isCurrent && isInspecting) options else InspectionOptions(), onInspected = { if (isCurrent) result = it },
                 onTap = { showsControls = !showsControls },
             )
         }
         if (showsControls) {
-            Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).statusBarsPadding().padding(4.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
+            Row(Modifier.fillMaxWidth().background(Shade).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
-                Box(Modifier.weight(1f))
-                if (!current.isVideo) {
-                    EditButton(current) { isEditing = true }
-                }
-                SaveButton(current)
-                ShareButton(current)
-                IconButton({ showsDetails = true }) {
-                    Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White)
-                }
-                if (current.saved != null && onDelete != null) {
-                    IconButton({ asksToDelete = true }) {
-                        Icon(Icons.Default.Delete, stringResource(R.string.delete), tint = Color.White)
-                    }
-                }
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).navigationBarsPadding().padding(vertical = 6.dp),
-                Arrangement.spacedBy(6.dp),
-            ) {
-                if (isInspecting && !current.isVideo) InspectionPanel(options, result) { options = it }
-                if (isComparing && other == null) Text(
-                    stringResource(R.string.compare_pick), Modifier.align(Alignment.CenterHorizontally), color = Color.White, style = MaterialTheme.typography.labelLarge,
+                Text(current.saved?.name.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                IconButton({ showsDetails = true }) { Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White) }
+                ViewerMenu(
+                    current, isInspecting, isRejected = ratings[current.uri.toString()] == Rating.Rejected, onInspect = { isInspecting = !isInspecting },
+                    onCompare = { isComparing = true; other = null }.takeIf { items.count { !it.isVideo } > 1 && !current.isVideo },
+                    onReject = onRate?.let { rate -> { rate(current.uri, Rating.Rejected.takeUnless { ratings[current.uri.toString()] == it }) } },
                 )
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (onRate != null) RatingButtons(ratings[current.uri.toString()]) { onRate(current.uri, it) }
-                    if (!current.isVideo) {
-                        Tool(R.drawable.ic_inspect, R.string.inspect, isInspecting) { isInspecting = !isInspecting }
-                        if (items.count { !it.isVideo } > 1) Tool(R.drawable.ic_compare, R.string.compare, isComparing) {
-                            isComparing = !isComparing
-                            other = null
-                        }
-                        Tool(R.drawable.ic_rotate, R.string.view_turn) { turns = (turns + 1) % 4; zoom.reset() }
-                        Tool(R.drawable.ic_mirror, R.string.view_mirror, isMirrored) { isMirrored = !isMirrored }
-                        listOf(R.string.zoom_fit to { 1f }, R.string.zoom_fill to { zoom.fillScale }, R.string.zoom_actual to { zoom.actualScale }).forEach { (title, scale) ->
-                            QuietButton({ scope.launch { zoom.animateTo(scale()) } }, Modifier.padding(horizontal = 3.dp)) { Text(stringResource(title)) }
-                        }
-                        if (zoom.pixelScale > 0) Text(
-                            "${(zoom.pixelScale * 100).roundToInt()} %", Modifier.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.labelMedium,
-                        )
+            }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Shade).navigationBarsPadding().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                if (isInspecting && !current.isVideo) InspectionPanel(options, result) { options = it }
+                if (isComparing) {
+                    if (other == null) Text(
+                        stringResource(R.string.compare_pick), Modifier.align(Alignment.CenterHorizontally), color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    )
+                    Filmstrip(items, pager.currentPage, other) { index -> other = index.takeIf { it != pager.currentPage && !items[it].isVideo } }
+                } else Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    if (onRate != null) {
+                        val isFavourite = ratings[current.uri.toString()] == Rating.Favourite
+                        Tool(if (isFavourite) R.drawable.ic_heart_full else R.drawable.ic_heart, R.string.favourite, if (isFavourite) FavouriteRed else Color.White) { onRate(current.uri, Rating.Favourite.takeUnless { isFavourite }) }
                     }
-                }
-                if (items.size > 1) Filmstrip(items, pager.currentPage, other) { index ->
-                    if (isComparing) other = index.takeIf { it != pager.currentPage && !items[it].isVideo }
-                    else scope.launch { pager.scrollToPage(index) }
+                    if (!current.isVideo) Tool(R.drawable.ic_look, R.string.edit) { isEditing = true }
+                    ShareButton(current)
+                    if (current.saved != null && onDelete != null) Tool(R.drawable.ic_delete, R.string.delete) { asksToDelete = true }
                 }
             }
         }
@@ -226,28 +202,14 @@ fun PhotoViewer(
     }
 }
 
-@Composable
-private fun Tool(icon: Int, title: Int, isOn: Boolean = false, onClick: () -> Unit) = IconButton(onClick) {
-    Icon(painterResource(icon), stringResource(title), tint = if (isOn) MaterialTheme.colorScheme.primary else Color.White)
-}
+private val Shade = Color.Black.copy(alpha = 0.5f)
 
-/** Tapping the same one again takes the rating back. */
 @Composable
-private fun RatingButtons(rating: Rating?, onRate: (Rating?) -> Unit) {
-    val isFavourite = rating == Rating.Favourite
-    IconButton({ onRate(Rating.Favourite.takeUnless { isFavourite }) }) {
-        Icon(
-            painterResource(if (isFavourite) R.drawable.ic_heart_full else R.drawable.ic_heart),
-            stringResource(if (isFavourite) R.string.favourite_remove else R.string.favourite), tint = if (isFavourite) FavouriteRed else Color.White,
-        )
-    }
-    val isRejected = rating == Rating.Rejected
-    IconButton({ onRate(Rating.Rejected.takeUnless { isRejected }) }) {
-        Icon(
-            painterResource(R.drawable.ic_reject), stringResource(if (isRejected) R.string.reject_undo else R.string.reject),
-            tint = if (isRejected) RejectedOrange else Color.White,
-        )
-    }
+private fun Tool(icon: Int, title: Int, color: Color = Color.White, enabled: Boolean = true, onClick: () -> Unit) = Column(
+    Modifier.clip(MaterialTheme.shapes.small).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
+) {
+    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = color)
+    Text(stringResource(title), color = Color.White, style = MaterialTheme.typography.labelMedium)
 }
 
 val FavouriteRed = Color(0xffff5a6e)
@@ -291,8 +253,6 @@ fun PhotoPage(
     isCurrent: Boolean,
     zoom: ZoomState,
     unreadable: Int = R.string.photo_unreadable,
-    turns: Int = 0,
-    isMirrored: Boolean = false,
     options: InspectionOptions = InspectionOptions(),
     onInspected: (Inspection?) -> Unit = { },
     onTap: () -> Unit,
@@ -306,14 +266,14 @@ fun PhotoPage(
     }
     LaunchedEffect(zoom.isZoomed, options.sampling) { if (isCurrent && (zoom.isZoomed || options.sampling)) needsFullSize = true }
     LaunchedEffect(isCurrent) { if (!isCurrent) needsFullSize = false }
-    var sampled by remember(key, turns, isMirrored) { mutableStateOf<Offset?>(null) }
+    var sampled by remember(key) { mutableStateOf<Offset?>(null) }
 
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         when (val state = original) {
             Picture.Loading -> CircularProgressIndicator(color = Color.White)
             Picture.Unreadable -> Text(stringResource(unreadable), color = Color.White)
             is Picture.Ready -> {
-                val shown = remember(state.bitmap, turns, isMirrored) { state.bitmap.viewed(turns, isMirrored) }
+                val shown = state.bitmap
                 LaunchedEffect(shown) { if (isCurrent) zoom.pixelsAcross = shown.width.toFloat() }
                 val inspected by produceState<Inspection?>(null, shown, options) {
                     value = if (!options.needsPixels) null else withContext(Dispatchers.Default) { inspect(shown.forInspection(), options) }
@@ -358,22 +318,44 @@ private fun VideoPage(uri: Uri, onPlay: () -> Unit) {
     }
 }
 
-/** Photos from the camera are already on the phone, so for those saving means another format or place. */
+private const val SAMSUNG_GALLERY = "com.sec.android.gallery3d"
+
+/** Everything that is needed now and then. */
 @Composable
-private fun SaveButton(item: ViewerItem) {
+private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Boolean, onInspect: () -> Unit, onCompare: (() -> Unit)?, onReject: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isMenuOpen by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
+    var isWorking by remember { mutableStateOf(false) }
     val type = remember(item) { item.saved?.mimeType ?: context.contentResolver.getType(item.uri) ?: "application/octet-stream" }
     val name = item.saved?.name ?: "photo"
+    // Samsung's editor cannot be opened directly, but its gallery can, one tap away from it.
+    val hasSamsungGallery = remember { context.packageManager.getLaunchIntentForPackage(SAMSUNG_GALLERY) != null }
 
     fun save(done: Int, write: suspend () -> Boolean) {
-        isSaving = true
+        isWorking = true
         scope.launch {
             val isSaved = write()
-            isSaving = false
+            isWorking = false
             Toast.makeText(context, if (isSaved) done else R.string.edit_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+    fun editElsewhere(hint: Int?, createIntent: (Uri) -> Intent) {
+        isWorking = true
+        scope.launch {
+            // An imported JPEG can be handed over as it is. Everything else needs a copy that others can read.
+            val photo = if (item.saved?.mimeType == "image/jpeg") item.uri else saveJpegForEditing(context, item.uri, item.saved?.name)
+            isWorking = false
+            if (photo == null) {
+                Toast.makeText(context, R.string.share_jpeg_failed, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            try {
+                context.startActivity(createIntent(photo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+                if (hint != null) Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.no_app, Toast.LENGTH_LONG).show()
+            }
         }
     }
     val jpegPicker = rememberLauncherForActivityResult(CreateDocument("image/jpeg")) { target ->
@@ -383,86 +365,28 @@ private fun SaveButton(item: ViewerItem) {
         if (target != null) save(R.string.saved_there) { saveOriginalTo(context, item.uri, target) }
     }
     Box {
-        IconButton({ isMenuOpen = true }, enabled = !isSaving) {
-            if (isSaving) CircularProgressIndicator(Modifier.size(24.dp))
-            else Icon(painterResource(R.drawable.ic_save), stringResource(R.string.save), tint = Color.White)
+        IconButton({ isMenuOpen = true }, enabled = !isWorking) {
+            if (isWorking) CircularProgressIndicator(Modifier.size(24.dp)) else Icon(Icons.Default.MoreVert, stringResource(R.string.view_more), tint = Color.White)
         }
         DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
-            if (!item.isVideo && !(item.saved != null && type == "image/jpeg")) {
-                DropdownMenuItem({ Text(stringResource(R.string.save_jpeg)) }, {
-                    isMenuOpen = false
-                    save(R.string.saved_gallery) { saveJpegCopy(context, item.uri, item.saved?.name) }
-                })
-            }
+            @Composable
+            fun entry(title: Int, action: () -> Unit) = DropdownMenuItem({ Text(stringResource(title)) }, { isMenuOpen = false; action() })
+            if (!item.isVideo) entry(if (isInspecting) R.string.inspect_end else R.string.inspect, onInspect)
+            onCompare?.let { entry(R.string.compare, it) }
+            onReject?.let { entry(if (isRejected) R.string.reject_undo else R.string.reject, it) }
+            HorizontalDivider()
+            if (!item.isVideo && !(item.saved != null && type == "image/jpeg")) entry(R.string.save_jpeg) { save(R.string.saved_gallery) { saveJpegCopy(context, item.uri, item.saved?.name) } }
+            if (!item.isVideo) entry(R.string.save_jpeg_as) { jpegPicker.launch(name.substringBeforeLast('.') + ".jpg") }
+            entry(R.string.save_original_as) { originalPicker.launch(name) }
             if (!item.isVideo) {
-                DropdownMenuItem({ Text(stringResource(R.string.save_jpeg_as)) }, {
-                    isMenuOpen = false
-                    jpegPicker.launch(name.substringBeforeLast('.') + ".jpg")
-                })
+                HorizontalDivider()
+                if (hasSamsungGallery) entry(R.string.edit_samsung) { editElsewhere(R.string.edit_samsung_hint) { Intent(Intent.ACTION_VIEW).setDataAndType(it, "image/jpeg").setPackage(SAMSUNG_GALLERY) } }
+                entry(R.string.edit_other) {
+                    editElsewhere(null) {
+                        Intent.createChooser(Intent(Intent.ACTION_EDIT).setDataAndType(it, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION), null)
+                    }
+                }
             }
-            DropdownMenuItem({ Text(stringResource(R.string.save_original_as)) }, {
-                isMenuOpen = false
-                originalPicker.launch(name)
-            })
-        }
-    }
-}
-
-private const val SAMSUNG_GALLERY = "com.sec.android.gallery3d"
-
-/** Samsung's editor cannot be opened directly, but its gallery can, one tap away from auto adjust. */
-@Composable
-private fun EditButton(item: ViewerItem, onEditHere: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var isMenuOpen by remember { mutableStateOf(false) }
-    var isPreparing by remember { mutableStateOf(false) }
-    val hasSamsungGallery = remember { context.packageManager.getLaunchIntentForPackage(SAMSUNG_GALLERY) != null }
-
-    fun editElsewhere(createIntent: (Uri) -> Intent, hint: Int?) {
-        isMenuOpen = false
-        isPreparing = true
-        scope.launch {
-            // An imported JPEG can be handed over as it is. Everything else needs a copy that others can read.
-            val photo = if (item.saved?.mimeType == "image/jpeg") item.uri
-            else saveJpegForEditing(context, item.uri, item.saved?.name)
-            isPreparing = false
-            if (photo == null) {
-                Toast.makeText(context, R.string.share_jpeg_failed, Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            try {
-                context.startActivity(createIntent(photo).addFlags(access))
-                if (hint != null) Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, R.string.no_app, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    Box {
-        QuietButton({ isMenuOpen = true }, enabled = !isPreparing) {
-            if (isPreparing) CircularProgressIndicator(Modifier.size(24.dp))
-            else Text(stringResource(R.string.edit))
-        }
-        DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
-            DropdownMenuItem({ Text(stringResource(R.string.edit_here)) }, {
-                isMenuOpen = false
-                onEditHere()
-            })
-            if (hasSamsungGallery) {
-                DropdownMenuItem({ Text(stringResource(R.string.edit_samsung)) }, {
-                    editElsewhere(
-                        { Intent(Intent.ACTION_VIEW).setDataAndType(it, "image/jpeg").setPackage(SAMSUNG_GALLERY) },
-                        R.string.edit_samsung_hint,
-                    )
-                })
-            }
-            DropdownMenuItem({ Text(stringResource(R.string.edit_other)) }, {
-                editElsewhere({ Intent.createChooser(Intent(Intent.ACTION_EDIT).setDataAndType(it, "image/jpeg")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION), null) }, null)
-            })
         }
     }
 }
@@ -477,10 +401,8 @@ private fun ShareButton(item: ViewerItem) {
     val type = remember(item) { item.saved?.mimeType ?: context.contentResolver.getType(item.uri) ?: "image/*" }
 
     Box {
-        IconButton({ if (type in WIDELY_SUPPORTED) context.share(item.uri, type) else isMenuOpen = true }, enabled = !isConverting) {
-            if (isConverting) CircularProgressIndicator(Modifier.size(24.dp))
-            else Icon(Icons.Default.Share, stringResource(R.string.share), tint = Color.White)
-        }
+        Tool(R.drawable.ic_share, R.string.share, enabled = !isConverting) { if (type in WIDELY_SUPPORTED) context.share(item.uri, type) else isMenuOpen = true }
+        if (isConverting) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp))
         DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.share_jpeg)) }, {
                 isMenuOpen = false

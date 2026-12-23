@@ -52,6 +52,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -234,6 +235,7 @@ fun VideoPlayer(uri: Uri, name: String?, others: List<ViewerItem>, onClose: () -
     var second by remember { mutableStateOf<ViewerItem?>(null) }
     var showsControls by remember { mutableStateOf(true) }
     var showsFacts by remember { mutableStateOf(false) }
+    var showsTools by rememberSaveable { mutableStateOf(false) }
     val facts by produceState<VideoFacts?>(null, uri) { value = readVideoFacts(context, uri) }
     val waveform by produceState<Waveform?>(null, uri) { value = readWaveform(context, uri) }
     val thumbnails by produceState(emptyList<Bitmap?>(), uri, facts != null) { facts?.let { known -> loadThumbnails(context, uri, known.durationMillis) { value = it } } }
@@ -280,7 +282,7 @@ fun VideoPlayer(uri: Uri, name: String?, others: List<ViewerItem>, onClose: () -
                 }
             }
         }
-        val room = if (showsControls && !isWide) Modifier.fillMaxSize().padding(bottom = CONTROLS_HEIGHT) else Modifier.fillMaxSize()
+        val room = if (showsControls && !isWide) Modifier.fillMaxSize().padding(bottom = if (showsTools) 390.dp else 210.dp) else Modifier.fillMaxSize()
         if (isWide) Row(room) { pictures(Modifier.weight(1f).fillMaxHeight()) } else Column(room) { pictures(Modifier.weight(1f).fillMaxWidth()) }
         if (state.hasFailed) Text(stringResource(R.string.video_failed), Modifier.align(Alignment.Center).padding(32.dp), color = Color.White)
         if (showsControls) {
@@ -293,7 +295,7 @@ fun VideoPlayer(uri: Uri, name: String?, others: List<ViewerItem>, onClose: () -
                 }) { Icon(painterResource(R.drawable.ic_camera), stringResource(R.string.video_frame), tint = Color.White) }
                 IconButton({ state.pause(); showsFacts = true }) { Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White) }
             }
-            Controls(state, facts, waveform, thumbnails, Modifier.align(Alignment.BottomCenter)) {
+            Controls(state, facts, waveform, thumbnails, showsTools, { showsTools = !showsTools }, Modifier.align(Alignment.BottomCenter)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
                     SPEEDS.forEach { speed -> FilterChip(state.speed == speed, { state.changeSpeed(speed) }, { Text(if (speed == speed.toInt().toFloat()) "${speed.toInt()}×" else "$speed×") }) }
                 }
@@ -327,10 +329,8 @@ fun VideoPlayer(uri: Uri, name: String?, others: List<ViewerItem>, onClose: () -
     if (showsFacts) FactsSheet(uri, name, facts?.groups.orEmpty()) { showsFacts = false }
 }
 
-private val CONTROLS_HEIGHT = 380.dp
-
 @Composable
-private fun Controls(state: VideoState, facts: VideoFacts?, waveform: Waveform?, thumbnails: List<Bitmap?>, modifier: Modifier, more: @Composable () -> Unit) = Column(
+private fun Controls(state: VideoState, facts: VideoFacts?, waveform: Waveform?, thumbnails: List<Bitmap?>, showsTools: Boolean, onTools: () -> Unit, modifier: Modifier, more: @Composable () -> Unit) = Column(
     // Touches between the buttons must not hide them.
     modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp),
 ) {
@@ -343,19 +343,26 @@ private fun Controls(state: VideoState, facts: VideoFacts?, waveform: Waveform?,
         if (waveform != null) Meters(left, right)
     }
     Timeline(state, waveform, thumbnails)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-        IconButton({ state.step(-1) }) { Icon(painterResource(R.drawable.ic_frame_back), stringResource(R.string.video_frame_back), tint = Color.White) }
-        FilledIconButton(state::toggle, Modifier.size(60.dp)) {
-            if (state.isPlaying) Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause), Modifier.size(30.dp))
-            else Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(34.dp))
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+            IconButton({ state.step(-1) }) { Icon(painterResource(R.drawable.ic_frame_back), stringResource(R.string.video_frame_back), tint = Color.White) }
+            FilledIconButton(state::toggle, Modifier.size(60.dp)) {
+                if (state.isPlaying) Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause), Modifier.size(30.dp))
+                else Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(34.dp))
+            }
+            IconButton({ state.step(1) }) { Icon(painterResource(R.drawable.ic_frame_forward), stringResource(R.string.video_frame_forward), tint = Color.White) }
         }
-        IconButton({ state.step(1) }) { Icon(painterResource(R.drawable.ic_frame_forward), stringResource(R.string.video_frame_forward), tint = Color.White) }
+        IconButton(onTools, Modifier.align(Alignment.CenterEnd)) {
+            Icon(painterResource(R.drawable.ic_monitor), stringResource(R.string.video_tools), tint = if (showsTools) MaterialTheme.colorScheme.primary else Color.White)
+        }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        JogWheel(state, Modifier.weight(1f))
-        Shuttle(state, Modifier.weight(1f))
+    if (showsTools) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+            JogWheel(state, Modifier.weight(1f))
+            Shuttle(state, Modifier.weight(1f))
+        }
+        more()
     }
-    more()
 }
 
 /** Minutes, seconds and hundredths. */

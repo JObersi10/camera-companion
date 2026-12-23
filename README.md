@@ -28,8 +28,8 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | Shoot | Log takes |
 |:---:|:---:|
 | [<img src="docs/images/remote.webp" alt="Live view with exposure settings below" width="300">](docs/images/remote.webp) | [<img src="docs/images/takes.webp" alt="Live view with timer, scene, take and coloured buttons below" width="300">](docs/images/takes.webp) |
-| **Edit** | **Select with one tap** |
-| [<img src="docs/images/editor.webp" alt="Photo editor with automatic changes and presets" width="300">](docs/images/editor.webp) | [<img src="docs/images/editor-subject.webp" alt="A hiker selected automatically and marked in red" width="300">](docs/images/editor-subject.webp) |
+| **Edit** | **Tap what you want to change** |
+| [<img src="docs/images/editor.webp" alt="Photo editor with automatic changes and presets" width="300">](docs/images/editor.webp) | [<img src="docs/images/editor-select.webp" alt="Cut-outs of the subject, the background and the sky to choose from" width="300">](docs/images/editor-select.webp) |
 
 <sub>Real screens of the app. The scene is drawn, so that nobody's photo is needed, and the app found the hiker by itself.</sub>
 
@@ -58,7 +58,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - A **video player** with jog wheel, shuttle, frame steps, loops, LUT, sound levels, timecode, and two takes side by side
 
 ### 🪄 Edit
-- **Auto**, or **select the subject, the sky, or anything you tap**, and blur the background
+- **Auto** with a strength you choose, and **tap anything in the photo to change only that**. The subject, the background and the sky are found by themselves
 - Curves, colour mixer, grading wheels, brush, gradients, control points, noise, perspective, LUTs and presets
 - **All shades of RAW and HIF are kept**, originals are never changed, and every step can be undone
 - Many photos at once, saved as JPEG, PNG or TIFF

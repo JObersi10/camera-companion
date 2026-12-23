@@ -6,12 +6,11 @@ import io.github.jobersi10.cameracompanion.edit.ColorGrade
 import io.github.jobersi10.cameracompanion.edit.CropFrame
 import io.github.jobersi10.cameracompanion.edit.HueChange
 import io.github.jobersi10.cameracompanion.edit.LocalEdit
+import io.github.jobersi10.cameracompanion.edit.automaticEdits
 import io.github.jobersi10.cameracompanion.edit.bitmapSource
 import io.github.jobersi10.cameracompanion.edit.deepSource
 import io.github.jobersi10.cameracompanion.edit.render
 import io.github.jobersi10.cameracompanion.media.DeepPhoto
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 
 enum class CropShape(val label: String, val ratio: Float) {
@@ -136,64 +135,7 @@ data class PhotoEdits(
         const val MAX_ANGLE = 15f
         private const val SHOULDER = 0.75f
 
-        /** Suggests light and colour from [pixels], ignoring the most extreme one percent. */
-        fun automatic(pixels: IntArray): PhotoEdits {
-            if (pixels.isEmpty()) return PhotoEdits()
-            val counts = IntArray(256)
-            var red = 0L
-            var green = 0L
-            var blue = 0L
-            var greys = 0
-            var strength = 0f
-            for (color in pixels) {
-                val r = color shr 16 and 0xff
-                val g = color shr 8 and 0xff
-                val b = color and 0xff
-                counts[(r * 54 + g * 183 + b * 19) shr 8]++
-                val high = maxOf(r, g, b)
-                val low = minOf(r, g, b)
-                strength += if (high == 0) 0f else (high - low).toFloat() / high
-                // Nearly grey surfaces show the colour of the light best.
-                if (high in 40..240 && (high - low) * 4 < high) {
-                    red += r
-                    green += g
-                    blue += b
-                    greys++
-                }
-            }
-            fun percentile(share: Float): Float {
-                var left = (pixels.size * share).toInt()
-                return counts.indexOfFirst { count -> left -= count; left < 0 }.coerceAtLeast(0) / 255f
-            }
-
-            val dark = percentile(0.01f)
-            val lowerQuarter = percentile(0.25f)
-            val middle = percentile(0.5f).coerceAtLeast(0.004f)
-            val upperQuarter = percentile(0.75f)
-            val bright = percentile(0.99f).coerceAtLeast(0.004f)
-            // Brightens towards a natural middle tone, but not so far that highlights are lost.
-            val wanted = kotlin.math.log2(TARGET_MIDDLE / middle)
-            val room = kotlin.math.log2(0.98f / bright)
-            val stops = if (wanted > 0) min(wanted, max(room, 0f)) else wanted / 2
-            // What exposure could not lift without losing highlights is left to the shadows.
-            val missing = if (wanted > 0) wanted - stops else 0f
-            val hasEnoughGreys = greys > pixels.size / 20
-            val balance = if (hasEnoughGreys) (red - blue).toFloat() / (red + blue) else 0f
-            val greenCast = if (hasEnoughGreys) green * 2f / (red + blue) - 1 else 0f
-            return PhotoEdits(
-                exposure = (stops / MAX_STOPS).coerceIn(-0.5f, 0.5f),
-                contrast = ((0.4f - (upperQuarter - lowerQuarter)) * 0.6f).coerceIn(0f, 0.25f),
-                shadows = (missing * 0.3f).coerceIn(0f, 0.6f),
-                highlights = if (bright > 0.97f && percentile(0.9f) > 0.9f) -0.35f else 0f,
-                blacks = (-(dark - 0.02f) * 5f).coerceIn(-0.8f, 0f),
-                whites = if (wanted <= 0 || bright > 0.95f) 0f else 0.2f,
-                // Only part of the cast is removed, because evening light should stay warm.
-                warmth = (-balance / 0.18f * 0.5f).coerceIn(-0.35f, 0.35f),
-                tint = (greenCast / 0.18f * 0.6f).coerceIn(-0.4f, 0.4f),
-                vibrance = ((0.35f - strength / pixels.size) * 0.8f).coerceIn(0f, 0.25f),
-            ).let { if (it.blacks > -0.02f) it.copy(blacks = 0f) else it }
-        }
-
-        private const val TARGET_MIDDLE = 0.44f
+        /** Suggests light and colour from [pixels]. */
+        fun automatic(pixels: IntArray): PhotoEdits = automaticEdits(pixels)
     }
 }
