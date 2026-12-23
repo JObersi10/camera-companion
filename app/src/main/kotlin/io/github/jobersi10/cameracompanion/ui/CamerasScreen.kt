@@ -76,6 +76,7 @@ import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.gopro.isGoPro
+import io.github.jobersi10.cameracompanion.internet
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.modelPicture
 import java.io.File
@@ -244,7 +245,9 @@ private fun CameraPicture(device: CameraDevice, model: String) {
     val file = remember(device.id) { File(context.filesDir, "camera-${device.id.filter(Char::isLetterOrDigit)}.png") }
     var changes by remember { mutableIntStateOf(0) }
     var isMenuOpen by remember { mutableStateOf(false) }
-    val photo by produceState<Bitmap?>(null, file, model, changes) {
+    // Asked again whenever the internet comes back, for example after leaving the camera's Wi-Fi.
+    val hasInternet by remember { internet(context) }.collectAsStateWithLifecycle(false)
+    val photo by produceState<Bitmap?>(null, file, model, changes, hasInternet) {
         val shown = file.takeIf { it.exists() } ?: modelPicture(context, model)
         value = shown?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path) } }
     }

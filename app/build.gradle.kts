@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.jobersi10.cameracompanion"
         minSdk = 31
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.15.1"
+        versionCode = 20
+        versionName = "0.15.2"
     }
     buildTypes {
         release {

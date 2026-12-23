@@ -1,17 +1,24 @@
 package io.github.jobersi10.cameracompanion
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Log
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONException
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
 
 private val MODEL = Regex("""\b(?:ILCE|ILME|ILCA|ZV|DSC|PXW|SLT)-[A-Z0-9]{1,12}\b""")
 
@@ -46,6 +53,23 @@ suspend fun modelPicture(context: Context, cameraName: String): File? = withCont
         null
     }
 }
+
+/** Whether the internet is reachable. Often it is not while the phone is on a camera's Wi-Fi. */
+fun internet(context: Context): Flow<Boolean> = callbackFlow {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            trySend(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+        }
+
+        override fun onLost(network: Network) {
+            trySend(false)
+        }
+    }
+    trySend(false)
+    connectivity.registerDefaultNetworkCallback(callback)
+    awaitClose { connectivity.unregisterNetworkCallback(callback) }
+}.distinctUntilChanged()
 
 private fun fetch(address: String): ByteArray {
     val connection = URL(address).openConnection() as HttpURLConnection

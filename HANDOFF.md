@@ -34,7 +34,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.15.1, newest first:
+Version 0.15.2, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
