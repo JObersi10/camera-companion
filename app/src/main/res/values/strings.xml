@@ -31,7 +31,7 @@
     <string name="step_joining_wifi">Joining the camera’s Wi-Fi. Android may ask you to confirm.</string>
     <string name="step_opening">Starting remote control…</string>
     <string name="reconnecting">Connection lost. Trying once to reconnect…</string>
-    <string name="failed_title">Not connected</string>
+    <string name="failed_title">Could not connect</string>
     <string name="failure_permission">Bluetooth permission is missing.</string>
     <string name="failure_bluetooth_off">Bluetooth is off.</string>
     <string name="failure_wifi_off">Wi-Fi is off on this phone.</string>
@@ -116,8 +116,8 @@
     <string name="mode_by_dial">The dial on the camera decides. Take over to pick a mode here.</string>
     <string name="mode_by_phone">This phone decides. The camera’s dial does nothing until you give control back.</string>
     <string name="mode_unavailable">The camera does not allow changing the mode right now.</string>
-    <string name="status_nearby">Not connected · Camera is nearby</string>
-    <string name="status_not_seen">Not connected · Camera not seen yet</string>
+    <string name="status_nearby">Camera nearby</string>
+    <string name="status_offline">Offline</string>
     <string name="select_photo">Select %1$s</string>
     <string name="edit_here">Edit here</string>
     <string name="edit_samsung">Edit in Samsung Gallery</string>
@@ -203,7 +203,7 @@
     <string name="import_raw_body">RAW, unless a photo has none</string>
     <string name="settings_gps">GPS tagging</string>
     <string name="gps_title">Add location to photos</string>
-    <string name="gps_body">Sends this phone’s position to your camera over Bluetooth while you shoot. It is not stored or sent anywhere else. Location linking must also be on in the camera’s menu.</string>
+    <string name="gps_body">Sends this phone’s position to your camera over Bluetooth while you shoot, without Wi-Fi. It is not stored or sent anywhere else. After restarting the phone or updating the app, open the app once to continue. Location linking must also be on in the camera’s menu.</string>
     <string name="gps_needs_camera">Connect your camera once on the Remote tab first.</string>
     <string name="gps_needs_permission">This needs Bluetooth and precise location access.</string>
     <string name="gps_waiting">Waiting for the camera</string>
@@ -278,7 +278,7 @@
     <string name="lut_refused">The camera did not accept this LUT.</string>
     <string name="channel_transfers">Import progress</string>
     <string name="channel_transfers_done">Finished imports</string>
-    <string name="transfer_done_body">Your photos are in the gallery.</string>
+    <string name="transfer_done_body">Your photos are in the Library tab.</string>
     <string name="transfer_failed_body">Open the app to try the missing ones again.</string>
     <string name="setup_summary">Date and time, Wi-Fi networks, LUTs</string>
     <string name="band_title">Camera Wi-Fi band</string>
@@ -367,4 +367,21 @@
     <string name="gimbal_visit_all">Visit all</string>
     <string name="gimbal_stop">Stop</string>
     <string name="gimbal_seconds">%1$d s</string>
+    <plurals name="heif_move_title">
+        <item quantity="one">%1$d HIF photo looks broken in your gallery</item>
+        <item quantity="other">%1$d HIF photos look broken in your gallery</item>
+    </plurals>
+    <string name="heif_move_body">Android cannot draw these files. Move them to Documents/Camera Companion, where galleries skip them. They stay visible here.</string>
+    <string name="heif_move">Move</string>
+    <string name="heif_move_failed">Some photos could not be moved. They are still where they were.</string>
+    <string name="status_reconnecting">Reconnecting…</string>
+    <string name="your_camera">Your camera</string>
+    <string name="other_cameras">Other cameras</string>
+    <string name="open_camera">Open</string>
+    <string name="location_off">Location off</string>
+    <string name="location_waiting">Location waits for the camera</string>
+    <string name="location_working">Adding location to photos</string>
+    <string name="camera_picture">Your camera</string>
+    <string name="camera_picture_change">Choose a photo</string>
+    <string name="camera_picture_reset">Use the drawing</string>
 </resources>

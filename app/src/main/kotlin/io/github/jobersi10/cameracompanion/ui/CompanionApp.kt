@@ -76,9 +76,13 @@ fun CompanionApp(
     var isSetupOpen by rememberSaveable { mutableStateOf(false) }
     val states = rememberSaveableStateHolder()
     val connection by camera.connection.collectAsStateWithLifecycle()
+    // The cameras page can be opened while a camera stays connected.
+    var isListOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(connection) { if (connection is ConnectionState.Connecting) isListOpen = false }
+    val isShooting = tab == Tab.Remote && connection is ConnectionState.Connected && !isListOpen
 
     // Always dark while shooting, so that the app does not distort how bright the picture looks.
-    val showsDark = isDark || (tab == Tab.Remote && connection is ConnectionState.Connected)
+    val showsDark = isDark || isShooting
     val activity = LocalActivity.current
     LaunchedEffect(activity, showsDark) {
         val window = activity?.window ?: return@LaunchedEffect
@@ -93,12 +97,17 @@ fun CompanionApp(
         if (isSetupOpen) SetupScreen(setup) { isSetupOpen = false } else BoxWithConstraints {
             val isWide = maxWidth > maxHeight
             // In landscape the live view gets the whole screen.
-            val showsNavigation = !(isWide && tab == Tab.Remote && connection is ConnectionState.Connected)
+            val showsNavigation = !(isWide && isShooting)
             BackHandler(enabled = tab != Tab.Remote) { tab = Tab.Remote }
             val content = @Composable {
                 states.SaveableStateProvider(tab) {
                     when (tab) {
-                        Tab.Remote -> RemoteTab(camera, connection)
+                        Tab.Remote ->
+                            if (connection == ConnectionState.Disconnected || isListOpen) {
+                                CamerasScreen(camera, connection) { isListOpen = false }
+                            } else {
+                                RemoteScreen(camera, connection) { isListOpen = true }
+                            }
                         Tab.Import -> ImportScreen(import)
                         Tab.Library -> LibraryScreen(library)
                         Tab.Settings -> SettingsScreen(library, camera) { isSetupOpen = true }
@@ -141,9 +150,4 @@ fun CompanionApp(
             PhotoViewer(openedPhotos.map { ViewerItem(it) }, startIndex = 0, onClose = onCloseOpened)
         }
     } }
-}
-
-@Composable
-private fun RemoteTab(viewModel: CameraViewModel, connection: ConnectionState) {
-    if (connection == ConnectionState.Disconnected) CamerasScreen(viewModel) else RemoteScreen(viewModel, connection)
 }

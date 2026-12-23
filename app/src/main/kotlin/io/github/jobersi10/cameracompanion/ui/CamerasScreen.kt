@@ -5,13 +5,22 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,10 +31,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -37,25 +49,40 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jobersi10.cameracompanion.GpsState
+import io.github.jobersi10.cameracompanion.GpsTaggingService
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
+import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.media.PhotoDecoder
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val bluetoothPermissions = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
 
@@ -64,7 +91,7 @@ private fun Context.hasBluetoothPermissions() =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CamerasScreen(viewModel: CameraViewModel) {
+fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit) {
     val context = LocalContext.current
     var isAllowed by remember { mutableStateOf(context.hasBluetoothPermissions()) }
     // The user may change the permission in system settings and come back.
@@ -81,7 +108,7 @@ fun CamerasScreen(viewModel: CameraViewModel) {
         },
     ) { insets ->
         if (isAllowed) {
-            CameraList(viewModel, insets)
+            CameraList(viewModel, connection, onOpen, insets)
         } else {
             CenteredList(insets) {
                 item { PermissionCard(onChanged = { isAllowed = context.hasBluetoothPermissions() }) }
@@ -90,20 +117,44 @@ fun CamerasScreen(viewModel: CameraViewModel) {
     }
 }
 
+/** What the user needs to know about a camera. The words never contradict each other. */
+private enum class CameraPresence(val text: Int) {
+    Connected(R.string.connected), Reconnecting(R.string.status_reconnecting),
+    Nearby(R.string.status_nearby), Offline(R.string.status_offline)
+}
+
 @Composable
-private fun CameraList(viewModel: CameraViewModel, insets: PaddingValues) {
+private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit, insets: PaddingValues) {
     val last by viewModel.lastCamera.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
-    val nearby = search.cameras.filter { it.id != last?.id }
+    val active = when (connection) {
+        is ConnectionState.Connected -> connection.device
+        is ConnectionState.Reconnecting -> connection.device
+        else -> null
+    }
+    val main = active ?: last
+    val nearby = search.cameras.filter { it.id != main?.id }
 
     CenteredList(insets) {
-        last?.let { device ->
-            item { SectionTitle(stringResource(R.string.last_camera)) }
-            item(key = device.id) { CameraCard(device, isProminent = true, isNearby = search.cameras.any { it.id == device.id }) { viewModel.connect(device) } }
+        main?.let { device ->
+            val presence = when {
+                connection is ConnectionState.Connected -> CameraPresence.Connected
+                active != null -> CameraPresence.Reconnecting
+                search.cameras.any { it.id == device.id } -> CameraPresence.Nearby
+                else -> CameraPresence.Offline
+            }
+            item { SectionTitle(stringResource(if (active == null) R.string.last_camera else R.string.your_camera)) }
+            item(key = device.id) {
+                MainCamera(
+                    device, presence,
+                    onConnect = { viewModel.connect(device) }, onDisconnect = viewModel::disconnect, onOpen = onOpen,
+                )
+            }
         }
-        item { SectionTitle(stringResource(R.string.nearby)) }
+        item { SectionTitle(stringResource(if (main == null) R.string.nearby else R.string.other_cameras)) }
+        // One camera at a time, so the others wait until this one is disconnected.
         items(nearby, key = { it.id }) { device ->
-            CameraCard(device, isProminent = false, isNearby = true) { viewModel.connect(device) }
+            CameraCard(device, canConnect = active == null && (device.isPaired || device.isReadyToPair)) { viewModel.connect(device) }
         }
         item {
             val failure = search.failure
@@ -140,14 +191,105 @@ private fun SectionTitle(text: String) = Text(
 )
 
 @Composable
-private fun CameraCard(device: CameraDevice, isProminent: Boolean, isNearby: Boolean, onConnect: () -> Unit) {
-    val canConnect = device.isPaired || device.isReadyToPair
-    val colors = if (isProminent) {
-        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-    } else {
-        CardDefaults.cardColors()
+private fun MainCamera(
+    device: CameraDevice, presence: CameraPresence, onConnect: () -> Unit, onDisconnect: () -> Unit, onOpen: () -> Unit,
+) {
+    val isActive = presence == CameraPresence.Connected || presence == CameraPresence.Reconnecting
+    Card(
+        cardModifier, shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CameraPicture(device.id)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(device.name, style = MaterialTheme.typography.headlineSmall)
+                    StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
+                    LocationLine()
+                }
+            }
+            if (isActive) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onOpen, Modifier.weight(1f)) { Text(stringResource(R.string.open_camera)) }
+                    FilledTonalButton(onDisconnect, Modifier.weight(1f)) { Text(stringResource(R.string.disconnect)) }
+                }
+            } else {
+                Button(onConnect, Modifier.fillMaxWidth()) { Text(stringResource(R.string.connect)) }
+            }
+        }
     }
-    Card(modifier = cardModifier, colors = colors) {
+}
+
+/** Says whether photos get a place, which works without being connected here. */
+@Composable
+private fun LocationLine() {
+    val state by GpsTaggingService.state.collectAsStateWithLifecycle()
+    val text = when (state) {
+        GpsState.Off -> R.string.location_off
+        GpsState.WaitingForCamera -> R.string.location_waiting
+        GpsState.WaitingForPosition -> R.string.gps_searching
+        GpsState.Sending -> R.string.location_working
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_location), null, Modifier.size(16.dp))
+        Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A drawing of a camera, or a photo of their own camera that the user picked. */
+@Composable
+private fun CameraPicture(id: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val file = remember(id) { File(context.filesDir, "camera-${id.filter(Char::isLetterOrDigit)}.jpg") }
+    var changes by remember { mutableIntStateOf(0) }
+    var isMenuOpen by remember { mutableStateOf(false) }
+    val photo by produceState<Bitmap?>(null, file, changes) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path) }
+    }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val picked = PhotoDecoder.decode(context, uri, PICTURE_SIZE)
+            if (picked == null) Toast.makeText(context, R.string.photo_unreadable, Toast.LENGTH_LONG).show()
+            else withContext(Dispatchers.IO) { file.outputStream().use { picked.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+            changes++
+        }
+    }
+    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    Box {
+        Box(
+            Modifier.size(88.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primary)
+                .clickable(onClickLabel = stringResource(R.string.camera_picture_change), role = Role.Button) {
+                    if (photo == null) pick() else isMenuOpen = true
+                },
+            Alignment.Center,
+        ) {
+            val own = photo
+            if (own != null) {
+                Image(own.asImageBitmap(), stringResource(R.string.camera_picture), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_camera_drawing), stringResource(R.string.camera_picture),
+                    Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+        DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+            DropdownMenuItem({ Text(stringResource(R.string.camera_picture_change)) }, { isMenuOpen = false; pick() })
+            DropdownMenuItem({ Text(stringResource(R.string.camera_picture_reset)) }, {
+                isMenuOpen = false
+                file.delete()
+                changes++
+            })
+        }
+    }
+}
+
+private const val PICTURE_SIZE = 512
+
+@Composable
+private fun CameraCard(device: CameraDevice, canConnect: Boolean, onConnect: () -> Unit) {
+    Card(cardModifier, shape = RoundedCornerShape(24.dp)) {
         Row(
             Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -156,18 +298,15 @@ private fun CameraCard(device: CameraDevice, isProminent: Boolean, isNearby: Boo
             Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
             Column(Modifier.weight(1f)) {
                 Text(device.name, style = MaterialTheme.typography.titleMedium)
-                val status = if (device.isReadyToPair) R.string.ready_to_pair else R.string.not_ready_to_pair
-                if (device.isPaired) {
-                    StatusLine(stringResource(if (isNearby) R.string.status_nearby else R.string.status_not_seen), isNearby)
-                } else {
-                    Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
+                val status = when {
+                    device.isPaired -> R.string.status_nearby
+                    device.isReadyToPair -> R.string.ready_to_pair
+                    else -> R.string.not_ready_to_pair
                 }
+                if (device.isPaired) StatusLine(stringResource(status), isGood = true)
+                else Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
             }
-            if (isProminent) {
-                Button(onConnect) { Text(stringResource(R.string.connect)) }
-            } else {
-                FilledTonalButton(onConnect, enabled = canConnect) { Text(stringResource(R.string.connect)) }
-            }
+            FilledTonalButton(onConnect, enabled = canConnect) { Text(stringResource(R.string.connect)) }
         }
     }
 }

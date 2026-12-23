@@ -12,7 +12,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
@@ -20,6 +23,7 @@ import io.github.jobersi10.cameracompanion.ui.CompanionApp
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
 import io.github.jobersi10.cameracompanion.ui.SetupViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val factory = viewModelFactory {
@@ -38,6 +42,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         openedPhotos = photosIn(intent)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { (application as CompanionApplication).cameras.resumeLocationTagging() }
+        }
         setContent {
             val theme by library.theme.collectAsStateWithLifecycle()
             val isDark = when (theme) {

@@ -16,7 +16,9 @@ import io.github.jobersi10.cameracompanion.Theme
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,6 +50,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setImportChoice(choice: ImportChoice) {
         viewModelScope.launch { repository.preferences.setImportChoice(choice) }
+    }
+
+    private val mutableHasMoveFailed = MutableStateFlow(false)
+    val hasMoveFailed = mutableHasMoveFailed.asStateFlow()
+
+    fun hideOlder(photos: List<SavedPhoto>) {
+        viewModelScope.launch { mutableHasMoveFailed.value = repository.photos.hideOlder(photos) > 0 }
     }
 
     fun delete(photo: SavedPhoto) {

@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -73,6 +74,7 @@ class VisualTracker {
     private var speedX = 0f
     private var speedY = 0f
     private var isLost = false
+    private var blurredFrames = 0
     private var scanStep = 0
 
     private val wanted = Spectrum().also { goal ->
@@ -99,6 +101,7 @@ class VisualTracker {
         target = chosen
         face = null
         isLost = false
+        blurredFrames = 0
         speedX = 0f
         speedY = 0f
         recent.clear()
@@ -174,8 +177,11 @@ class VisualTracker {
 
         val movedX = found.x - current.x
         val movedY = found.y - current.y
-        speedX = if (wasLost) 0f else speedX * 0.5f + movedX * 0.5f
-        speedY = if (wasLost) 0f else speedY * 0.5f + movedY * 0.5f
+        // Quick changes count at once. Small ones are evened out, because they are mostly noise.
+        val isQuick = hypot(movedX - speedX, movedY - speedY) > minOf(current.width, current.height) * 0.15f
+        val share = if (isQuick) 0.9f else 0.5f
+        speedX = if (wasLost) 0f else speedX * (1 - share) + movedX * share
+        speedY = if (wasLost) 0f else speedY * (1 - share) + movedY * share
         current.x = found.x
         current.y = found.y
         if (current.height * found.scale in MIN_SIZE..picture.height * 0.95f) {
@@ -185,7 +191,7 @@ class VisualTracker {
             current.height *= step
         }
         // At the edge, part of the view is not the subject, and learning that would lead astray.
-        if (visibleShare(picture, current) > 0.85f) {
+        if (visibleShare(picture, current) > 0.85f && !found.isBlurred) {
             val view = look(picture, current, 1f, 0f)
             learn(recent, view, LEARNING, keep = 1 - LEARNING)
             if (found.certainty > VERY_SURE) {
@@ -209,22 +215,59 @@ class VisualTracker {
             if (other.certainty > best.certainty * 1.03f) best = other
         }
         if (best.certainty < SURE) {
-            // It may have jumped further than one view shows, so look around before giving up.
-            for (row in -1..1) for (column in -1..1) if (row != 0 || column != 0) {
+            // It may have jumped further than one view shows, so look around before giving up. Colours rule
+            // out most of the places, so that this stays quick.
+            var hint: Match? = null
+            for (row in -REACH..REACH) for (column in -REACH..REACH) if (row != 0 || column != 0) {
                 val around = Target(
                     current.x + column * current.width, current.y + row * current.height, current.width, current.height,
                 )
+                if (colorMatch(picture, around) < usualColorMatch * 0.4f) continue
                 val other = match(recent, picture, around, 1f)
-                if (other.certainty > maxOf(best.certainty, VERY_SURE)) best = other
+                if (other.certainty > (hint?.certainty ?: HINT)) hint = other
             }
+            // Something far off is only believed after looking straight at it.
+            hint?.let { match(recent, picture, Target(it.x, it.y, current.width, current.height), 1f) }
+                ?.takeIf { it.certainty > maxOf(best.certainty, VERY_SURE) }?.let { best = it }
         }
-        if (best.certainty < SURE) return null
+        if (best.certainty < SURE) return followBlur(picture, expected)
+        blurredFrames = 0
         val place = Target(best.x, best.y, current.width, current.height)
         if (visibleShare(picture, place) < 0.5f) return null
         // Something else took its place if the colours changed at the same time as the shape.
         val hasOtherColors = colorMatch(picture, place) < usualColorMatch * 0.6f
         return best.takeUnless { hasOtherColors && best.certainty < VERY_SURE }
     }
+
+    /**
+     * Quick movements smear the shape away, but not the colours. For a few frames these are enough, as
+     * long as they stand out from what is around.
+     */
+    private fun followBlur(picture: TrackingPicture, expected: Target): Match? {
+        if (++blurredFrames > MAX_BLURRED) return null
+        var best: Target? = null
+        var bestMatch = usualColorMatch * 0.7f
+        for (row in -BLUR_STEPS..BLUR_STEPS) for (column in -BLUR_STEPS..BLUR_STEPS) {
+            val place = Target(
+                expected.x + column * expected.width / 4, expected.y + row * expected.height / 4, expected.width, expected.height,
+            )
+            if (visibleShare(picture, place) < 0.5f) continue
+            val match = colorMatch(picture, place)
+            if (match > bestMatch + 0.001f || match > bestMatch - 0.001f && best != null && distance(place, expected) < distance(best, expected)) {
+                best = place
+                bestMatch = maxOf(match, bestMatch)
+            }
+        }
+        val found = best ?: return null
+        val around = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1).map { (x, y) ->
+            Target(found.x + x * found.width * 1.5f, found.y + y * found.height * 1.5f, found.width, found.height)
+        }.filter { visibleShare(picture, it) > 0.5f }
+        // Similar colours next to it could be anything, for instance the wall behind.
+        if (around.isEmpty() || around.any { colorMatch(picture, it) > bestMatch * 0.75f }) return null
+        return Match(found.x, found.y, 1f, SURE, isBlurred = true)
+    }
+
+    private fun distance(a: Target, b: Target) = hypot(a.x - b.x, a.y - b.y)
 
     /** Colours rule out most places cheaply. Half of the picture is searched per frame to keep up with the camera. */
     private fun searchEverywhere(picture: TrackingPicture, current: Target): Match? {
@@ -279,7 +322,7 @@ class VisualTracker {
         return match
     }
 
-    private class Match(val x: Float, val y: Float, val scale: Float, val certainty: Float)
+    private class Match(val x: Float, val y: Float, val scale: Float, val certainty: Float, val isBlurred: Boolean = false)
 
     /** The peak shows where the subject went. How far it stands out shows whether it is the subject at all. */
     private fun match(filter: Filter, picture: TrackingPicture, around: Target, scale: Float): Match {
@@ -419,7 +462,12 @@ class VisualTracker {
         const val SLOW_LEARNING = 0.005f
         const val COLOR_SAMPLES = 24
         const val MIN_FACE_SIGHTINGS = 5
+        /** How many of its own sizes away a subject that jumped is looked for. */
+        const val REACH = 3
+        const val BLUR_STEPS = 6
+        const val MAX_BLURRED = 8
         const val CALM = 0.1f
+        const val HINT = 5f
         const val SURE = 7f
         const val VERY_SURE = 9f
 

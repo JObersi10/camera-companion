@@ -114,6 +114,35 @@ class VisualTrackerTest {
         }
     }
 
+    @Test
+    fun `finds a subject that jumps by more than twice its size between two frames`() {
+        val tracker = started()
+        repeat(3) { tracker.update(Scene().put(subject, 100f, 100f).picture()) }
+        assertNear(195f, 110f, tracker.update(Scene().put(subject, 195f, 110f).picture()), tolerance = 6f)
+    }
+
+    /** Smears the picture sideways, as a quick movement does while the camera exposes. */
+    private fun TrackingPicture.blurred(length: Int) = TrackingPicture(
+        width, height,
+        FloatArray(pixels.size) { i ->
+            val row = i / width
+            (-length / 2..length / 2).map { pixels[row * width + (i % width + it).coerceIn(0, width - 1)] }.average().toFloat()
+        },
+        colors,
+    )
+
+    @Test
+    fun `holds on while quick movement blurs the subject and is exact again afterwards`() {
+        val tracker = started(x = 60f)
+        repeat(3) { tracker.update(Scene().put(subject, 60f, 100f).picture()) }
+        for (step in 1..6) {
+            val x = 60f + step * 25
+            assertNear(x, 100f, tracker.update(Scene().put(subject, x, 100f).picture().blurred(36)), tolerance = 12f)
+        }
+        repeat(2) { tracker.update(Scene().put(subject, 214f, 100f).picture()) }
+        assertNear(214f, 100f, tracker.update(Scene().put(subject, 214f, 100f).picture()))
+    }
+
     private fun face(x: Float, y: Float) = FocusBox(BoxKind.Face, true, x / WIDTH, (y - 8) / HEIGHT, 14f / WIDTH, 14f / HEIGHT)
 
     @Test

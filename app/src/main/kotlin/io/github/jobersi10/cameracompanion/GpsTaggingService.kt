@@ -14,6 +14,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -44,13 +45,22 @@ class GpsTaggingService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_STOP || !hasPermissions(this)) {
+        if (intent?.action == ACTION_STOP) {
+            (application as CompanionApplication).cameras.setLocationTagging(false)
+            return START_NOT_STICKY
+        }
+        if (job != null) return START_STICKY
+        try {
+            show(GpsState.WaitingForCamera)
+        } catch (error: RuntimeException) {
+            // Android restarted the service in the background, where it may not use the location.
+            if (error !is SecurityException && error !is IllegalStateException) throw error
+            Log.w("GpsTagging", "Waiting until the app is opened", error)
             stopSelf()
             return START_NOT_STICKY
         }
-        show(GpsState.WaitingForCamera)
-        if (job == null) job = lifecycleScope.launch { run() }
-        return START_NOT_STICKY
+        if (hasPermissions(this)) job = lifecycleScope.launch { run() } else stopSelf()
+        return START_STICKY
     }
 
     /** The permission was checked when the service started. */

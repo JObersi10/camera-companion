@@ -34,10 +34,11 @@ fun GpsSetting() {
     val state by GpsTaggingService.state.collectAsStateWithLifecycle()
     val cameras = remember { (context.applicationContext as CompanionApplication).cameras }
     val lastCamera by cameras.lastCamera.collectAsStateWithLifecycle(null)
+    val isWanted by cameras.preferences.isLocationOn.collectAsStateWithLifecycle(false)
     var wasRefused by remember { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         wasRefused = !GpsTaggingService.hasPermissions(context)
-        if (!wasRefused) GpsTaggingService.start(context)
+        if (!wasRefused) cameras.setLocationTagging(true)
     }
     val isOn = state != GpsState.Off
 
@@ -45,8 +46,8 @@ fun GpsSetting() {
         Modifier.fillMaxWidth()
             .toggleable(isOn, enabled = isOn || lastCamera != null, role = Role.Switch) { turnOn ->
                 when {
-                    !turnOn -> GpsTaggingService.stop(context)
-                    GpsTaggingService.hasPermissions(context) -> GpsTaggingService.start(context)
+                    !turnOn -> cameras.setLocationTagging(false)
+                    GpsTaggingService.hasPermissions(context) -> cameras.setLocationTagging(true)
                     else -> request.launch(GpsTaggingService.permissions)
                 }
             }
@@ -58,7 +59,7 @@ fun GpsSetting() {
             val detail = when {
                 isOn -> state.text
                 lastCamera == null -> R.string.gps_needs_camera
-                wasRefused -> R.string.gps_needs_permission
+                wasRefused || isWanted && !GpsTaggingService.hasPermissions(context) -> R.string.gps_needs_permission
                 else -> R.string.gps_body
             }
             Text(

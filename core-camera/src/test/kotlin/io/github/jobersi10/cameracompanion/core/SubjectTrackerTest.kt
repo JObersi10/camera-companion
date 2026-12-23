@@ -37,8 +37,8 @@ class SubjectTrackerTest {
     @Test
     fun `starts gently, never exceeds the limit and brakes at once`() {
         tracker.maxSpeed = 0.3f
-        assertTrue(follow(box(0.95f), frames = 1).pan <= 0.2f)
-        assertEquals(0.3f, follow(box(0.95f)).pan)
+        assertTrue(follow(box(0.65f), frames = 1).pan <= 0.2f)
+        assertTrue(follow(box(0.69f)).pan in 0.2f..0.3f)
         assertEquals(0f, follow(box(0.8f), box(0.75f), frames = 3).let { follow(box(0.6f), box(0.52f)) }.tilt)
     }
 
@@ -131,5 +131,41 @@ class SubjectTrackerTest {
         val still = SubjectTracker().run { (0..9).map { follow(box(0.6f), 1_000L + it * 60) }.last().pan }
         val moving = SubjectTracker().run { (0..9).map { follow(box(0.51f + it * 0.01f), 1_000L + it * 60) }.last().pan }
         assertTrue("$moving should be above $still", moving > still)
+    }
+
+    @Test
+    fun `hurries beyond the chosen speed only when the subject is about to leave`() {
+        tracker.maxSpeed = 0.3f
+        assertTrue(follow(box(0.68f)).pan <= 0.3f)
+        assertTrue(follow(box(0.9f)).pan > 0.45f)
+    }
+
+    @Test
+    fun `something quick is pursued although it was never seen at the edge`() {
+        for (x in listOf(0.5f, 0.6f, 0.7f, 0.8f)) follow(box(x), frames = 1)
+        assertTrue(follow(frames = 3).pan > 0.5f)
+    }
+
+    /** A gimbal that turns up to two and a half picture widths per second, seen a sixth of a second late. */
+    private fun chase(speedOf: (Float) -> Float): List<Float> {
+        val tracker = SubjectTracker()
+        val seen = ArrayDeque(List(5) { 0.5f })
+        var subject = 0.5f
+        var aim = 0f
+        return (0 until 150).map { frame ->
+            subject += speedOf(frame / 30f) / 30
+            seen.addLast(subject - aim)
+            val x = seen.removeFirst()
+            val speed = tracker.follow(box(x).takeIf { x in 0f..1f }, 1_000L + frame * 33)
+            aim += speed.pan * 2.5f / 30
+            subject - aim
+        }
+    }
+
+    @Test
+    fun `keeps a runner in the picture and settles without swinging`() {
+        val places = chase { seconds -> if (seconds < 2) 1.2f else 0f }
+        assertTrue("$places", places.all { it in 0.05f..0.95f })
+        assertTrue("${places.takeLast(20)}", places.takeLast(20).all { it in 0.42f..0.58f })
     }
 }

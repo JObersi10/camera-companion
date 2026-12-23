@@ -112,6 +112,13 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         store.edit { it[CLOCK_SYNC] = isOn }
     }
 
+    /** Whether the user wants locations, also while the service that sends them is not running. */
+    val isLocationOn: Flow<Boolean> = store.data.map { it[LOCATION] == true }
+
+    suspend fun setLocation(isOn: Boolean) {
+        store.edit { it[LOCATION] = isOn }
+    }
+
     val theme: Flow<Theme> = store.data.map { saved ->
         Theme.entries.firstOrNull { it.name == saved[THEME] } ?: Theme.System
     }
@@ -162,6 +169,7 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
+        val LOCATION = booleanPreferencesKey("location")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")
     }

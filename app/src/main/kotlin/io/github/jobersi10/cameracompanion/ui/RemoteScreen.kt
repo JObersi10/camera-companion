@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,7 +106,10 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState) {
+fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList: () -> Unit) {
+    // Going back leaves a connected camera connected, but gives up an attempt that is still under way.
+    val goBack = if (state is ConnectionState.Connected) onOpenList else viewModel::disconnect
+    BackHandler(onBack = goBack)
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -131,9 +135,9 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState) {
                 },
                 actions = {
                     if (state is ConnectionState.Connected) StatusText(status)
-                    IconButton(viewModel::disconnect) {
-                        Icon(Icons.Default.Close, stringResource(R.string.disconnect))
-                    }
+                },
+                navigationIcon = {
+                    IconButton(goBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                 },
             )
         },
@@ -141,7 +145,7 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState) {
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             when (state) {
-                is ConnectionState.Connected -> Controls(viewModel, state, status)
+                is ConnectionState.Connected -> Controls(viewModel, state, status, goBack)
                 is ConnectionState.Failed -> Failure(state, viewModel)
                 else -> Progress(state, viewModel::disconnect)
             }
@@ -241,7 +245,7 @@ fun CenteredMessage(content: @Composable () -> Unit) = Column(
 ) { content() }
 
 @Composable
-private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus) {
+private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, onBack: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -275,11 +279,9 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                         StatusText(status)
-                        IconButton(viewModel::disconnect) {
-                            Icon(Icons.Default.Close, stringResource(R.string.disconnect))
-                        }
                     }
                     panel()
                     ShutterRow(viewModel, state, status, tracking.isOn) { areAccessoriesOpen = true }

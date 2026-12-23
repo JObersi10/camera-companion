@@ -473,6 +473,24 @@ class ScreensTest {
     }
 
     @Test
+    fun `going back keeps the camera connected and offers to disconnect`() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        org.robolectric.Shadows.shadowOf(application).grantPermissions(*GpsTaggingService.permissions)
+        connect()
+        show()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("Disconnect")
+        compose.onNodeWithText("Connected").assertExists()
+        assertTrue(client.state.value is ConnectionState.Connected)
+        save("cameras")
+        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithContentDescription("Back").assertExists()
+        client.state.value = ConnectionState.Disconnected
+        waitFor("Offline")
+        save("cameras-offline")
+    }
+
+    @Test
     fun `failure explains itself`() {
         client.state.value = ConnectionState.Failed(device, CameraFailure.CameraNotFound)
         show()

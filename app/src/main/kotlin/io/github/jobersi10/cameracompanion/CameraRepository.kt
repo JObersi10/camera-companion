@@ -87,6 +87,22 @@ class CameraRepository(
         }
     }
 
+    fun setLocationTagging(isOn: Boolean) {
+        scope.launch { preferences.setLocation(isOn) }
+        if (isOn) GpsTaggingService.start(context) else GpsTaggingService.stop(context)
+    }
+
+    /**
+     * An update of the app, a restart of the phone or Android itself may have ended the service. Android
+     * lets it use the location again only once the app is on screen.
+     */
+    suspend fun resumeLocationTagging() {
+        val isWanted = preferences.isLocationOn.first() && lastCamera.first() != null
+        if (isWanted && GpsTaggingService.state.value == GpsState.Off && GpsTaggingService.hasPermissions(context)) {
+            GpsTaggingService.start(context)
+        }
+    }
+
     fun connect(device: CameraDevice) {
         client.connect(device)
         ContextCompat.startForegroundService(context, Intent(context, ConnectionService::class.java))
