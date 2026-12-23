@@ -12,7 +12,6 @@ import android.util.Log
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.OpenHand
-import io.github.jobersi10.cameracompanion.gestures.ThingMask
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -113,44 +112,4 @@ class Contrast {
         const val ENOUGH = 170f
         const val SHARE = 0.05f
     }
-}
-
-/**
- * The box around the thing at [x] and [y] in a [mask] of how much each place belongs to it. Null if it is too small
- * or fills the picture, which mostly means that the background was hit.
- */
-internal fun boxOf(mask: ThingMask, x: Float, y: Float): FocusBox? {
-    val start = (y * mask.height).toInt().coerceIn(0, mask.height - 1) * mask.width + (x * mask.width).toInt().coerceIn(0, mask.width - 1)
-    if (mask.values[start] < 0.5f) return null
-    val seen = BooleanArray(mask.values.size)
-    val open = IntArray(mask.values.size)
-    var count = 1
-    open[0] = start
-    seen[start] = true
-    var left = mask.width
-    var right = 0
-    var top = mask.height
-    var bottom = 0
-    while (count > 0) {
-        val at = open[--count]
-        val column = at % mask.width
-        val row = at / mask.width
-        left = min(left, column)
-        right = max(right, column)
-        top = min(top, row)
-        bottom = max(bottom, row)
-        fun visit(next: Int, isInside: Boolean) {
-            if (!isInside || seen[next] || mask.values[next] < 0.5f) return
-            seen[next] = true
-            open[count++] = next
-        }
-        visit(at - 1, column > 0)
-        visit(at + 1, column < mask.width - 1)
-        visit(at - mask.width, row > 0)
-        visit(at + mask.width, row < mask.height - 1)
-    }
-    val width = (right - left + 1f) / mask.width
-    val height = (bottom - top + 1f) / mask.height
-    if (height < 0.05f || width < 0.03f || height > 0.9f && width > 0.6f) return null
-    return FocusBox(BoxKind.Tracking, false, (left + right + 1f) / 2 / mask.width, (top + bottom + 1f) / 2 / mask.height, width, height)
 }

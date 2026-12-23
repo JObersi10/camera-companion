@@ -14,6 +14,7 @@ What changed for people who use the app. Technical details are in the
 - Shutter count and the real lens of newer Sony cameras in the photo details, and a button that shows the place on a map
 - Accessories and zoom in full screen
 - Following ends when the gimbal is centred
+- A setting that keeps following locked on its subject, on by default
 - Importing new photos without opening the app, by a button in the notification or by itself
 - The newest test build as `cc-debug.apk`, to download without a GitHub account
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
@@ -24,7 +25,9 @@ What changed for people who use the app. Technical details are in the
 - A setting that is only on or off switches when it is tapped again
 - Photo details are sorted and only show what means something
 - Raised hands are found further away, in Log pictures, and with cameras that do not report faces
-- Following keeps to what was tapped instead of jumping to other things, also in Log
+- Three ways to find the subject: the camera's focus, this phone by shape and colour as before 0.19, or a neural network as an experiment
+- A lost subject is only followed again after it was recognised several times, and white or grey things are not taken for it so easily
+- The gimbal follows more gently, and never faster than chosen
 - New logo
 - GPS runs every 20 seconds while walking instead of every 5, and not at all while standing still. The Bluetooth connection for it saves battery too
 - The location notification stays while a camera is connected, and for 15 minutes after that
@@ -33,6 +36,8 @@ What changed for people who use the app. Technical details are in the
 - One calm slider at a time in the editor
 
 ### Fixed
+- Raised hands and selecting by a tap never worked in release builds, because R8 broke MediaPipe
+- After losing its subject, the gimbal could turn on at nearly full speed and tip the camera over
 - Sending locations kept the phone awake all day, also while the camera was off
 - Touching the navigation bar threw edits away
 - Opening the details of a photo closed the app

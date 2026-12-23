@@ -807,4 +807,10 @@
     <string name="gimbal_path_map">Map with %1$d places</string>
     <string name="facts_map">Show on map</string>
     <string name="facts_no_map">There is no maps app on this phone.</string>
+    <string name="gimbal_remembered">Paired before, not seen nearby. To remove it, forget it in your phone’s Bluetooth settings.</string>
+    <string name="settings_following">Following with a gimbal</string>
+    <string name="subject_lock">Stay locked on the subject</string>
+    <string name="subject_lock_body">If the subject disappears, the gimbal waits for it and does not follow something similar. Others who raise a hand are ignored. To follow something else, tap it. Turn this off if the subject is lost too often.</string>
+    <string name="tracking_network">AI (experimental)</string>
+    <string name="tracking_network_body">A neural network on this phone. Copes better with turning, but may jump to something else.</string>
 </resources>

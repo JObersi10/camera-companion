@@ -169,7 +169,7 @@ private fun GimbalPicker(viewModel: CameraViewModel, isSearching: Boolean) {
             Column(Modifier.padding(16.dp)) {
                 Text(device.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    stringResource(if (device.isKnownToWork) R.string.gimbal_tap_connect else R.string.gimbal_untested),
+                    stringResource(if (!device.isNearby) R.string.gimbal_remembered else if (device.isKnownToWork) R.string.gimbal_tap_connect else R.string.gimbal_untested),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -229,11 +229,19 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         Text(stringResource(R.string.tracking_source), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TrackingSource.entries.forEach { source ->
-                val title = if (source == TrackingSource.Phone) R.string.tracking_phone else R.string.tracking_camera
+                val title = when (source) {
+                    TrackingSource.Camera -> R.string.tracking_camera
+                    TrackingSource.Phone -> R.string.tracking_phone
+                    TrackingSource.Network -> R.string.tracking_network
+                }
                 FilterChip(tracking.source == source, { viewModel.setTrackingSource(source) }, { Text(stringResource(title)) })
             }
         }
-        val body = if (tracking.source == TrackingSource.Phone) R.string.tracking_phone_body else R.string.tracking_camera_body
+        val body = when (tracking.source) {
+            TrackingSource.Camera -> R.string.tracking_camera_body
+            TrackingSource.Phone -> R.string.tracking_phone_body
+            TrackingSource.Network -> R.string.tracking_network_body
+        }
         Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -22,9 +22,9 @@ class SubjectTrackerTest {
 
     @Test
     fun `turns towards the subject and rests once it is framed`() {
-        assertTrue(follow(box(0.8f)).pan > 0.3f)
-        assertTrue(follow(box(0.6f)).pan < 0.15f)
-        assertEquals(GimbalSpeed.Stop, follow(box(0.52f)))
+        assertTrue(follow(box(0.8f)).pan > 0.03f)
+        val framed = SubjectTracker()
+        repeat(10) { assertEquals(GimbalSpeed.Stop, framed.update(listOf(box(0.52f)), 1_000L + it * 33)) }
     }
 
     @Test
@@ -38,7 +38,7 @@ class SubjectTrackerTest {
     fun `starts gently, never exceeds the limit and brakes at once`() {
         tracker.maxSpeed = 0.3f
         assertTrue(follow(box(0.65f), frames = 1).pan <= 0.2f)
-        assertTrue(follow(box(0.69f)).pan in 0.2f..0.3f)
+        assertTrue(follow(box(0.69f)).pan in 0.02f..0.3f)
         assertEquals(0f, follow(box(0.8f), box(0.75f), frames = 3).let { follow(box(0.6f), box(0.52f)) }.tilt)
     }
 
@@ -114,7 +114,7 @@ class SubjectTrackerTest {
     @Test
     fun `a subject that walks out of the picture is pursued for a moment only`() {
         for (x in listOf(0.7f, 0.76f, 0.82f, 0.88f, 0.93f)) follow(box(x), frames = 1)
-        repeat(20) { assertTrue(follow(frames = 1).pan > 0.3f) }
+        repeat(12) { assertTrue(follow(frames = 1).pan > 0.3f) }
         assertEquals(GimbalSpeed.Stop, follow(frames = 10))
         // Seen again in time, it is followed as before.
         assertTrue(follow(box(0.8f)).pan > 0f)
@@ -134,73 +134,58 @@ class SubjectTrackerTest {
     }
 
     @Test
-    fun `hurries beyond the chosen speed only when the subject is about to leave`() {
+    fun `never turns faster than chosen, not even when the subject is about to leave or gone`() {
         tracker.maxSpeed = 0.3f
         assertTrue(follow(box(0.68f)).pan <= 0.3f)
-        assertTrue(follow(box(0.9f)).pan > 0.45f)
+        follow(box(0.82f, 0.35f))
+        assertTrue(follow(box(0.94f, 0.18f), frames = 30).pan in 0.1f..0.3f)
+        val lost = follow(frames = 3)
+        assertTrue("$lost", lost.pan <= 0.3f && lost.tilt <= 0.13f)
     }
 
     @Test
     fun `something quick is pursued although it was never seen at the edge`() {
         for (x in listOf(0.5f, 0.6f, 0.7f, 0.8f)) follow(box(x), frames = 1)
-        assertTrue(follow(frames = 3).pan > 0.5f)
+        assertTrue(follow(frames = 3).pan > 0.3f)
     }
 
-    /** A gimbal that turns up to two and a half picture widths per second, seen a sixth of a second late. */
-    private fun chase(speedOf: (Float) -> Float): List<Float> {
-        val tracker = SubjectTracker()
-        val seen = ArrayDeque(List(5) { 0.5f })
-        var subject = 0.5f
+    /** A gimbal that turns up to [width] pictures a second, seen [late] seconds ago at 30 pictures a second, as over Wi-Fi. */
+    private fun chase(width: Float = 2.5f, late: Float = 0.5f, limit: Float = 0.28f, from: Float = 0.5f, seconds: Int = 12, speedOf: (Float) -> Float = { 0f }): List<Float> {
+        val tracker = SubjectTracker().apply { maxSpeed = limit }
+        val seen = ArrayDeque(List((late * 30).toInt()) { from })
+        var subject = from
         var aim = 0f
-        return (0 until 150).map { frame ->
+        return (0 until seconds * 30).map { frame ->
             subject += speedOf(frame / 30f) / 30
             seen.addLast(subject - aim)
             val x = seen.removeFirst()
             val speed = tracker.follow(box(x).takeIf { x in 0f..1f }, 1_000L + frame * 33)
-            aim += speed.pan * 2.5f / 30
+            aim += speed.pan * width / 30
             subject - aim
         }
     }
 
     @Test
-    fun `keeps a runner in the picture and settles without swinging`() {
-        val places = chase { seconds -> if (seconds < 2) 1.2f else 0f }
+    fun `keeps somebody who walks by in the picture and settles without swinging`() {
+        val places = chase { seconds -> if (seconds < 4) 0.35f else 0f }
         assertTrue("$places", places.all { it in 0.05f..0.95f })
-        assertTrue("${places.takeLast(20)}", places.takeLast(20).all { it in 0.42f..0.58f })
-    }
-
-    /**
-     * A still subject, seen [late] frames of 60 ms ago, by a gimbal that turns [width] pictures a second. Returns how far
-     * it swings in the first and in the last five seconds of a minute.
-     */
-    private fun swing(width: Float, late: Int, tracker: SubjectTracker = SubjectTracker()): Pair<Float, Float> {
-        var place = 0.8f
-        val seen = ArrayDeque(List(late + 1) { place })
-        val places = (0 until 1_000).map { frame ->
-            seen += place
-            val speed = tracker.follow(box(0.5f, seen.removeFirst()), 1_000L + frame * 60)
-            place = (place + speed.tilt * width * 0.06f).coerceIn(0f, 1f)
-            place
-        }
-        fun List<Float>.width() = max() - min()
-        return places.subList(20, 103).width() to places.takeLast(83).width()
+        assertTrue("${places.takeLast(20)}", places.takeLast(20).all { it in 0.4f..0.6f })
     }
 
     @Test
-    fun `with a long lens it stops swinging by itself`() {
-        assertTrue("a short lens is calm from the start", swing(width = 2.5f, late = 3).second < 0.03f)
-        for (width in listOf(6f, 10f, 16f)) for (late in listOf(3, 5)) {
-            val (first, last) = swing(width, late)
-            assertTrue("$width, $late: from $first to $last", last < 0.09f)
+    fun `turns to a subject at the side in one calm move, although the picture is late`() {
+        for (limit in listOf(0.12f, 0.28f, 0.6f)) {
+            val places = chase(limit = limit, from = 0.85f)
+            assertTrue("$limit goes too far, to ${places.min()}", places.min() > 0.4f)
+            assertTrue("$limit ends at ${places.last()}", places.last() in 0.42f..0.58f)
         }
     }
 
     @Test
-    fun `it keeps its full force where nothing swings`() {
-        val tracker = SubjectTracker()
-        swing(width = 2.5f, late = 1, tracker)
-        assertEquals(1f to 1f, tracker.force)
-        swing(width = 10f, late = 4, tracker)
-        assertTrue(tracker.force.second < 0.7f && tracker.force.first == 1f)
+    fun `with a long lens it calms down within seconds`() {
+        for (width in listOf(5f, 8f)) {
+            val places = chase(width = width, from = 0.8f, seconds = 20)
+            assertTrue("$width still swings from ${places.takeLast(150).min()} to ${places.takeLast(150).max()}", places.takeLast(150).run { max() - min() } < 0.15f)
+        }
     }
 }

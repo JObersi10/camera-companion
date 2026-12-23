@@ -5,7 +5,6 @@ import android.graphics.Color
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.OpenHand
-import io.github.jobersi10.cameracompanion.gestures.ThingMask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,17 +50,6 @@ class HandsNearTest {
         assertTrue(Color.red(flat.getPixel(3, 50)) < 40 && Color.red(flat.getPixel(196, 50)) > 210)
         val normal = picture(5, 250)
         assertEquals(normal, Contrast().of(normal))
-    }
-
-    @Test
-    fun `what was tapped gets its own box, without other things and without the background`() {
-        val mask = ThingMask(100, 50, FloatArray(5_000) { i -> if (i % 100 in 40..59 && i / 100 in 10..39 || i % 100 in 90..95 && i / 100 in 5..20) 0.9f else 0.1f })
-        val box = boxOf(mask, 0.5f, 0.5f)!!
-        assertEquals(0.2f, box.width, 0.001f)
-        assertEquals(0.6f, box.height, 0.001f)
-        assertEquals(0.5f, box.centerX, 0.001f)
-        assertNull(boxOf(mask, 0.2f, 0.5f))
-        assertNull(boxOf(ThingMask(100, 50, FloatArray(5_000) { 1f }), 0.5f, 0.5f))
     }
 
     @Test

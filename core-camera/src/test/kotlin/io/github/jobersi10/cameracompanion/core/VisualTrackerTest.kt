@@ -85,28 +85,6 @@ class VisualTrackerTest {
         assertEquals(64f, box!!.height * HEIGHT, 12f)
     }
 
-    private fun seen(x: Float, y: Float, size: Float = 40f, certainty: Float = 0.8f) =
-        SeenSubject(FocusBox(BoxKind.Tracking, true, x / WIDTH, y / HEIGHT, size / WIDTH, size / HEIGHT), certainty)
-
-    @Test
-    fun `believes a neural network when the shape has changed beyond recognition`() {
-        val tracker = started()
-        val sameColors = Texture(seed = 77, hue = 0)
-        for (step in 1..20) {
-            val x = 100f + step * 4
-            assertNear(x, 100f, tracker.update(Scene().put(sameColors, x, 100f, 50f).picture(), seen = seen(x, 100f, 50f)))
-        }
-        assertEquals(50f, tracker.update(Scene().put(sameColors, 180f, 100f, 50f).picture(), seen = seen(180f, 100f, 50f))!!.width * WIDTH, 5f)
-    }
-
-    @Test
-    fun `does not believe it when the colours belong to something else, or when it is unsure`() {
-        val tracker = started()
-        val scene = { Scene().put(subject, 100f, 100f).put(other, 200f, 100f).picture() }
-        assertNear(100f, 100f, tracker.update(scene(), seen = seen(200f, 100f)))
-        assertNear(100f, 100f, tracker.update(scene(), seen = seen(130f, 100f, certainty = 0.1f)))
-    }
-
     @Test
     fun `reports a hidden subject as lost, ignores others and finds it again`() {
         val tracker = started()

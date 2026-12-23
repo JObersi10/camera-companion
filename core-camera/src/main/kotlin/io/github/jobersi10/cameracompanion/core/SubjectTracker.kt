@@ -32,13 +32,11 @@ class SubjectTracker {
     private var isChosen = false
     private var isWaiting = false
     private var speed = GimbalSpeed.Stop
-    private val across = Distance()
-    private val down = Distance()
-    private val panForce = Force()
-    private val tiltForce = Force()
+    private val panAxis = DelayedAxis()
+    private val tiltAxis = DelayedAxis()
 
-    /** How much of its force the gimbal uses for pan and tilt, from 0 to 1. Less than 1 means that it had begun to swing. */
-    val force get() = panForce.value to tiltForce.value
+    /** What was learned about the gimbal and the lens, for the log. */
+    val learned get() = "%.1f/%.2f s %.1f/%.2f s".format(java.util.Locale.ROOT, panAxis.reach, panAxis.delay, tiltAxis.reach, tiltAxis.delay)
     private var velocityX = 0f
     private var velocityY = 0f
     private var still: Framing? = null
@@ -68,6 +66,8 @@ class SubjectTracker {
         isWaiting = false
         lastSeenMillis = 0
         speed = GimbalSpeed.Stop
+        panAxis.forgetSubject()
+        tiltAxis.forgetSubject()
         velocityX = 0f
         velocityY = 0f
     }
@@ -92,18 +92,24 @@ class SubjectTracker {
                 // Whatever turns up later is probably something else, so the user has to choose again.
                 if (lastSeenMillis != 0L && missingMillis > GIVE_UP_MILLIS) isWaiting = true
             }
+            remember(nowMillis)
             return speed
         }
         updateVelocity(found, nowMillis)
         subject = found
         position = Framing(found.centerX, found.centerY)
         lastSeenMillis = nowMillis
-        // Aiming at where the subject will be makes up for the delay of the picture.
         speed = GimbalSpeed(
-            pan = approach(speed.pan, speedFor(found.centerX - framing.x, velocityX, across.urgency(found.centerX - framing.x, nowMillis), panForce.update(found.centerX - framing.x, nowMillis))),
-            tilt = approach(speed.tilt, speedFor(framing.y - found.centerY, -velocityY, down.urgency(framing.y - found.centerY, nowMillis), tiltForce.update(framing.y - found.centerY, nowMillis))),
+            pan = panAxis.speedFor(found.centerX - framing.x, maxSpeed, nowMillis),
+            tilt = tiltAxis.speedFor(framing.y - found.centerY, maxSpeed, nowMillis),
         )
+        remember(nowMillis)
         return speed
+    }
+
+    private fun remember(nowMillis: Long) {
+        panAxis.order(speed.pan, nowMillis)
+        tiltAxis.order(speed.tilt, nowMillis)
     }
 
     private fun updateVelocity(found: FocusBox, nowMillis: Long) {
@@ -134,8 +140,9 @@ class SubjectTracker {
         val tilt = -direction(last.centerY, last.height, velocityY)
         // A subject that fills the picture touches the edge without leaving.
         if (last.width > 0.7f || last.height > 0.8f && pan == 0f || pan == 0f && tilt == 0f) return null
-        val pace = min(min(1f, maxSpeed * (1 + HURRY)), PURSUIT_SPEED + max(abs(velocityX), abs(velocityY)) * 0.3f)
-        return GimbalSpeed(pan * pace, if (last.height > 0.8f) 0f else tilt * pace)
+        // Nobody sees where it goes meanwhile. Up and down it could turn the camera over.
+        val pace = min(maxSpeed, PURSUIT_SPEED)
+        return GimbalSpeed(pan * pace, if (last.height > 0.8f) 0f else tilt * pace * 0.4f)
     }
 
     /** What the camera tracks itself is the most reliable, then faces, then where it found focus. */
@@ -192,95 +199,19 @@ class SubjectTracker {
     private fun contains(box: FocusBox, point: Framing) =
         abs(box.centerX - point.x) <= box.width / 2 && abs(box.centerY - point.y) <= box.height / 2
 
-    /** Small errors are ignored, because constant tiny corrections look worse than a slight offset. */
-    private fun speedFor(distance: Float, velocity: Float, urgency: Float, force: Float): Float {
-        val error = if (abs(distance) <= DEAD_ZONE && abs(velocity) < SLOW) 0f else distance + velocity * LOOK_AHEAD_SECONDS
-        val beyond = abs(error) - DEAD_ZONE
-        if (beyond <= 0) return 0f
-        // The chosen speed is for calm movements. Before losing the subject, the gimbal may go faster.
-        val hurry = 1 + urgency * HURRY * force
-        return (beyond * GAIN * hurry * force).coerceAtMost(min(1f, maxSpeed * hurry) * force) * if (error > 0) 1 else -1
-    }
-
-    /** Knows for how long the subject has been far off on the same side, which means the gimbal is too slow for it. */
-    private class Distance {
-        private var side = 0
-        private var sinceMillis = 0L
-
-        /** From 0 when all is calm to 1 when it is time to hurry. */
-        fun urgency(distance: Float, nowMillis: Long): Float {
-            val now = if (distance > FAR) 1 else if (distance < -FAR) -1 else 0
-            if (now != side) {
-                side = now
-                sinceMillis = nowMillis
-            }
-            return if (now == 0) 0f else ((nowMillis - sinceMillis - PATIENCE_MILLIS).toFloat() / HURRY_MILLIS).coerceIn(0f, 1f)
-        }
-    }
-
-    /**
-     * Notices when the gimbal swings around its aim, and takes back its force until that stops. With a long lens, or when
-     * the picture arrives late, the same turn is much too large. It stays that way for the next subject, because the lens does too.
-     */
-    private class Force {
-        var value = 1f
-            private set
-        private var side = 0
-        private var lastMillis = 0L
-        private val changes = ArrayDeque<Long>()
-
-        fun update(distance: Float, nowMillis: Long): Float {
-            if (lastMillis != 0L) value = min(1f, value + (nowMillis - lastMillis).coerceIn(0, 1_000) / 1000f * RECOVERY)
-            lastMillis = nowMillis
-            val now = if (distance > SWING_SIZE) 1 else if (distance < -SWING_SIZE) -1 else side
-            if (now != side) {
-                if (side != 0) changes += nowMillis
-                side = now
-            }
-            while (changes.isNotEmpty() && nowMillis - changes.first() > SWING_MILLIS) changes.removeFirst()
-            if (changes.size >= SWINGS) {
-                value = max(LEAST_FORCE, value * 0.6f)
-                changes.clear()
-            }
-            return value
-        }
-    }
-
-    /** Speeds up gently for a smooth picture, but brakes at once. */
-    private fun approach(from: Float, to: Float): Float {
-        val isBraking = to == 0f || from * to < 0 || abs(to) < abs(from)
-        return if (isBraking) to else from + (to - from).coerceIn(-MAX_STEP, MAX_STEP)
-    }
-
     private companion object {
-        const val DEAD_ZONE = 0.04f
-        /** Tried against a simulated gimbal that is seen up to a quarter of a second late. More makes it swing. */
-        const val GAIN = 1.8f
-        const val MAX_STEP = 0.2f
-        const val SWING_MILLIS = 5_000L
-        const val SWINGS = 3
-        const val SWING_SIZE = 0.07f
-        const val LEAST_FORCE = 0.08f
-
-        /** Per second. */
-        const val RECOVERY = 0.004f
-        const val HURRY = 0.7f
-        const val FAR = 0.2f
-        const val PATIENCE_MILLIS = 100L
-        const val HURRY_MILLIS = 200L
         const val EXIT_SECONDS = 0.2f
-        const val LOOK_AHEAD_SECONDS = 0.15f
         const val SLOW = 0.1f
         const val EDGE = 0.06f
-        const val PURSUE_MILLIS = 1_500L
-        const val PURSUIT_SPEED = 0.5f
+        const val PURSUE_MILLIS = 800L
+        const val PURSUIT_SPEED = 0.4f
         const val MAX_JUMP = 0.25f
         const val LOST_MILLIS = 500L
         const val GIVE_UP_MILLIS = 3_000L
 
         /** Focus spread over this much of the picture is not on one subject. */
         const val BROAD = 0.45f
-        const val CLEAR_SPEED = 0.1f
+        const val CLEAR_SPEED = 0.03f
         const val SAME_PLACE = 0.004f
         const val FIXED_MILLIS = 1_000L
     }

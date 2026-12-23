@@ -10,8 +10,10 @@ import android.graphics.Rect
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
-import io.github.jobersi10.cameracompanion.core.SeenSubject
 import java.io.IOException
+
+/** What the network took for the subject. [certainty] runs from 0 to 1. */
+data class SeenSubject(val box: FocusBox, val certainty: Float)
 
 /** Follows a subject in the live view with [VitTracker]. On phones that cannot run it, it sees nothing. */
 class SubjectFinder(private val context: Context) {

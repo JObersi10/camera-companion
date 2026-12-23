@@ -186,6 +186,13 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[VOLUME_KEYS] = keys.name }
     }
 
+    /** Whether following rather waits for its subject than takes something similar. */
+    val isSubjectLocked: Flow<Boolean> = store.data.map { it[SUBJECT_LOCK] != false }
+
+    suspend fun setSubjectLocked(isOn: Boolean) {
+        store.edit { it[SUBJECT_LOCK] = isOn }
+    }
+
     val isRaisedHandOn: Flow<Boolean> = store.data.map { it[RAISED_HAND] == true }
 
     suspend fun setRaisedHand(isOn: Boolean) {
@@ -279,6 +286,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val SAVING = booleanPreferencesKey("monitor_saving")
         val FAVOURITES = stringSetPreferencesKey("favourites")
         val REJECTED = stringSetPreferencesKey("rejected")
+        val SUBJECT_LOCK = booleanPreferencesKey("subject_lock")
         val LEAVE_MODE = stringPreferencesKey("leave_mode")
         val VOLUME_KEYS = stringPreferencesKey("volume_keys")
         val LUT = stringPreferencesKey("monitor_lut")

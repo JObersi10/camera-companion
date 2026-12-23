@@ -15,6 +15,7 @@ import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
+import io.github.jobersi10.cameracompanion.core.with
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -188,10 +189,10 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
     private suspend fun scan(adapter: BluetoothAdapter) {
         val scanner = adapter.bluetoothLeScanner ?: return
         // A gimbal that is paired may no longer announce itself.
-        adapter.bondedDevices.forEach { add(it, it.name) }
+        adapter.bondedDevices.forEach { add(it, it.name, isNearby = false) }
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) =
-                add(result.device, result.scanRecord?.deviceName ?: result.device.name)
+                add(result.device, result.scanRecord?.deviceName ?: result.device.name, isNearby = true)
         }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(null, settings, callback)
@@ -202,10 +203,10 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
-    private fun add(device: BluetoothDevice, name: String?) {
+    private fun add(device: BluetoothDevice, name: String?, isNearby: Boolean) {
         if (name == null || !GIMBAL_NAME.containsMatchIn(name)) return
-        val entry = GimbalDevice(device.address, name, KNOWN_NAME.containsMatchIn(name))
-        mutableFound.update { list -> if (list.any { it.id == entry.id }) list else list + entry }
+        val entry = GimbalDevice(device.address, name, KNOWN_NAME.containsMatchIn(name), isNearby)
+        mutableFound.update { it.with(entry) }
     }
 
     private companion object {

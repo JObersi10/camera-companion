@@ -143,6 +143,10 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                     }
                 }
             }
+            Group(R.string.settings_following) {
+                val isLocked by camera.isSubjectLocked.collectAsStateWithLifecycle()
+                SwitchRow(R.string.subject_lock, R.string.subject_lock_body, isLocked, camera::setSubjectLocked)
+            }
             Group(R.string.settings_leave) {
                 val leave by camera.leaveMode.collectAsStateWithLifecycle()
                 Choices(LeaveMode.entries, leave, camera::setLeaveMode) {

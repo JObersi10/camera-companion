@@ -15,8 +15,23 @@ data class GimbalReport(val angles: GimbalAngles? = null, val isStuck: Boolean =
     val calibrationPercent: Int? = null,
 )
 
-/** [isKnownToWork] is false for models that nobody has tried with this app. */
-data class GimbalDevice(val id: String, val name: String, val isKnownToWork: Boolean)
+/**
+ * [isKnownToWork] is false for models that nobody has tried with this app. [isNearby] is false for one that the phone
+ * only remembers, because it was paired once.
+ */
+data class GimbalDevice(val id: String, val name: String, val isKnownToWork: Boolean, val isNearby: Boolean = true)
+
+/**
+ * Adds [seen], or brings an entry up to date, because a gimbal can get a new name. What the phone only remembers is
+ * shown as long as nothing is nearby, because some gimbals no longer announce themselves once they are paired.
+ */
+fun List<GimbalDevice>.with(seen: GimbalDevice): List<GimbalDevice> {
+    val known = find { it.id == seen.id }
+    // What the phone remembers says less than what the gimbal just announced.
+    if (known != null && known.isNearby && !seen.isNearby) return this
+    val all = if (known == null) this + seen else map { if (it.id == seen.id) seen else it }
+    return if (all.any { it.isNearby }) all.filter { it.isNearby } else all
+}
 
 /** A motorised stabiliser that can turn the camera. */
 interface Gimbal {

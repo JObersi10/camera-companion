@@ -24,7 +24,6 @@ import io.github.jobersi10.cameracompanion.VolumeKeys
 import io.github.jobersi10.cameracompanion.WAVE_HEIGHT
 import io.github.jobersi10.cameracompanion.WAVE_WIDTH
 import io.github.jobersi10.cameracompanion.analyzeFrame
-import io.github.jobersi10.cameracompanion.boxOf
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraException
@@ -111,10 +110,10 @@ enum class SeriesKind { TimeLapse, Panorama }
 /** A running time lapse or panorama. [progress] is null while the gimbal turns to the first place. */
 data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val secondsPerPhoto: Float)
 
-/** Who finds the subject: this phone by its looks, or the camera with its autofocus. */
-enum class TrackingSource { Phone, Camera }
+/** Who finds the subject: the camera with its autofocus, this phone by its looks, or a neural network on this phone, which is an experiment. */
+enum class TrackingSource { Camera, Phone, Network }
 
-enum class TrackingSpeed(val limit: Float) { Slow(0.3f), Normal(0.6f), Fast(1f) }
+enum class TrackingSpeed(val limit: Float) { Slow(0.2f), Normal(0.45f), Fast(1f) }
 
 /** [subject] is given the way the picture is shown. */
 data class TrackingState(
@@ -526,8 +525,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var mustStopLooking = false
     private val visualTracker = VisualTracker()
     private val subjectFinder by lazy { repository.createSubjectFinder() }
-    private val thingFinder by lazy { repository.createThingFinder() }
     private val contrast = Contrast()
+    private var isNetworkOn = false
 
     private fun forgetSubject() {
         newChoice = null
@@ -555,6 +554,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (wanted != null && wanted.value != touch.current.value) change(SettingKind.TouchFunction, wanted)
     }
 
+    val isSubjectLocked = repository.preferences.isSubjectLocked.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setSubjectLocked(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setSubjectLocked(isOn) }
+    }
+
     val isRaisedHandOn = repository.preferences.isRaisedHandOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setRaisedHand(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setRaisedHand(isOn) }
@@ -568,6 +572,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Looks for hands now and then beside the live view, so that neither the picture nor the gimbal waits for it. */
     private fun watchForHand(boxes: List<FocusBox>, picture: Bitmap) {
         val now = SystemClock.elapsedRealtime()
+        // Somebody else who raises a hand must not take the gimbal away.
+        if (mutableTracking.value.run { isOn && subject != null } && isSubjectLocked.value) return
         if (!isRaisedHandOn.value || lookingForHands?.isActive == true || now - lastHandLookMillis < HAND_INTERVAL_MILLIS) return
         lastHandLookMillis = now
         lookingForHands = viewModelScope.launch(Dispatchers.Default) {
@@ -577,7 +583,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             else Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, Matrix().apply { postRotate(turn.quarters * 90f) }, true)
             val upright = handContrast.of(turned)
             val cameraFaces = boxes.filter { it.kind == BoxKind.Face && it.height > 0 }.map(turn::toShown)
-            val faces = cameraFaces.ifEmpty { faceFinder.find(upright) }
+            // The phone misses a face now and then, although nobody moved.
+            val faces = cameraFaces.ifEmpty { faceFinder.find(upright) }.also { if (it.isNotEmpty()) lastFaces = now to it }
+                .ifEmpty { lastFaces?.takeIf { now - it.first < FACE_MEMORY_MILLIS }?.second.orEmpty() }
             val hands = if (faces.isEmpty()) handFinder(upright) else handsNear(faces, upright, handFinder)
             if (hands == null) {
                 setRaisedHand(false)
@@ -600,6 +608,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val faceFinder = FaceFinder()
     private val handContrast = Contrast()
     private var lastHandsSeen = ""
+    private var lastFaces: Pair<Long, List<FocusBox>>? = null
     private var lastHandHintMillis = -HAND_HINT_MILLIS
 
     /** [face] is a place in the picture as the camera sends it. */
@@ -615,13 +624,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val state = mutableTracking.value
         if (!state.isOn) return
         val now = SystemClock.elapsedRealtime()
-        val inPicture = if (state.source == TrackingSource.Phone) look(boxes, picture) else null
+        val inPicture = if (state.source == TrackingSource.Camera) null else look(boxes, picture, state.source == TrackingSource.Network)
         inPicture?.let { keepFocusOn(it, boxes, now) }
         val seen = inPicture?.let(state.turn::toShown)
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
             tracker.maxSpeed = state.speed.limit
-            val speed = if (state.source == TrackingSource.Phone) tracker.follow(seen, now)
+            val speed = if (state.source != TrackingSource.Camera) tracker.follow(seen, now)
             else tracker.update(boxes.map(state.turn::toShown), now)
             speed to tracker.subject
         }
@@ -631,8 +640,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         followedFrames++
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
-            val force = synchronized(tracker) { tracker.force }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, force ${force.first.short()} ${force.second.short()}, turn ${state.turn.quarters}")
+            val learned = synchronized(tracker) { tracker.learned }
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, turn ${state.turn.quarters}")
             lastFollowLogMillis = now
             followedFrames = 0
         }
@@ -655,41 +664,42 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     /** Finds the chosen subject by its looks, in the picture as the camera sends it. */
-    private fun look(boxes: List<FocusBox>, raw: Bitmap): FocusBox? {
+    private fun look(boxes: List<FocusBox>, picture: Bitmap, withNetwork: Boolean): FocusBox? {
         if (mustStopLooking) {
             mustStopLooking = false
+            isNetworkOn = false
             visualTracker.stop()
         }
         val choice = newChoice
-        if (choice == null && !visualTracker.isActive) return null
-        val picture = contrast.of(raw)
+        if (choice == null && !visualTracker.isActive && !isNetworkOn) return null
+        if (choice == null && isNetworkOn) {
+            // Unsure means that the subject is hidden or gone. It looks on around the place where it was.
+            val seen = subjectFinder.find(contrast.of(picture))
+            return seen?.takeIf { it.certainty > if (isSubjectLocked.value) NETWORK_LOCKED else NETWORK_SURE }?.box
+        }
+        visualTracker.isLocked = isSubjectLocked.value
         val small = picture.forTracking()
         val faces = boxes.filter { it.kind == BoxKind.Face }
-        if (choice == null) {
-            val seen = subjectFinder.find(picture)
-            val found = visualTracker.update(small, faces, seen)
-            // The two keep each other on course: the network searches on where the other one found the subject.
-            if (found != null && (seen == null || !found.isNear(seen.box))) subjectFinder.moveTo(picture, found)
-            return found
-        }
+        if (choice == null) return visualTracker.update(small, faces)
         newChoice = null
         // A face or subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
             .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }
             .minByOrNull { it.width * it.height }
-            // Otherwise the phone finds out what was tapped. A square around it would hold more background than subject.
-            ?: thingFinder.at(if (picture.config == Bitmap.Config.ARGB_8888) picture else picture.copy(Bitmap.Config.ARGB_8888, false), choice.x, choice.y)?.let { boxOf(it, choice.x, choice.y) }
-        Log.i("Follow", "Chosen: ${outline?.let { "${it.kind}, ${(it.width * 100).toInt()} x ${(it.height * 100).toInt()} % of the picture" } ?: "a square"}")
+        Log.i("Follow", "Chosen for ${mutableTracking.value.source}: ${outline?.let { "${it.kind}, ${(it.width * 100).toInt()} x ${(it.height * 100).toInt()} % of the picture" } ?: "a square"}")
+        if (withNetwork) {
+            val box = outline ?: FocusBox(BoxKind.Tracking, false, choice.x, choice.y, DEFAULT_SUBJECT * picture.height / picture.width, DEFAULT_SUBJECT)
+            subjectFinder.start(contrast.of(picture), box)
+            isNetworkOn = true
+            return box
+        }
         if (outline != null) {
             visualTracker.start(small, outline.centerX, outline.centerY, outline.width, outline.height)
         } else {
             visualTracker.start(small, choice.x, choice.y, DEFAULT_SUBJECT * small.height / small.width, DEFAULT_SUBJECT)
         }
-        return visualTracker.update(small, faces)?.also { subjectFinder.start(picture, it) }
+        return visualTracker.update(small, faces)
     }
-
-    private fun FocusBox.isNear(other: FocusBox) =
-        abs(centerX - other.centerX) < width / 4 && abs(centerY - other.centerY) < height / 4
 
     /** Small enough to track within a few milliseconds. */
     private fun Bitmap.forTracking(): TrackingPicture {
@@ -807,6 +817,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private companion object {
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
+
+        /** From 0 to 1. Below this, the network looks at nothing in particular. */
+        const val NETWORK_SURE = 0.4f
+        const val NETWORK_LOCKED = 0.55f
         const val REFOCUS_MILLIS = 1_500L
 
         /** The stream waits this long for whoever wants it next. */
@@ -815,5 +829,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val SAVING_MILLIS = 95L
         const val HAND_INTERVAL_MILLIS = 250L
         const val HAND_HINT_MILLIS = 10_000L
+        const val FACE_MEMORY_MILLIS = 1_000L
     }
 }

@@ -60,6 +60,8 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A camera's Wi-Fi has no internet. Anything that needs it has to wait or use mobile data.
 - Sony cameras refuse settings that do not fit the current mode. Offer only what the camera lists.
 - Android cannot show Sony's HIF files, so they are kept out of the gallery and decoded by `media`.
+- Try hands, selecting by a tap and photo details in a release build on a phone. Three times something was broken there only, by R8.
+- A camera's live view arrives about half a second late. Steering a gimbal harder than `GAIN` in `SubjectTracker` makes it swing.
 - In release builds R8 removes what is only found by name from C++. The `consumer-rules.pro` files protect it.
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.
 - A test that ends in the middle of saving a setting makes every later test wait forever. Tests that use `CameraRepository`

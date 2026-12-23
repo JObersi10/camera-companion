@@ -44,9 +44,6 @@ fun colorGroup(red: Int, green: Int, blue: Int): Byte {
     return ((sixth * 2 + 12).toInt() % 12).toByte()
 }
 
-/** What a neural network took for the subject. [certainty] runs from 0 to 1. */
-data class SeenSubject(val box: FocusBox, val certainty: Float)
-
 /**
  * Follows whatever the user chose by how it looks, without help from the camera's autofocus.
  *
@@ -80,6 +77,14 @@ class VisualTracker {
     private var blurredFrames = 0
     private var scanStep = 0
 
+    /** Where something like the lost subject was seen, and how often in a row. */
+    private var suspect: Match? = null
+    private var sightings = 0
+    private var lostFrames = 0
+
+    /** White, grey and black things are everywhere, so for a subject without colours these prove nothing. */
+    private val isColorless get() = (COLOR_GROUPS - 4 until COLOR_GROUPS).sumOf { chosenColors[it].toDouble() } > 0.7
+
     private val wanted = Spectrum().also { goal ->
         for (row in 0 until SIDE) for (column in 0 until SIDE) {
             val x = column - SIDE / 2f
@@ -90,6 +95,10 @@ class VisualTracker {
     }
 
     val isActive get() = target != null
+
+    /** Rather waits for the subject than follows something that is only similar, although it may take longer to come back. */
+    @Volatile
+    var isLocked = false
 
     fun stop() {
         target = null
@@ -103,6 +112,8 @@ class VisualTracker {
         )
         target = chosen
         face = null
+        suspect = null
+        sightings = 0
         isLost = false
         blurredFrames = 0
         speedX = 0f
@@ -126,28 +137,6 @@ class VisualTracker {
     private class Face(var x: Float, var y: Float, var size: Float, var seen: Int)
 
     private var face: Face? = null
-
-    /** [known] is where the subject was recognised without the network. */
-    private fun believe(picture: TrackingPicture, current: Target, seen: SeenSubject?, known: Match?): Match? {
-        // Alone, it has to be certain. Where the other way agrees, it need not.
-        if (seen == null || seen.certainty < if (known == null) CERTAIN else BELIEVABLE) return null
-        val place = Target(
-            seen.box.centerX * picture.width, seen.box.centerY * picture.height,
-            (seen.box.width * picture.width).coerceAtLeast(MIN_SIZE), (seen.box.height * picture.height).coerceAtLeast(MIN_SIZE),
-        )
-        if (visibleShare(picture, place) < 0.3f) return null
-        // It likes to jump to something else that is easier to see. What was recognised by its looks counts more.
-        if (known != null && (abs(place.x - known.x) > current.width * 0.6f || abs(place.y - known.y) > current.height * 0.6f)) return null
-        // While the subject is hidden, the network tends to settle for whatever stands in front of it.
-        val needed = if (isLost) 0.6f else if (seen.certainty > CERTAIN) 0.2f else 0.45f
-        if (colorMatch(picture, place) < usualColorMatch * needed) return null
-        // Its shape may change too, for example when somebody sits down.
-        val width = current.width + (place.width - current.width) * 0.3f
-        val scale = place.height / current.height
-        current.width = width / (1 + (scale - 1) * 0.5f)
-        blurredFrames = 0
-        return Match(place.x, place.y, scale, if (seen.certainty > CERTAIN) VERY_SURE + 1 else SURE)
-    }
 
     private fun learnFace(picture: TrackingPicture, current: Target, faces: List<FocusBox>) {
         val inside = faces.singleOrNull {
@@ -179,24 +168,24 @@ class VisualTracker {
             Triple(place, scale, colorMatch(picture, place))
         }
         val (place, scale, colors) = candidates.maxByOrNull { it.third } ?: return null
-        if (colors < usualColorMatch * if (candidates.size == 1) 0.35f else 0.7f) return null
+        if (colors < usualColorMatch * if (isLocked) 0.75f else if (candidates.size == 1) 0.35f else 0.7f) return null
         current.width *= scale
         current.height *= scale
         // Their looks may have changed with the light or the angle, so they are learned afresh.
         recent.clear()
         teach(picture, place, recent)
-        return Match(place.x, place.y, 1f, SURE)
+        return Match(place.x, place.y, 1f, SURE_WITHOUT_COLOR)
     }
 
     /**
      * Null while the subject cannot be recognised. It is found again wherever it reappears. [faces] are
-     * those the camera reports, and help with people. [seen] comes from a neural network, which copes better
-     * with turning and shapes that change. It refines what was recognised, and replaces it only when nothing was.
+     * those the camera reports, and help with people.
      */
-    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList(), seen: SeenSubject? = null): FocusBox? {
+    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList()): FocusBox? {
         val current = target ?: return null
-        val known = if (isLost) null else follow(picture, current)
-        val found = believe(picture, current, seen, known) ?: known ?: returnByFace(picture, current, faces) ?: if (isLost) searchEverywhere(picture, current) else null
+        lostFrames = if (isLost) lostFrames + 1 else 0
+        val found = if (isLost) (returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)).confirmed(current)
+        else follow(picture, current) ?: returnByFace(picture, current, faces)
         val wasLost = isLost
         isLost = found == null
         if (found == null) return null
@@ -253,8 +242,9 @@ class VisualTracker {
                 if (other.certainty > (hint?.certainty ?: HINT)) hint = other
             }
             // Something far off is only believed after looking straight at it.
+            val needed = if (isLocked && isColorless) SURE_WITHOUT_COLOR else VERY_SURE
             hint?.let { match(recent, picture, Target(it.x, it.y, current.width, current.height), 1f) }
-                ?.takeIf { it.certainty > maxOf(best.certainty, VERY_SURE) }?.let { best = it }
+                ?.takeIf { it.certainty > maxOf(best.certainty, needed) }?.let { best = it }
         }
         if (best.certainty < SURE) return followBlur(picture, expected)
         blurredFrames = 0
@@ -312,8 +302,28 @@ class VisualTracker {
         }
         val found = best ?: return null
         val place = Target(found.x, found.y, current.width, current.height)
-        val isAlike = colorMatch(picture, place) > usualColorMatch * 0.75f && visibleShare(picture, place) > 0.6f
+        val isAlike = colorMatch(picture, place) > usualColorMatch * (if (isLocked) 0.85f else 0.75f) && visibleShare(picture, place) > 0.6f
         return found.takeIf { isAlike }
+    }
+
+    /**
+     * When locked, something is only taken for the lost subject after it was recognised several times at the same place. At
+     * first it has to be close to where the subject was last seen. The longer that is ago, the further it may have gone.
+     */
+    private fun Match?.confirmed(current: Target): Match? {
+        if (!isLocked) return this
+        // Only half of the picture is searched each time, so one miss in between says nothing.
+        val found = this ?: return null
+        val reach = minOf(current.width, current.height) * (1.5f + lostFrames * REACH_PER_FRAME)
+        val needed = if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN
+        if (hypot(found.x - current.x, found.y - current.y) > reach || found.certainty < needed) return null
+        val before = suspect
+        sightings = if (before != null && hypot(found.x - before.x, found.y - before.y) < minOf(current.width, current.height) * 0.6f) sightings + 1 else 1
+        suspect = found
+        if (sightings < CONFIRMATIONS) return null
+        suspect = null
+        sightings = 0
+        return found
     }
 
     private fun visibleShare(picture: TrackingPicture, place: Target): Float {
@@ -477,9 +487,6 @@ class VisualTracker {
     }
 
     private companion object {
-        /** Below this, the network looks at nothing in particular. */
-        const val BELIEVABLE = 0.3f
-        const val CERTAIN = 0.6f
         const val SIDE = 64
         const val AREA = SIDE * SIDE
         const val GOAL_WIDTH = 2f
@@ -502,6 +509,9 @@ class VisualTracker {
 
         /** Following something wrong is worse than waiting, so finding it again needs more proof. */
         const val SURE_AGAIN = 8f
+        const val SURE_WITHOUT_COLOR = 10f
+        const val CONFIRMATIONS = 3
+        const val REACH_PER_FRAME = 0.05f
         val SCALES = floatArrayOf(0.95f, 1.05f)
         val FADE = FloatArray(SIDE) { (0.5 - 0.5 * cos(2 * PI * it / (SIDE - 1))).toFloat() }
         val COSINES = FloatArray(SIDE / 2) { cos(2 * PI * it / SIDE).toFloat() }
