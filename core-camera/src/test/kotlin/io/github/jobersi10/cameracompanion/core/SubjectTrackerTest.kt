@@ -104,7 +104,7 @@ class SubjectTrackerTest {
     @Test
     fun `after losing the subject for long, only a tap starts again`() {
         follow(box(0.8f))
-        follow(frames = 60)
+        follow(frames = 130)
         assertEquals(GimbalSpeed.Stop, follow(box(0.8f)))
         assertNull(tracker.subject)
         tracker.choose(0.8f, 0.5f)
@@ -115,15 +115,26 @@ class SubjectTrackerTest {
     fun `a subject that walks out of the picture is pursued for a moment only`() {
         for (x in listOf(0.7f, 0.76f, 0.82f, 0.88f, 0.93f)) follow(box(x), frames = 1)
         repeat(12) { assertTrue(follow(frames = 1).pan > 0.3f) }
-        assertEquals(GimbalSpeed.Stop, follow(frames = 10))
-        // Seen again in time, it is followed as before.
-        assertTrue(follow(box(0.8f)).pan > 0f)
+        // Then back again, slowly, and at last it rests.
+        assertTrue(follow(frames = 16).pan in -0.21f..-0.1f)
+        assertEquals(GimbalSpeed.Stop, follow(frames = 75))
+        tracker.choose(0.8f, 0.5f)
+        // Chosen again, it is followed as before.
+        assertTrue(follow(box(0.8f), frames = 3).pan > 0.1f)
     }
 
     @Test
     fun `a subject that disappears in the middle is not pursued`() {
         follow(box(0.5f))
         assertEquals(GimbalSpeed.Stop, follow(frames = 12))
+    }
+
+    @Test
+    fun `somebody lost while walking through the middle is followed on for a moment`() {
+        for (step in 0..20) follow(box(0.3f + step * 0.012f), frames = 1)
+        assertTrue(follow(frames = 5).pan > 0.02f)
+        // They are most likely still there, so it waits instead of searching.
+        repeat(80) { step -> follow(frames = 1).let { if (step > 5) assertEquals(GimbalSpeed.Stop, it) } }
     }
 
     @Test

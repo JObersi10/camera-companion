@@ -13,11 +13,11 @@ import kotlin.math.sqrt
  */
 internal class DelayedAxis {
     /** Pictures a second at full speed. Beginning too high is only slow, beginning too low would overshoot. */
-    var reach = 4f
+    var reach = 2f
         private set
 
     /** In seconds. */
-    var delay = 0.5f
+    var delay = 0.7f
         private set
 
     private class Sample(val time: Float, val distance: Float)
@@ -29,8 +29,12 @@ internal class DelayedAxis {
 
     private val orders = ArrayDeque<Order>()
     private var own = 0f
+    private var since = 0f
     private var lastFit = 0f
     private val speed get() = orders.lastOrNull()?.speed ?: 0f
+
+    /** The speed that keeps up with a subject that walks on as it did. 0 if it was standing. */
+    val walkSpeed get() = if (abs(own) < WALKING) 0f else own.coerceIn(-1.2f, 1.2f) / reach
 
     /** Forgets the subject, but not the gimbal, which may still be turning. */
     fun forgetSubject() {
@@ -55,6 +59,7 @@ internal class DelayedAxis {
     fun speedFor(distance: Float, limit: Float, millis: Long): Float {
         val time = millis / 1000f
         if (seen.isNotEmpty() && time - seen.last().time > GAP) forgetSubject()
+        if (seen.isEmpty()) since = time
         seen += Sample(time, distance)
         while (time - seen.first().time > MEMORY) seen.removeFirst()
         val before = seen.getOrNull(seen.size - 1 - WINDOW)
@@ -71,7 +76,9 @@ internal class DelayedAxis {
         val walk = if (abs(own) < STANDING) 0f else own.coerceIn(-1.2f, 1.2f)
         val now = distance - reach * (turned(time) - turned(time - delay)) + walk * delay * 0.6f
         val error = max(0f, abs(now) - DEAD_ZONE) * sign(now)
-        val wanted = ((error * FORCE + walk * 0.8f) / reach).coerceIn(-limit, limit)
+        // Whoever was just found again is approached softly, in case it was somebody else.
+        val calm = limit * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
+        val wanted = ((error * FORCE + walk * WALK_SHARE) / reach).coerceIn(-calm, calm)
         val passed = (time - (orders.lastOrNull()?.time ?: (time - 0.033f))).coerceIn(0.005f, 0.1f)
         val isBraking = abs(wanted) < abs(speed) || wanted * speed < 0
         val step = passed * if (isBraking) BRAKING else SPEEDING_UP
@@ -100,34 +107,44 @@ internal class DelayedAxis {
                 both += (turns[i] - meanTurn) * (moves[i] - meanMove)
             }
             // Without much turning there is nothing to learn from.
-            if (turnsSquared / turns.size < 0.0008f || movesSquared == 0f) continue
+            if (turnsSquared / turns.size < 0.004f || movesSquared == 0f) continue
             val fit = -both / sqrt(turnsSquared * movesSquared)
             if (fit > best) {
                 best = fit
-                bestReach = -both / turnsSquared
+                // Somebody who moves quickly looks like a stronger or weaker gimbal. What was known before keeps its weight.
+                bestReach = (-both + reach * TRUST * turns.size) / (turnsSquared + TRUST * turns.size)
                 bestDelay = late
             }
         }
-        if (best < 0.6f || bestReach !in 0.5f..25f) return
-        reach += (bestReach - reach) * 0.5f
-        delay += (bestDelay - delay) * 0.5f
+        if (best < 0.7f) return
+        // A subject that moves by itself makes the gimbal look weaker than it is, which must not make it swing.
+        reach += (bestReach.coerceIn(LEAST_REACH, MOST_REACH) - reach) * 0.4f
+        delay += (bestDelay - delay) * 0.2f
     }
 
     private companion object {
         /** Seconds of the past that are learned from. */
         const val MEMORY = 5f
         const val GAP = 0.4f
+        const val SOFT_START = 0.8f
 
         /** So many pictures lie between two places that are compared, because neighbours differ mostly by chance. */
         const val WINDOW = 4
-        const val SHORTEST_DELAY = 0.1f
-        const val LONGEST_DELAY = 0.9f
-        const val FORCE = 1.6f
-        const val DEAD_ZONE = 0.04f
+        const val SHORTEST_DELAY = 0.2f
+        const val LONGEST_DELAY = 0.85f
+        const val LEAST_REACH = 1.6f
+        const val MOST_REACH = 12f
+        const val TRUST = 0.006f
+        const val WALKING = 0.12f
+        const val FORCE = 1.8f
+        const val DEAD_ZONE = 0.05f
+
+        /** How much of the subject's own speed is added. More follows quicker, but makes somebody who sways look as if on a swing. */
+        const val WALK_SHARE = 0.3f
         const val STANDING = 0.05f
 
         /** Per second. */
-        const val SPEEDING_UP = 1.5f
-        const val BRAKING = 3f
+        const val SPEEDING_UP = 2.5f
+        const val BRAKING = 4f
     }
 }

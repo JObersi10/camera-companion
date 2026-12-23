@@ -81,6 +81,8 @@ class VisualTracker {
     private var suspect: Match? = null
     private var sightings = 0
     private var lostFrames = 0
+    private var hasLeft = false
+    private var chosenHeight = 0f
 
     /** White, grey and black things are everywhere, so for a subject without colours these prove nothing. */
     private val isColorless get() = (COLOR_GROUPS - 4 until COLOR_GROUPS).sumOf { chosenColors[it].toDouble() } > 0.7
@@ -111,6 +113,7 @@ class VisualTracker {
             (width * picture.width).coerceAtLeast(MIN_SIZE), (height * picture.height).coerceAtLeast(MIN_SIZE),
         )
         target = chosen
+        chosenHeight = chosen.height
         face = null
         suspect = null
         sightings = 0
@@ -184,10 +187,12 @@ class VisualTracker {
     fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList()): FocusBox? {
         val current = target ?: return null
         lostFrames = if (isLost) lostFrames + 1 else 0
-        val found = if (isLost) (returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)).confirmed(current)
+        val found = if (isLost) (returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)).confirmed(picture, current)
         else follow(picture, current) ?: returnByFace(picture, current, faces)
         val wasLost = isLost
         isLost = found == null
+        // The box stops at the last place where it was recognised, which is just before the edge.
+        if (isLost && !wasLost) hasLeft = current.x + speedX * 6 !in current.width / 2..picture.width - current.width / 2
         if (found == null) return null
 
         val movedX = found.x - current.x
@@ -199,7 +204,9 @@ class VisualTracker {
         speedY = if (wasLost) 0f else speedY * (1 - share) + movedY * share
         current.x = found.x
         current.y = found.y
-        if (current.height * found.scale in MIN_SIZE..picture.height * 0.95f) {
+        // Something much smaller or larger than what was chosen is something else.
+        val sizes = if (isLocked) maxOf(MIN_SIZE, chosenHeight * 0.5f)..minOf(picture.height * 0.95f, chosenHeight * 2.5f) else MIN_SIZE..picture.height * 0.95f
+        if (current.height * found.scale in sizes) {
             // Half steps keep the size from pumping.
             val step = 1 + (found.scale - 1) * 0.5f
             current.width *= step
@@ -247,6 +254,7 @@ class VisualTracker {
                 ?.takeIf { it.certainty > maxOf(best.certainty, needed) }?.let { best = it }
         }
         if (best.certainty < SURE) return followBlur(picture, expected)
+        if (isLocked && isSnap(best, current)) return null
         blurredFrames = 0
         val place = Target(best.x, best.y, current.width, current.height)
         if (visibleShare(picture, place) < 0.5f) return null
@@ -256,11 +264,23 @@ class VisualTracker {
     }
 
     /**
+     * People get faster over several pictures, however quick they are. Whatever is suddenly somewhere else without having
+     * moved there is something else that looks alike, such as a curtain behind a dark shirt.
+     */
+    private fun isSnap(found: Match, current: Target): Boolean {
+        val way = hypot(found.x - current.x, found.y - current.y)
+        if (way < minOf(current.width, current.height) * SNAP_SIZE) return false
+        // How much of the way it was already moving there before.
+        return (speedX * (found.x - current.x) + speedY * (found.y - current.y)) / way < way * 0.3f
+    }
+
+    /**
      * Quick movements smear the shape away, but not the colours. For a few frames these are enough, as
      * long as they stand out from what is around.
      */
     private fun followBlur(picture: TrackingPicture, expected: Target): Match? {
-        if (++blurredFrames > MAX_BLURRED) return null
+        // Black, white and grey are all around, so these alone are followed only half as long.
+        if (++blurredFrames > if (isLocked && isColorless) MAX_BLURRED / 2 else MAX_BLURRED) return null
         var best: Target? = null
         var bestMatch = usualColorMatch * 0.7f
         for (row in -BLUR_STEPS..BLUR_STEPS) for (column in -BLUR_STEPS..BLUR_STEPS) {
@@ -308,17 +328,21 @@ class VisualTracker {
 
     /**
      * When locked, something is only taken for the lost subject after it was recognised several times at the same place. At
-     * first it has to be close to where the subject was last seen. The longer that is ago, the further it may have gone.
+     * first it has to be close to where the subject was last seen. Soon it may be anywhere, because the gimbal turns meanwhile.
      */
-    private fun Match?.confirmed(current: Target): Match? {
+    private fun Match?.confirmed(picture: TrackingPicture, current: Target): Match? {
         if (!isLocked) return this
         // Only half of the picture is searched each time, so one miss in between says nothing.
         val found = this ?: return null
-        val reach = minOf(current.width, current.height) * (1.5f + lostFrames * REACH_PER_FRAME)
+        val reach = minOf(current.width, current.height) * (2.5f + lostFrames * REACH_PER_FRAME)
+        // Whoever left over the edge comes back over an edge. What stands in the middle was there all the time.
+        val isAtEdge = minOf(found.x, picture.width - found.x) < picture.width * 0.3f || minOf(found.y, picture.height - found.y) < picture.height * 0.15f
+        val isFollowingUp = suspect.let { it != null && hypot(found.x - it.x, found.y - it.y) < minOf(current.width, current.height) }
+        if (hasLeft && lostFrames < EDGE_FRAMES && !isAtEdge && !isFollowingUp && found.certainty < BEYOND_DOUBT) return null
         val needed = if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN
         if (hypot(found.x - current.x, found.y - current.y) > reach || found.certainty < needed) return null
         val before = suspect
-        sightings = if (before != null && hypot(found.x - before.x, found.y - before.y) < minOf(current.width, current.height) * 0.6f) sightings + 1 else 1
+        sightings = if (before != null && hypot(found.x - before.x, found.y - before.y) < minOf(current.width, current.height)) sightings + 1 else 1
         suspect = found
         if (sightings < CONFIRMATIONS) return null
         suspect = null
@@ -509,9 +533,16 @@ class VisualTracker {
 
         /** Following something wrong is worse than waiting, so finding it again needs more proof. */
         const val SURE_AGAIN = 8f
-        const val SURE_WITHOUT_COLOR = 10f
-        const val CONFIRMATIONS = 3
-        const val REACH_PER_FRAME = 0.05f
+        const val SURE_WITHOUT_COLOR = 9f
+        const val CONFIRMATIONS = 2
+        const val BEYOND_DOUBT = 12f
+
+        /** Of the size of the subject, between two pictures. */
+        const val SNAP_SIZE = 0.7f
+
+        /** Four seconds of live view. */
+        const val EDGE_FRAMES = 120
+        const val REACH_PER_FRAME = 0.3f
         val SCALES = floatArrayOf(0.95f, 1.05f)
         val FADE = FloatArray(SIDE) { (0.5 - 0.5 * cos(2 * PI * it / (SIDE - 1))).toFloat() }
         val COSINES = FloatArray(SIDE / 2) { cos(2 * PI * it / SIDE).toFloat() }

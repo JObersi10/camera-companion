@@ -10,10 +10,15 @@ What changed for people who use the app. Technical details are in the
 - In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
 - Live view in a small window over other apps, or following without a picture, if chosen in the settings
 - The gimbal can be connected from the list of cameras, before any camera
+- The overlap of a panorama can be chosen
 - A path for the gimbal on a map, with a time and a pause for each place
 - Shutter count and the real lens of newer Sony cameras in the photo details, and a button that shows the place on a map
 - Accessories and zoom in full screen
 - Following ends when the gimbal is centred
+- Following aims at the eyes, else at the face, else at the middle of the subject, and goes on for a moment when somebody is lost while walking
+- The camera only focuses on the followed subject when it is chosen, or stands still again after it was gone
+- Following tells somebody who runs off from a jump to something that looks alike
+- Somebody who left the picture is searched, somebody lost in the middle is waited for
 - A setting that keeps following locked on its subject, on by default
 - Importing new photos without opening the app, by a button in the notification or by itself
 - The newest test build as `cc-debug.apk`, to download without a GitHub account

@@ -32,11 +32,24 @@ class SubjectTracker {
     private var isChosen = false
     private var isWaiting = false
     private var speed = GimbalSpeed.Stop
+    private val aim = EyeAim()
+
+    /** The eyes of the subject, or the middle of it, as it was seen last. */
+    var aimedAt: Framing? = null
+        private set
+
+    /** Faces, given the way the picture is shown. If one belongs to the subject, its eyes are aimed at. */
+    fun onFaces(faces: List<FocusBox>, nowMillis: Long) {
+        subject?.let { aim.onFaces(faces, it, nowMillis) }
+    }
+
     private val panAxis = DelayedAxis()
     private val tiltAxis = DelayedAxis()
 
     /** What was learned about the gimbal and the lens, for the log. */
     val learned get() = "%.1f/%.2f s %.1f/%.2f s".format(java.util.Locale.ROOT, panAxis.reach, panAxis.delay, tiltAxis.reach, tiltAxis.delay)
+    /** Which way the gimbal went after losing the subject: 1 to the right, -1 to the left. */
+    private var lostSide = 0
     private var velocityX = 0f
     private var velocityY = 0f
     private var still: Framing? = null
@@ -66,6 +79,9 @@ class SubjectTracker {
         isWaiting = false
         lastSeenMillis = 0
         speed = GimbalSpeed.Stop
+        aim.forget()
+        aimedAt = null
+        lostSide = 0
         panAxis.forgetSubject()
         tiltAxis.forgetSubject()
         velocityX = 0f
@@ -75,17 +91,28 @@ class SubjectTracker {
     /** Follows one of the boxes that the camera reports. */
     fun update(boxes: List<FocusBox>, nowMillis: Long): GimbalSpeed {
         if (isWaiting) return GimbalSpeed.Stop
-        return follow(pick(boxes)?.takeUnless { isFixed(it, nowMillis) }, nowMillis)
+        val found = pick(boxes) ?: return follow(null, nowMillis)
+        if (!isFixed(found, nowMillis)) return follow(found, nowMillis)
+        // It seemed to walk along with the gimbal, which must not be followed on.
+        panAxis.forgetSubject()
+        tiltAxis.forgetSubject()
+        return follow(null, nowMillis)
     }
 
     /** Follows a subject found by other means. Null means that it is not visible at the moment. */
     fun follow(found: FocusBox?, nowMillis: Long): GimbalSpeed {
         if (found == null) {
             val missingMillis = nowMillis - lastSeenMillis
-            val pursuit = if (missingMillis <= PURSUE_MILLIS) pursuit() else null
+            val leaving = if (missingMillis <= PURSUE_MILLIS) pursuit() else null
+            val pursuit = leaving ?: continued(missingMillis)
             if (pursuit != null) {
                 speed = pursuit
-            } else if (missingMillis > LOST_MILLIS) {
+                // Only whoever went out of the picture has to be searched. Lost in the middle, they are most likely still there.
+                if (leaving != null && leaving.pan != 0f) lostSide = if (leaving.pan > 0) 1 else -1
+            } else if (lostSide != 0 && missingMillis in PURSUE_MILLIS..SEARCH_MILLIS) {
+                // Not where they went, so back again, slowly enough to be recognised, to a bit beyond where they were lost.
+                speed = GimbalSpeed(-lostSide * min(maxSpeed, SEARCH_SPEED), 0f)
+            } else if (missingMillis >= LOST_MILLIS) {
                 // Turning further without seeing anything could swing the camera into something.
                 subject = null
                 speed = GimbalSpeed.Stop
@@ -99,9 +126,12 @@ class SubjectTracker {
         subject = found
         position = Framing(found.centerX, found.centerY)
         lastSeenMillis = nowMillis
+        lostSide = 0
+        val point = aim.of(found, nowMillis)
+        aimedAt = point
         speed = GimbalSpeed(
-            pan = panAxis.speedFor(found.centerX - framing.x, maxSpeed, nowMillis),
-            tilt = tiltAxis.speedFor(framing.y - found.centerY, maxSpeed, nowMillis),
+            pan = panAxis.speedFor(point.x - framing.x, maxSpeed, nowMillis),
+            tilt = tiltAxis.speedFor(framing.y - point.y, maxSpeed, nowMillis),
         )
         remember(nowMillis)
         return speed
@@ -122,6 +152,15 @@ class SubjectTracker {
         }
         velocityX = velocityX * 0.6f + (found.centerX - last.centerX) / seconds * 0.4f
         velocityY = velocityY * 0.6f + (found.centerY - last.centerY) / seconds * 0.4f
+    }
+
+    /** Somebody who was walking when they were lost walks on, so the gimbal glides on with them and comes to rest. */
+    private fun continued(missingMillis: Long): GimbalSpeed? {
+        if (missingMillis >= GLIDE_MILLIS) return null
+        val limit = min(maxSpeed, PURSUIT_SPEED) * (1 - missingMillis / GLIDE_MILLIS.toFloat())
+        val pan = panAxis.walkSpeed.coerceIn(-limit, limit)
+        val tilt = (tiltAxis.walkSpeed * 0.5f).coerceIn(-limit * 0.4f, limit * 0.4f)
+        return GimbalSpeed(pan, tilt).takeIf { pan != 0f || tilt != 0f }
     }
 
     /** A subject that left over the edge is probably just outside, so keep turning that way for a moment. */
@@ -203,11 +242,14 @@ class SubjectTracker {
         const val EXIT_SECONDS = 0.2f
         const val SLOW = 0.1f
         const val EDGE = 0.06f
-        const val PURSUE_MILLIS = 800L
-        const val PURSUIT_SPEED = 0.4f
+        const val PURSUE_MILLIS = 1_500L
+        const val SEARCH_MILLIS = 6_000L
+        const val SEARCH_SPEED = 0.2f
+        const val PURSUIT_SPEED = 0.5f
+        const val GLIDE_MILLIS = 500L
         const val MAX_JUMP = 0.25f
         const val LOST_MILLIS = 500L
-        const val GIVE_UP_MILLIS = 3_000L
+        const val GIVE_UP_MILLIS = 7_000L
 
         /** Focus spread over this much of the picture is not on one subject. */
         const val BROAD = 0.45f

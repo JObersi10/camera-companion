@@ -115,6 +115,7 @@ fun PanoramaSheet(viewModel: CameraViewModel, isUpright: Boolean, onClose: () ->
     var isFullFrame by rememberSaveable { mutableStateOf(false) }
     var width by rememberSaveable { mutableIntStateOf(180) }
     var rows by rememberSaveable { mutableIntStateOf(1) }
+    var overlap by rememberSaveable { mutableIntStateOf(30) }
     val center = report.angles
     if (gimbal != GimbalState.Ready || center == null) {
         Quiet(stringResource(R.string.panorama_needs_gimbal))
@@ -124,17 +125,18 @@ fun PanoramaSheet(viewModel: CameraViewModel, isUpright: Boolean, onClose: () ->
     Quiet(stringResource(R.string.panorama_body))
     Chips(R.string.panorama_width, WIDTHS, width, { width = it }) { "$it°" }
     Chips(R.string.panorama_rows, listOf(1, 2, 3), rows, { rows = it }) { it.toString() }
+    Chips(R.string.panorama_overlap, listOf(20, 30, 40, 50, 60), overlap, { overlap = it }) { "$it %" }
     val label = stringResource(R.string.panorama_focal, focalLength.roundToInt())
     Text(label, style = MaterialTheme.typography.titleMedium)
     Slider(focalLength, { focalLength = it.roundToInt().toFloat() }, Modifier.semantics { contentDescription = label }, valueRange = 10f..200f)
     Chips(R.string.panorama_sensor, listOf(false, true), isFullFrame, { isFullFrame = it }) {
         stringResource(if (it) R.string.sensor_full_frame else R.string.sensor_aps_c)
     }
-    val photos = panorama(center, view, width.toFloat(), rows).places.size
+    val photos = panorama(center, view, width.toFloat(), rows, overlap / 100f).places.size
     Quiet(stringResource(R.string.panorama_photos, photos))
     Quiet(stringResource(R.string.panorama_tip))
     Button({
-        viewModel.startPanorama(view, width.toFloat(), rows)
+        viewModel.startPanorama(view, width.toFloat(), rows, overlap / 100f)
         onClose()
     }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.series_start)) }
 }

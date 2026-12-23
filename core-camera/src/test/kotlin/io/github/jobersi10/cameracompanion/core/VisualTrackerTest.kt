@@ -105,6 +105,31 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `it tells somebody who runs off from a snap to something else`() {
+        val runs = started(x = 60f).apply { isLocked = true }
+        var x = 60f
+        for (step in 1..9) {
+            x += step * 4f
+            assertNear(x, 100f, runs.update(Scene().put(subject, x, 100f).picture()), tolerance = 8f)
+        }
+        // Gone from one picture to the next, and the same thing is suddenly far away.
+        val snaps = started(x = 60f).apply { isLocked = true }
+        repeat(5) { snaps.update(Scene().put(subject, 60f, 100f).picture()) }
+        assertNull(snaps.update(Scene().put(subject, 160f, 100f).picture()))
+    }
+
+    @Test
+    fun `after the subject left, something alike in the middle is not taken for it, but the subject itself is`() {
+        val tracker = started(x = 250f).apply { isLocked = true }
+        for (step in 1..14) tracker.update(Scene(shift = step * 4f).put(subject, 250f + step * 8, 100f).picture())
+        // The same shape in the middle, which hardly differs in colour.
+        repeat(40) { assertNull(tracker.update(Scene(shift = 60f + it).put(other, 160f, 100f).picture())) }
+        val back = (0..40).firstNotNullOfOrNull { step -> tracker.update(Scene(shift = 100f).put(other, 160f, 100f).put(subject, 300f - minOf(step, 10) * 3f, 100f).picture()) }
+        // On its way in from the right, and not at 160, where the other one stands.
+        assertNear(285f, 100f, back, tolerance = 20f)
+    }
+
+    @Test
     fun `keeps up with a subject that moves half its size per frame`() {
         val tracker = started(x = 40f)
         for (step in 1..11) {

@@ -45,11 +45,11 @@ data class FieldOfView(val width: Float, val height: Float) {
 }
 
 /**
- * Photos that overlap by about a third, which is what programs need to join them. They cover [width] degrees
+ * Photos that [overlap] by at least that part, which programs need to join them. They cover [width] degrees
  * around [center] in [rows] rows. Every second row runs backwards, so that the gimbal never travels for nothing.
  */
-fun panorama(center: GimbalAngles, view: FieldOfView, width: Float, rows: Int): SeriesPlan {
-    val step = view.width * (1 - OVERLAP)
+fun panorama(center: GimbalAngles, view: FieldOfView, width: Float, rows: Int, overlap: Float = OVERLAP): SeriesPlan {
+    val step = view.width * (1 - overlap)
     val pans = when {
         width >= 360 -> ceil(360 / step).toInt().let { count -> List(count) { center.pan - 180 + 360f * it / count } }
         width <= view.width -> listOf(center.pan)
@@ -59,7 +59,7 @@ fun panorama(center: GimbalAngles, view: FieldOfView, width: Float, rows: Int): 
             List(gaps + 1) { center.pan - travel / 2 + travel * it / gaps }
         }
     }
-    val rowStep = view.height * (1 - OVERLAP)
+    val rowStep = view.height * (1 - overlap)
     val tilts = List(rows) { center.tilt + rowStep * ((rows - 1) / 2f - it) }
         .map { it.coerceIn(-MAX_TILT, MAX_TILT) }.distinct()
     return SeriesPlan(

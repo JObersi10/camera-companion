@@ -24,6 +24,15 @@ class PhotoSeriesTest {
     }
 
     @Test
+    fun `where the camera points is the middle of a panorama, and more overlap takes more photos`() {
+        val few = panorama(GimbalAngles(20f, 0f), aps35, width = 90f, rows = 1, overlap = 0.2f).places.filterNotNull().map { it.pan }
+        val many = panorama(GimbalAngles(20f, 0f), aps35, width = 90f, rows = 1, overlap = 0.6f).places.filterNotNull().map { it.pan }
+        assertTrue(many.size > few.size)
+        for (pans in listOf(few, many)) assertEquals(20f, (pans.first() + pans.last()) / 2, 0.01f)
+        assertTrue(many.zipWithNext().all { (a, b) -> b - a <= aps35.width * 0.4f + 0.01f })
+    }
+
+    @Test
     fun `panorama covers its width with enough overlap and turns back every second row`() {
         val places = panorama(GimbalAngles(0f, 0f), aps35, width = 180f, rows = 2).places.map { it!! }
         val row = places.take(places.size / 2)

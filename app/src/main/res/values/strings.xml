@@ -461,14 +461,14 @@
     <string name="time_lapse_tip">Set focus and exposure to manual, so that all photos match. Leave this screen open until it is done.</string>
     <string name="panorama">Panorama</string>
     <string name="panorama_needs_gimbal">Connect the gimbal first.</string>
-    <string name="panorama_body">Point the camera at the middle of the panorama before you start.</string>
+    <string name="panorama_body">Where the camera points now becomes the middle. The gimbal goes to the left and to the right of it.</string>
     <string name="panorama_width">Width</string>
     <string name="panorama_rows">Rows</string>
     <string name="panorama_focal">Focal length: %1$d mm</string>
     <string name="panorama_sensor">Sensor</string>
     <string name="sensor_full_frame">Full frame</string>
     <string name="sensor_aps_c">APS-C</string>
-    <string name="panorama_photos">%1$d photos, which overlap by about a third.</string>
+    <string name="panorama_photos">%1$d photos. More overlap means more photos, and an easier time joining them.</string>
     <string name="panorama_tip">Join them afterwards on a computer. Use manual focus and exposure, so that they match.</string>
     <string name="series_start">Start</string>
     <string name="series_preparing">Turning to the start</string>
@@ -813,4 +813,5 @@
     <string name="subject_lock_body">If the subject disappears, the gimbal waits for it and does not follow something similar. Others who raise a hand are ignored. To follow something else, tap it. Turn this off if the subject is lost too often.</string>
     <string name="tracking_network">AI (experimental)</string>
     <string name="tracking_network_body">A neural network on this phone. Copes better with turning, but may jump to something else.</string>
+    <string name="panorama_overlap">Overlap</string>
 </resources>

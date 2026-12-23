@@ -43,7 +43,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
 - 🔄 Following starts by raising a hand
 - 🔄 Following with a neural network, as an experiment to choose
-- ⬜ The phone's own camera as the tracker
+- ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and hardly late. Only an idea
 - ⬜ Other DJI gimbals
 - 🔄 A path of places with their own times
 

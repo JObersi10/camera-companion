@@ -113,7 +113,7 @@ data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val 
 /** Who finds the subject: the camera with its autofocus, this phone by its looks, or a neural network on this phone, which is an experiment. */
 enum class TrackingSource { Camera, Phone, Network }
 
-enum class TrackingSpeed(val limit: Float) { Slow(0.2f), Normal(0.45f), Fast(1f) }
+enum class TrackingSpeed(val limit: Float) { Slow(0.25f), Normal(0.6f), Fast(1f) }
 
 /** [subject] is given the way the picture is shown. */
 data class TrackingState(
@@ -242,9 +242,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         runSeries(SeriesKind.TimeLapse, plan, seconds)
     }
 
-    fun startPanorama(view: FieldOfView, width: Float, rows: Int) {
+    fun startPanorama(view: FieldOfView, width: Float, rows: Int, overlap: Float) {
         val center = gimbal.report.value.angles ?: return
-        runSeries(SeriesKind.Panorama, panorama(center, view, width, rows), secondsPerPhoto = 3f)
+        runSeries(SeriesKind.Panorama, panorama(center, view, width, rows, overlap), secondsPerPhoto = 3f)
     }
 
     private fun runSeries(kind: SeriesKind, plan: SeriesPlan, secondsPerPhoto: Float) {
@@ -531,6 +531,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private fun forgetSubject() {
         newChoice = null
         mustStopLooking = true
+        lastSubjectMillis = 0L
+        mustFocus = false
         synchronized(tracker) { tracker.reset() }
         mutableTracking.update { it.copy(subject = null) }
     }
@@ -579,9 +581,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         lookingForHands = viewModelScope.launch(Dispatchers.Default) {
             val turn = mutableTracking.value.turn
             // Hands and faces are only recognised the right way up.
-            val turned = if (turn.quarters == 0) picture
-            else Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, Matrix().apply { postRotate(turn.quarters * 90f) }, true)
-            val upright = handContrast.of(turned)
+            val upright = handContrast.of(picture.upright(turn))
             val cameraFaces = boxes.filter { it.kind == BoxKind.Face && it.height > 0 }.map(turn::toShown)
             // The phone misses a face now and then, although nobody moved.
             val faces = cameraFaces.ifEmpty { faceFinder.find(upright) }.also { if (it.isNotEmpty()) lastFaces = now to it }
@@ -624,20 +624,29 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val state = mutableTracking.value
         if (!state.isOn) return
         val now = SystemClock.elapsedRealtime()
-        val inPicture = if (state.source == TrackingSource.Camera) null else look(boxes, picture, state.source == TrackingSource.Network)
-        inPicture?.let { keepFocusOn(it, boxes, now) }
+        watchFaces(picture, state.turn, now)
+        val faces = foundFaces.takeIf { now - it.first < FACE_FRESH_MILLIS }?.second.orEmpty()
+        val withFaces = if (faces.isEmpty() || boxes.any { it.kind == BoxKind.Face }) boxes else boxes + faces.map { it.inPicture(state.turn) }
+        val inPicture = if (state.source == TrackingSource.Camera) null else look(withFaces, picture, state.source == TrackingSource.Network)
         val seen = inPicture?.let(state.turn::toShown)
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
             tracker.maxSpeed = state.speed.limit
+            if (foundFaces.first != usedFacesMillis) {
+                usedFacesMillis = foundFaces.first
+                tracker.onFaces(foundFaces.second, now)
+            }
             val speed = if (state.source != TrackingSource.Camera) tracker.follow(seen, now)
             else tracker.update(boxes.map(state.turn::toShown), now)
             speed to tracker.subject
         }
+        focusOnReturn(if (state.source == TrackingSource.Camera) false else inPicture != null, now)
         gimbal.move(speed.pan, speed.tilt)
         synchronized(recentreWatch) { recentreWatch.steer(speed) }
         mutableTracking.update { it.copy(subject = subject) }
         followedFrames++
+        // Enough to replay it in the simulator.
+        if (followedFrames % 4 == 0) Log.d("FollowRaw", "$now ${subject?.centerX} ${subject?.centerY} ${speed.pan} ${speed.tilt}")
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
@@ -647,20 +656,63 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
     }
 
-    private var lastFocusMillis = 0L
     private var followedFrames = 0
     private var lastFollowLogMillis = 0L
 
-    /** Autofocus likes to wander off, so it is sent back to the followed subject now and then. */
-    private fun keepFocusOn(subject: FocusBox, boxes: List<FocusBox>, now: Long) {
-        if (now - lastFocusMillis < REFOCUS_MILLIS || !status.value.canTouchFocus) return
-        val isOnSubject = boxes.any {
-            (it.kind == BoxKind.Tracking || it.isFocused) && abs(it.centerX - subject.centerX) < subject.width / 2 &&
-                abs(it.centerY - subject.centerY) < subject.height / 2
+    /** When faces were found last, and where, given the way the picture is shown. */
+    @Volatile
+    private var foundFaces: Pair<Long, List<FocusBox>> = 0L to emptyList()
+    private var usedFacesMillis = 0L
+    private var lookingForFaces: Job? = null
+    private var lastFaceLookMillis = 0L
+    private val followedFaces = FaceFinder()
+    private val faceContrast = Contrast()
+
+    /** Looks for faces beside the live view while somebody is followed: to aim at the eyes, and to find them again. */
+    private fun watchFaces(picture: Bitmap, turn: Turn, now: Long) {
+        if (lookingForFaces?.isActive == true || now - lastFaceLookMillis < FACE_INTERVAL_MILLIS) return
+        lastFaceLookMillis = now
+        lookingForFaces = viewModelScope.launch(Dispatchers.Default) {
+            val faces = followedFaces.find(faceContrast.of(picture.upright(turn)))
+            if (faces.isNotEmpty()) foundFaces = now to faces
         }
-        if (isOnSubject) return
-        lastFocusMillis = now
-        viewModelScope.launch { client.focusAt(subject.centerX.coerceIn(0f, 1f), subject.centerY.coerceIn(0f, 1f)) }
+    }
+
+    private fun Bitmap.upright(turn: Turn) = if (turn.quarters == 0) this
+    else Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(turn.quarters * 90f) }, true)
+
+    /** The other way round than toShown. */
+    private fun FocusBox.inPicture(turn: Turn): FocusBox {
+        val center = turn.toPicture(Offset(centerX, centerY))
+        return copy(centerX = center.x, centerY = center.y, width = if (turn.isSideways) height else width, height = if (turn.isSideways) width else height)
+    }
+
+    private var lastSubjectMillis = 0L
+    private var mustFocus = false
+    private var steadySince = 0L
+    private var steadyPlace = Offset.Zero
+
+    /**
+     * Choosing the subject focused on it. After that, focusing again could only pull the camera to something else, unless
+     * the subject was gone. Then it waits until they stand still, because the picture is late, and they would long be
+     * somewhere else than where the camera is told to focus.
+     */
+    private fun focusOnReturn(isSeen: Boolean, now: Long) {
+        if (!isSeen) return
+        if (lastSubjectMillis != 0L && now - lastSubjectMillis > REFOCUS_MILLIS) mustFocus = true
+        lastSubjectMillis = now
+        if (!mustFocus) return
+        val aimed = synchronized(tracker) { tracker.aimedAt } ?: return
+        val place = Offset(aimed.x, aimed.y)
+        if ((place - steadyPlace).getDistance() > STEADY) {
+            steadyPlace = place
+            steadySince = now
+        }
+        if (now - steadySince < STEADY_MILLIS || !status.value.canTouchFocus) return
+        mustFocus = false
+        val inPicture = mutableTracking.value.turn.toPicture(place)
+        Log.i("Follow", "Focus again at ${(inPicture.x * 100).toInt()} ${(inPicture.y * 100).toInt()} %")
+        viewModelScope.launch { client.focusAt(inPicture.x.coerceIn(0f, 1f), inPicture.y.coerceIn(0f, 1f)) }
     }
 
     /** Finds the chosen subject by its looks, in the picture as the camera sends it. */
@@ -821,7 +873,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** From 0 to 1. Below this, the network looks at nothing in particular. */
         const val NETWORK_SURE = 0.4f
         const val NETWORK_LOCKED = 0.55f
-        const val REFOCUS_MILLIS = 1_500L
+        /** Gone for longer than this, the camera has probably focused on something else. */
+        const val REFOCUS_MILLIS = 700L
+        const val STEADY = 0.06f
+        const val STEADY_MILLIS = 900L
+        const val FACE_INTERVAL_MILLIS = 200L
+        const val FACE_FRESH_MILLIS = 350L
 
         /** The stream waits this long for whoever wants it next. */
         const val LEAVE_MILLIS = 1_000L
