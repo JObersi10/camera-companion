@@ -34,9 +34,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -225,13 +226,13 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var listedSetting by remember { mutableStateOf<SettingKind?>(null) }
     var isMonitorOpen by remember { mutableStateOf(false) }
     var areAllSettingsOpen by remember { mutableStateOf(false) }
-    var quarters by rememberSaveable { mutableIntStateOf(0) }
-    val turn = Turn(quarters)
+    var isGimbalOpen by remember { mutableStateOf(false) }
+    val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
     val panel = @Composable {
         SettingsPanel(status, selected, onSelect = { selected = it }, onChange = viewModel::change)
         ToolRow(
-            onRotate = { quarters = turn.next().quarters },
+            onRotate = viewModel::turnPicture,
             onOpenMonitor = { isMonitorOpen = true },
             onOpenAll = { areAllSettingsOpen = true },
         )
@@ -239,7 +240,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { LiveView(viewModel, state, status, turn) }
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { LiveView(viewModel, state, status, tracking) }
                 Column(
                     Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -252,18 +253,19 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         }
                     }
                     panel()
-                    ShutterRow(viewModel, state, status)
+                    ShutterRow(viewModel, state, status, tracking.isOn) { isGimbalOpen = true }
                 }
             }
         } else {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { LiveView(viewModel, state, status, turn) }
+                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { LiveView(viewModel, state, status, tracking) }
                 panel()
-                Box(Modifier.padding(vertical = 16.dp)) { ShutterRow(viewModel, state, status) }
+                Box(Modifier.padding(vertical = 16.dp)) { ShutterRow(viewModel, state, status, tracking.isOn) { isGimbalOpen = true } }
             }
         }
     }
 
+    if (isGimbalOpen) GimbalSheet(viewModel, tracking) { isGimbalOpen = false }
     if (areAllSettingsOpen) {
         AllSettingsSheet(status.settings, onOpen = { listedSetting = it }, onClose = { areAllSettingsOpen = false })
     }
@@ -281,7 +283,7 @@ private fun LiveView(
     viewModel: CameraViewModel,
     state: ConnectionState.Connected,
     status: CameraStatus,
-    turn: Turn,
+    tracking: TrackingState,
 ) {
     val frame by viewModel.liveView.collectAsStateWithLifecycle(null)
     val options by viewModel.monitor.collectAsStateWithLifecycle()
@@ -304,7 +306,7 @@ private fun LiveView(
     }
     Box {
         MonitorView(
-            current, options, turn, focusPoint, status.focus,
+            current, options, tracking, focusPoint, status.focus,
             onTap = if (!status.canTouchFocus) null else { point ->
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 focusPoint = point
@@ -336,7 +338,13 @@ private fun LiveView(
 }
 
 @Composable
-private fun ShutterRow(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus) = Row(
+private fun ShutterRow(
+    viewModel: CameraViewModel,
+    state: ConnectionState.Connected,
+    status: CameraStatus,
+    isTracking: Boolean,
+    onOpenGimbal: () -> Unit,
+) = Row(
     Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceEvenly,
     verticalAlignment = Alignment.CenterVertically,
@@ -349,7 +357,12 @@ private fun ShutterRow(viewModel: CameraViewModel, state: ConnectionState.Connec
         }
     }
     if (state.capabilities.canCapture) Shutter(isCapturing, viewModel::capture)
-    Box(Modifier.size(64.dp))
+    Box(Modifier.size(64.dp), Alignment.Center) {
+        val colors = if (isTracking) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.filledTonalIconButtonColors()
+        FilledIconButton(onOpenGimbal, Modifier.size(52.dp), colors = colors) {
+            Icon(painterResource(R.drawable.ic_gimbal), stringResource(R.string.gimbal))
+        }
+    }
 }
 
 private val RecordRed = Color(0xffe5342b)

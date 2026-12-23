@@ -25,5 +25,11 @@ class SelectionTest {
         assertEquals(Offset(1f, 1f), Turn(2).toPicture(corner))
         assertEquals(Offset(1f, 0f), Turn(3).toPicture(corner))
         assertEquals(corner, Turn(0).toPicture(corner))
+        val point = Offset(0.2f, 0.7f)
+        repeat(4) { turn ->
+            val back = Turn(turn).toPicture(Turn(turn).toShown(point.x, point.y))
+            assertEquals(point.x, back.x, 0.001f)
+            assertEquals(point.y, back.y, 0.001f)
+        }
     }
 }

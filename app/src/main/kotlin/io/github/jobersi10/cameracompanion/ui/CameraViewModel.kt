@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -18,9 +19,11 @@ import io.github.jobersi10.cameracompanion.core.CameraTilt
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
+import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.core.SubjectTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -55,6 +58,17 @@ class MonitorFrame(
     val boxes: List<FocusBox>,
 )
 
+enum class TrackingSpeed(val limit: Float) { Slow(0.3f), Normal(0.6f), Fast(1f) }
+
+/** [subject] is given the way the picture is shown. */
+data class TrackingState(
+    val isOn: Boolean = false,
+    val framing: Framing = Framing(),
+    val speed: TrackingSpeed = TrackingSpeed.Normal,
+    val turn: Turn = Turn(0),
+    val subject: FocusBox? = null,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val client = repository.client
@@ -84,7 +98,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
         .distinctUntilChanged()
         .flatMapLatest { available -> if (available) client.liveView() else emptyFlow() }
-        .onEach(::logTilt)
+        .onEach { frame ->
+            logTilt(frame)
+            follow(frame.boxes)
+        }
         .mapNotNull { process(it, monitor.value) }
         .retryWhen { error, _ ->
             delay(2_000)
@@ -125,7 +142,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     fun change(kind: SettingKind, option: SettingOption) = command { client.change(kind, option) }
-    fun focusAt(x: Float, y: Float) = command { client.focusAt(x, y) }
+    fun focusAt(x: Float, y: Float) {
+        val state = mutableTracking.value
+        if (state.isOn) state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
+        command { client.focusAt(x, y) }
+    }
     fun setRecording(isRecording: Boolean) = command { client.setRecording(isRecording) }
     fun clearFocus() {
         viewModelScope.launch { client.cancelFocus() }
@@ -137,6 +158,51 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private fun command(block: suspend () -> Boolean) {
         viewModelScope.launch { if (!block()) messageQueue.send(R.string.command_refused) }
+    }
+
+    private val gimbal = repository.gimbal
+    val gimbalState = gimbal.state
+    private val tracker = SubjectTracker()
+    private val mutableTracking = MutableStateFlow(TrackingState())
+    val tracking = mutableTracking.asStateFlow()
+    private var touchFunctionBefore: SettingOption? = null
+
+    fun connectGimbal() = gimbal.connect()
+    fun centerGimbal() = gimbal.center()
+    fun moveGimbal(pan: Float, tilt: Float) = gimbal.move(pan, tilt)
+    fun disconnectGimbal() {
+        setTracking(false)
+        gimbal.disconnect()
+    }
+
+    fun turnPicture() = mutableTracking.update { it.copy(turn = it.turn.next()) }
+    fun setFraming(framing: Framing) = mutableTracking.update { it.copy(framing = framing) }
+    fun setTrackingSpeed(speed: TrackingSpeed) = mutableTracking.update { it.copy(speed = speed) }
+
+    /** While tracking, a tap should make the camera itself hold on to the subject. */
+    fun setTracking(isOn: Boolean) {
+        if (isOn == mutableTracking.value.isOn) return
+        synchronized(tracker) { tracker.reset() }
+        gimbal.move(0f, 0f)
+        mutableTracking.update { it.copy(isOn = isOn, subject = null) }
+        val touch = status.value.settings.firstOrNull { it.kind == SettingKind.TouchFunction } ?: return
+        val wanted = if (isOn) touch.options.firstOrNull { it.label.startsWith("Tracking") } else touchFunctionBefore
+        touchFunctionBefore = touch.current.takeIf { isOn }
+        if (wanted != null && wanted.value != touch.current.value) change(SettingKind.TouchFunction, wanted)
+    }
+
+    /** Runs for every live view frame, so it stops by itself when the picture does. */
+    private fun follow(boxes: List<FocusBox>) {
+        val state = mutableTracking.value
+        if (!state.isOn) return
+        val shown = boxes.map(state.turn::toShown)
+        val (speed, subject) = synchronized(tracker) {
+            tracker.framing = state.framing
+            tracker.maxSpeed = state.speed.limit
+            tracker.update(shown, SystemClock.elapsedRealtime()) to tracker.subject
+        }
+        gimbal.move(speed.pan, speed.tilt)
+        mutableTracking.update { it.copy(subject = subject) }
     }
 
     private var lastTilt: CameraTilt? = null

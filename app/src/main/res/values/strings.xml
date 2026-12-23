@@ -111,6 +111,23 @@
     <string name="rotate_picture">Rotate</string>
     <string name="monitor_boxes">Focus boxes</string>
     <string name="mode_dial_give_back">Give control back to camera</string>
+    <string name="gimbal">DJI gimbal</string>
+    <string name="gimbal_off">Works with the RS 4 Mini. Turn it on, and close DJI’s own app first, because the gimbal accepts one app at a time.</string>
+    <string name="gimbal_searching">Looking for the gimbal…</string>
+    <string name="gimbal_connecting">Connecting. Confirm on the gimbal and on this phone if asked.</string>
+    <string name="gimbal_ready">Connected</string>
+    <string name="gimbal_not_found">No RS 4 Mini found. Check that it is on and that DJI’s app is closed.</string>
+    <string name="gimbal_pairing_failed">Pairing was not confirmed. Try again and accept on both.</string>
+    <string name="gimbal_lost">The gimbal disconnected.</string>
+    <string name="gimbal_track">Follow the subject</string>
+    <string name="gimbal_track_body">Tap a person or object in the picture to follow it. Keep the space around the camera free.</string>
+    <string name="gimbal_framing">Keep subject here</string>
+    <string name="framing_place">Row %1$d, column %2$d</string>
+    <string name="gimbal_manual">Move by hand</string>
+    <string name="gimbal_center">Centre</string>
+    <string name="speed_slow">Slow</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
     <string name="auto_import">Import new photos automatically</string>
     <string name="auto_import_body">While the camera is connected, even in the background. Live view pauses for each import.</string>
     <string name="preview_import">Import this photo</string>
@@ -182,7 +199,7 @@
     <string name="edit_warmth">Warmth</string>
     <string name="settings_about">About</string>
     <string name="about_body">An independent, open-source app. Not made or endorsed by Sony. Licensed under GPL-3.0.</string>
-    <string name="about_libraries">Opens HIF photos with libheif and libde265 by Dirk Farin and struktur AG, under LGPL-3.0. Camera communication builds on protocol research by the Alpha GPS project, under GPL-3.0.</string>
+    <string name="about_libraries">Opens HIF photos with libheif and libde265 by Dirk Farin and struktur AG, under LGPL-3.0. Camera communication builds on protocol research by the Alpha GPS project, and gimbal control on the rs4-remote project, both under GPL-3.0.</string>
     <string name="about_source">Source code</string>
     <string name="version">Version %1$s</string>
 </resources>

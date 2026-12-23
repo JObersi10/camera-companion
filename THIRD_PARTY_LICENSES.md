@@ -24,7 +24,9 @@ checks them against a SHA-256 checksum.
 
 **Protocol reference:** [`Saschl/alpha-gps`](https://github.com/Saschl/alpha-gps)
 (GPL-3.0, commit `f44c2cb`) informed the Sony protocol work in `camera-sony`,
-with thanks to its author. The code here was written for this project.
+with thanks to its author. [`jonaskroedel/rs4-remote`](https://github.com/jonaskroedel/rs4-remote)
+(GPL-3.0) did the same for `gimbal-dji`, including two recorded messages used in
+its tests. The code here was written for this project.
 
 ## Planned (not yet added to a build)
 

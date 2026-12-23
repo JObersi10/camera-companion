@@ -12,7 +12,7 @@ be added later without rewriting the app.
 > **Project status: working prototype.** Connecting, live view and the shutter
 > have worked on a real camera. Touch focus, camera settings, video and photo
 > import are built but not yet tried on one. See `ROADMAP.md`. If you're
-> picking this project up fresh, read `NEXT_AGENT.md` first.
+> picking this project up fresh, read `HANDOFF.md` first.
 
 ## Project name
 
@@ -82,7 +82,7 @@ The APK lands in `app/build/outputs/apk/release/`. It is optimised but signed
 with your local debug key, so it is for testing, not publishing.
 
 ```bash
-./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :media:testReleaseUnitTest :app:testDebugUnitTest :app:lintRelease
+./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :gimbal-dji:testReleaseUnitTest :media:testReleaseUnitTest :app:testDebugUnitTest :app:lintRelease
 ```
 
 ## Installation instructions

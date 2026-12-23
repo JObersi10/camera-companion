@@ -34,6 +34,8 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
+import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
@@ -45,13 +47,14 @@ import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
 import io.github.jobersi10.cameracompanion.ui.PhotoViewer
 import io.github.jobersi10.cameracompanion.ui.ViewerItem
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,10 +74,11 @@ class ScreensTest {
 
     private val device = CameraDevice("id", "Test camera", isPaired = true)
     private val client = ScriptedClient()
+    private val gimbal = ScriptedGimbal()
 
     private fun show() {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
-        val repository = CameraRepository(application, client)
+        val repository = CameraRepository(application, client, gimbal)
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
@@ -243,6 +247,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `gimbal follows the tracked subject to the chosen place`() {
+        connect()
+        show()
+        waitForPicture()
+        compose.onNodeWithContentDescription("DJI gimbal").performClick()
+        compose.onNodeWithText("Connect").performClick()
+        waitFor("Follow the subject")
+        compose.onNodeWithContentDescription("Row 2, column 1").performClick()
+        compose.onNodeWithText("Follow the subject").performClick()
+        // The scripted camera tracks something right of the middle, so the gimbal has to turn right.
+        compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
+        save("gimbal")
+        assertTrue(gimbal.moves.none { it.first < 0f })
+        compose.onNodeWithText("Follow the subject").performClick()
+        compose.waitForIdle()
+        assertEquals(0f to 0f, gimbal.moves.last())
+    }
+
+    @Test
     fun `failure explains itself`() {
         client.state.value = ConnectionState.Failed(device, CameraFailure.CameraNotFound)
         show()
@@ -267,6 +290,21 @@ class ScreensTest {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("System").performClick()
     }
+}
+
+private class ScriptedGimbal : Gimbal {
+    override val state = MutableStateFlow(GimbalState.Off)
+    val moves = java.util.concurrent.CopyOnWriteArrayList<Pair<Float, Float>>()
+    override fun connect() {
+        state.value = GimbalState.Ready
+    }
+
+    override fun disconnect() = Unit
+    override fun move(pan: Float, tilt: Float) {
+        moves += pan to tilt
+    }
+
+    override fun center() = Unit
 }
 
 private class ScriptedClient : CameraClient {
@@ -314,8 +352,11 @@ private class ScriptedClient : CameraClient {
             FocusBox(BoxKind.FocusPoint, true, 0.5f, 0.5f, 0.1f, 0.15f),
             FocusBox(BoxKind.Tracking, false, 0.62f, 0.5f, 0.32f, 0.46f),
         )
-        emit(LiveViewFrame(picture(Color.rgb(60, 90, 120)), boxes))
-        awaitCancellation()
+        val frame = LiveViewFrame(picture(Color.rgb(60, 90, 120)), boxes)
+        while (true) {
+            emit(frame)
+            delay(60)
+        }
     }
 
     override fun shots(): Flow<List<CameraShot>> = flowOf(

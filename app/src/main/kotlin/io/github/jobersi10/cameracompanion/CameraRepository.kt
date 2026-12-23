@@ -10,6 +10,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
 import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
@@ -26,13 +28,14 @@ import java.security.SecureRandom
 private val Context.dataStore by preferencesDataStore("cameras")
 
 /** Owns the camera connection for the whole process, so it outlives any screen. */
-class CameraRepository(private val context: Context, testClient: CameraClient? = null) {
+class CameraRepository(private val context: Context, testClient: CameraClient? = null, testGimbal: Gimbal? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val client: CameraClient =
         testClient ?: SonyCameraClient(context, scope, clientName = "Camera Companion", clientId = ::clientId)
     val preferences = AppPreferences(context.dataStore)
     val photos = PhotoStore(context)
     val importer = Importer(scope, photos)
+    val gimbal: Gimbal = testGimbal ?: DjiGimbal(context, scope)
     val gpsLink = SonyLocationLink(context)
     private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice) {
         importer.add(client, it)

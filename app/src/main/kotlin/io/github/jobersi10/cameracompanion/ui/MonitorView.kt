@@ -39,6 +39,22 @@ value class Turn(val quarters: Int) {
     val isSideways get() = quarters % 2 != 0
     fun next() = Turn((quarters + 1) % 4)
 
+    fun toShown(x: Float, y: Float): Offset = when (quarters) {
+        1 -> Offset(1 - y, x)
+        2 -> Offset(1 - x, 1 - y)
+        3 -> Offset(y, 1 - x)
+        else -> Offset(x, y)
+    }
+
+    fun toShown(box: FocusBox): FocusBox {
+        val center = toShown(box.centerX, box.centerY)
+        return box.copy(
+            centerX = center.x, centerY = center.y,
+            width = if (isSideways) box.height else box.width,
+            height = if (isSideways) box.width else box.height,
+        )
+    }
+
     fun toPicture(shown: Offset): Offset = when (quarters) {
         1 -> Offset(shown.y, 1 - shown.x)
         2 -> Offset(1 - shown.x, 1 - shown.y)
@@ -52,7 +68,7 @@ value class Turn(val quarters: Int) {
 fun MonitorView(
     frame: MonitorFrame,
     options: MonitorOptions,
-    turn: Turn,
+    tracking: TrackingState,
     focusPoint: Offset?,
     focus: FocusState,
     onTap: ((Offset) -> Unit)?,
@@ -60,6 +76,7 @@ fun MonitorView(
 ) {
     val description = stringResource(R.string.live_view)
     val currentOnTap by rememberUpdatedState(onTap)
+    val turn = tracking.turn
     val currentTurn by rememberUpdatedState(turn)
     val picture = frame.picture
     val ratio = picture.width.toFloat() / picture.height
@@ -89,6 +106,7 @@ fun MonitorView(
             }
             if (options.grid) drawGrid()
             options.guide?.let { drawGuide(it) }
+            if (tracking.isOn) drawTracking(tracking)
         }
         frame.histogram?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(8.dp)) }
     }
@@ -112,6 +130,24 @@ private fun DrawScope.drawBox(box: FocusBox, area: Size) {
         style = Stroke((if (box.kind == BoxKind.FocusPoint) 1.5.dp else 2.5.dp).toPx()),
     )
 }
+
+/** Shows who is followed and where the gimbal will put them. */
+private fun DrawScope.drawTracking(tracking: TrackingState) {
+    val target = Offset(tracking.framing.x * size.width, tracking.framing.y * size.height)
+    val arm = 14.dp.toPx()
+    val stroke = 2.dp.toPx()
+    drawLine(TrackingOrange, target - Offset(arm, 0f), target + Offset(arm, 0f), stroke)
+    drawLine(TrackingOrange, target - Offset(0f, arm), target + Offset(0f, arm), stroke)
+    val subject = tracking.subject ?: return
+    val box = Size(subject.width * size.width, subject.height * size.height)
+    val center = Offset(subject.centerX * size.width, subject.centerY * size.height)
+    drawRoundRect(
+        TrackingOrange, center - Offset(box.width / 2, box.height / 2), box,
+        CornerRadius(6.dp.toPx()), Stroke(4.dp.toPx()),
+    )
+}
+
+private val TrackingOrange = Color(0xffff8a1f)
 
 private fun DrawScope.drawGrid() {
     val color = Color.White.copy(alpha = 0.45f)

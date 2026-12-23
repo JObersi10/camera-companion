@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.jobersi10.cameracompanion"
         minSdk = 31
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
     }
     buildTypes {
         release {
@@ -45,6 +45,7 @@ kotlin {
 dependencies {
     implementation(project(":core-camera"))
     implementation(project(":camera-sony"))
+    implementation(project(":gimbal-dji"))
     implementation(project(":media"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

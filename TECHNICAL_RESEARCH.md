@@ -2,7 +2,7 @@
 
 Status: Phase 0, research-only. No camera hardware and no Creators' App APK
 were available to this project while this document was written — see
-`NEXT_AGENT.md` for exactly what's blocked and how to unblock it. Everything
+`HANDOFF.md` for exactly what's blocked and how to unblock it. Everything
 below is from public documentation and public open-source prior art, with
 confidence levels stated explicitly. Nothing here should be read as "this
 is confirmed to work" unless it says so.
@@ -95,7 +95,7 @@ never to "the SDK should support this."
 | Is α6700 on the SDK's device list? | Yes, added 2023-11-07; included in the June 2025 v2.00.00 update. Connectivity: USB / wired LAN / wireless LAN (to a *PC*, not a phone). | Medium-high. |
 | Legacy Camera Remote API (SSDP/JSON, `actTakePicture` etc.) on α6700 | Exists as a documented historical API family (third-party clients confirm it worked on older bodies). Sony has signaled it's being closed off as the new SDK takes over, but no dated "deprecated on body X" statement was found. | Low — current status on this specific body unconfirmed either way. |
 | Creators' App pairing flow | BLE-first pairing done from inside the app (not phone Bluetooth settings), then camera+app auto-connect over Wi-Fi; a Wi-Fi-only fallback exists where the camera hosts its own AP; a "shared access point" mode also exists. | High — Sony's own [help guide](https://helpguide.sony.net/ilc/2620/v1/en/contents/202h_register_smartphone.html) describes this at the user level. |
-| Creators' App protocol | No public API/protocol documentation. Closed/proprietary. | High confidence that it's undocumented; the protocol itself is the open question Phase 1 needs to resolve via the APK/traffic-capture work in `NEXT_AGENT.md`. |
+| Creators' App protocol | No public API/protocol documentation. Closed/proprietary. | High confidence that it's undocumented; the protocol itself is the open question Phase 1 needs to resolve via the APK/traffic-capture work in `HANDOFF.md`. |
 | BLE "Location Information Linkage" protocol | Documented by Sony only at the feature level (what it does), not the GATT/BLE level. However, **multiple independent open-source reimplementations exist and claim working protocol knowledge** — `anoulis/sony_camera_bluetooth_external_gps` and `finfinack/AlphaLoc` in particular. See §3. | Medium — the feature is real and third parties have working code against it; this project hasn't independently re-derived or tested that protocol yet. |
 | PTP/IP on α6700 | **Real, medium confidence** (revised — first pass called this unconfirmed). `jakkuh/sony-alpha-python` names the α6700 explicitly as a working target over Sony's PTP-IP "Camera Control" protocol (requires the camera's on-device "Remote Shoot Function" + username/password). Separately, Sony's "Camera Remote Command" toolkit (distinct from the PC-only SDK) added PTP-IP network control in 2024 as an officially-documented, OS-independent PTP extension, gated behind an application/license, not a public download. Not yet established whether these are the same channel Creators'-App/`alpha-gps` uses, or a separate one. | Medium — real and demonstrated, but the relationship between the channels is unresolved. |
 | BLE protocol detail (camera discovery, shutter opcodes) | Two independent technical write-ups give concrete bytes, not just "it exists": [gregleeds.com](https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/) documents shutter half-press/full-press opcodes (credited by multiple BLE-remote projects, though forks disagree on exact code→action mapping — read Leeds's original, not a fork, before trusting one); [gethypoxic.com](https://gethypoxic.com/blogs/technical/sony-camera-ble-control-protocol-di-remote-control) documents Sony's manufacturer ID `0x012D` in BLE advertisement data for discovery, and confirms the BLE service's role is specifically to **hand off to a Wi-Fi session** (independently matching what `alpha-gps` found) — and that it's disabled when the camera's own "Bluetooth Rmt Cnt" setting is on, which is a real gotcha to document in user-facing help text later. | Medium-high for the mechanism; the exact opcode table should be verified against real α6700 hardware before being hardcoded anywhere, since Leeds's write-up predates this camera. |
@@ -133,7 +133,7 @@ re-checked before being relied on in code.
 | `libgphoto2` / `gphoto2` | General camera PTP/MTP driver library | Cross-platform, LGPL | LGPL (GPL-3.0 compatible) | **α6700 support unconfirmed** — the project's own docs say its camera list is stale; needs a direct `gphoto2 --auto-detect` test against real hardware, not an assumption from the list |
 | `enlight3d/SonyArwView` | Windows shell extension: extracts the embedded JPEG preview from `.ARW` via TIFF/IFD tag walking, no RAW decode | Windows (C++/WIC/MSIX) | **No LICENSE file — all rights reserved**, code must not be reused | Not Android, not reusable as code — but its documented *technique* (walk IFD0→IFD1→SubIFDs, collect `JPEGInterchangeFormat` tags 0x0201/0x0202, validate by SOF dimensions, fall back to a `FFD8…FFD9` marker scan) is a standard, non-proprietary RAW-container technique, proven 17/17 on real α7 V files, and directly informs this project's own Stage-1 ARW preview extractor (§4) |
 
-**Action items for whoever picks this up next** (see `NEXT_AGENT.md` for
+**Action items for whoever picks this up next** (see `HANDOFF.md` for
 full detail): re-verify each "not yet verified" license/activity cell
 against the repo's actual LICENSE file and commit history before writing
 any code that depends on or adapts from it, and read `anoulis`'s and
@@ -350,7 +350,7 @@ it stalls.
 
 Concrete steps, in order:
 
-1. **Unblock research inputs** (see `NEXT_AGENT.md`): get the Creators' App
+1. **Unblock research inputs** (see `HANDOFF.md`): get the Creators' App
    APK and a physical α6700 (or at minimum a willing tester with one)
    attached to the working environment. This is now the *secondary* source
    of protocol truth, not the primary one — `alpha-gps` already did a large
@@ -514,6 +514,7 @@ event connection. The camera may send probes, which must be answered. Order:
 | `core-camera` | Camera-neutral interfaces, connection states, reconnection policy. No Android code. |
 | `camera-sony` | Everything Sony-specific: discovery, pairing, Wi-Fi, PTP/IP, live view, control, import |
 | `media` | Opens HIF, ARW and ordinary photos |
+| `gimbal-dji` | Turns a DJI RS 4 Mini over Bluetooth |
 | `app` | Material 3 interface, monitoring tools, import queue, photo storage, foreground service |
 
 Differences from the plan in §6 and §8:
@@ -555,3 +556,36 @@ Same phone, photo decoding, with one HIF and one ARW from the project owner:
   size and crops the padding.
 - The ARW holds three JPEGs, one at the full 6192×4128, so a sharp preview
   needs no RAW decoding. They are stored unrotated.
+- GPS tagging: the project owner confirmed that positions sent by the app are
+  written into photos (app version 0.5.0).
+
+### Live view metadata (S)
+
+Each live view frame carries what the camera draws on its own screen. After a
+version and focus lock header come the tilt sensor (status, then degrees for
+three axes), the focus range, and lists of focus, face and tracking boxes. A
+list starts with the size of its grid. A box has a type, a status (2 is
+focused), and its centre, height and width on that grid. Which tilt axis is
+which is not known yet; the app logs them under `CameraTilt`.
+
+## 12. DJI RS 4 Mini over Bluetooth
+
+DJI does not document this. The description comes from two independent projects
+that tested it on an RS 4 Mini:
+[rs4-remote](https://github.com/jonaskroedel/rs4-remote) (GPL-3.0) and
+[rs4-mini-kit](https://github.com/dimpy123/rs4-mini-kit) (no licence, so only
+its published facts were used). The code here was written for this project.
+**It has not been tested on a gimbal by this project.**
+
+- Service `FFF0`: write to `FFF5`, subscribe to `FFF4`. The gimbal must be
+  paired and accepts one app at a time.
+- Messages use DJI's DUML format: `55`, length, a checksum, source, target,
+  sequence, type, command set, command, payload, and a second checksum.
+- Moving: target `04`, command `04/01`, about 15 times a second. The payload is
+  tilt, roll and pan as 16-bit stick positions from 364 to 1684, with 1024 as
+  the middle, followed by `00 00 02`. Full speed is about 32 degrees a second.
+- Centring: command `04/4C` with `FE 01`.
+
+The app steers with speeds, not positions, so an error can only cause a slow
+turn. It stops within half a second if live view, the subject or the app stops
+responding, and it never searches for a lost subject.

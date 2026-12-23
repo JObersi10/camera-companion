@@ -49,7 +49,7 @@ documented.
   (`TECHNICAL_RESEARCH.md` §11).
 - ✅ Live view, brought forward from Phase 4.
 - ⬜ Confirm that a saved photo is reported (needs a memory card).
-- ⬜ Confirm reconnection after a dropped connection.
+- ⬜ Confirm reconnection after a dropped connection. The app tries once.
 
 ## Phase 2 — Media viewer — 🔄 built
 
@@ -61,10 +61,11 @@ documented.
 
 ## Phase 3 — Camera importing — 🔄 built, not tested on a camera
 
-- 🔄 Browse by day with thumbnails, select, import to the gallery, progress,
+- 🔄 Browse by day, tap to preview, hold and drag to select, import to the gallery, progress,
   retry after failure, skip photos already imported.
 - 🔄 If the connection drops, an import waits for the camera and continues from
   the same byte.
+- 🔄 Optional automatic import of photos taken while connected.
 
 ## Phase 4 — Monitoring and remote control — 🔄 built, not tested on a camera
 
@@ -73,7 +74,9 @@ documented.
   camera's mode dial), formats, focus area, metering and flash. The app shows
   those the connected camera reports.
 - 🔄 Start and stop video. Volume buttons work as the shutter.
-- 🔄 Focus peaking, zebra, histogram, grid, frame guides.
+- ✅ Zebra, histogram and frame guides, confirmed by the project owner.
+- 🔄 Focus peaking, grid, and the camera's own focus, face and tracking boxes.
+- ⬜ Turn the picture automatically with the camera. There is a button for now.
 
 ## Phase 5 — Complete application UI — 🔄 in progress
 
@@ -91,22 +94,15 @@ video playback. Must not compromise core-app stability.
 
 - 🔄 Photo editor: exposure, contrast, saturation, warmth, rotation and an
   automatic setting. Saves a new JPEG and leaves the original alone.
-- 🔄 GPS tagging over Bluetooth, off by default. Built, not tested on a camera.
+- ✅ GPS tagging over Bluetooth, off by default. Confirmed on a real camera.
 
-- ⬜ DJI Ronin tracking: follow a subject in the camera's live view and steer the
-  gimbal to keep it framed. Not started. Known so far:
-  - DJI documents gimbal control (the DJI R SDK), but over a cable (CAN bus),
-    for the RS 2, RS 3 Pro, RS 4, RS 4 Pro and RS 5. A phone would need a small
-    adapter between it and the gimbal.
-  - DJI does not document Bluetooth control. One developer reports getting an
-    RS 2 to obey commands over Bluetooth, which needs checking on the actual
-    gimbal.
-  - Live view ran at 10 to 20 frames per second in our first test, which should
-    suit slow and medium movement rather than fast action.
-  - References: [DJI RS SDK](https://www.dji.com/rs-sdk),
-    [ArduPilot's gimbal notes](https://ardupilot.org/copter/docs/common-djirs2-gimbal.html),
-    [ArduPilot forum thread](https://discuss.ardupilot.org/t/ap-support-for-dji-rs2-rsc2-rs3-gimbals-maybe/91830),
-    [DJIR_SDK](https://github.com/ConstantRobotics/DJIR_SDK) (licence not checked).
+- 🔄 DJI RS 4 Mini over Bluetooth: follow the subject the camera is tracking,
+  choose it with a tap and where it sits in the frame, or move by hand. Built,
+  not tested on a gimbal. Protocol in `TECHNICAL_RESEARCH.md` §12.
+- ⬜ Phone as the tracker: an alternative that finds the subject with the
+  phone's own camera instead of the Sony picture.
+- ⬜ Other DJI gimbals. The RS 3 Pro, RS 4, RS 4 Pro and RS 5 are documented by
+  DJI for a cable connection only.
 
 ## Phase 7 — Testing and release — ⬜ planned
 

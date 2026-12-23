@@ -29,6 +29,7 @@ jobs:
           ./gradlew --continue
           :core-camera:test
           :camera-sony:testReleaseUnitTest
+          :gimbal-dji:testReleaseUnitTest
           :media:testReleaseUnitTest
           :app:testDebugUnitTest
       - name: Check and build
