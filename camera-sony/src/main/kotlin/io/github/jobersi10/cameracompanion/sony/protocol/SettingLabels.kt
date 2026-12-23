@@ -41,11 +41,8 @@ internal fun settingLabels(kind: SettingKind, value: Long): String? = when (kind
         1L to "Optical only", 2L to "Smart Zoom", 3L to "Clear Image Zoom", 4L to "Digital Zoom",
     )[value]
     SettingKind.LiveViewQuality -> mapOf(3L to "Lowest", 1L to "Low", 2L to "High")[value]
-    SettingKind.ShutterSpeed, SettingKind.Aperture, SettingKind.Iso,
-    SettingKind.ExposureCompensation, SettingKind.ColorTemperature, SettingKind.CreativeLook,
-    SettingKind.Resolution, SettingKind.FieldOfView, SettingKind.Stabilization,
-    SettingKind.LookContrast, SettingKind.LookHighlights, SettingKind.LookShadows, SettingKind.LookFade,
-    SettingKind.LookSaturation, SettingKind.LookSharpness, SettingKind.LookSharpnessRange, SettingKind.LookClarity -> null
+    // Numbers that are spelled out elsewhere, and settings that only other brands have.
+    else -> null
 }
 
 private val exposureModes = mapOf(

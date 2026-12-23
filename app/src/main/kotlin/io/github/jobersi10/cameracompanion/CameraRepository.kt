@@ -63,11 +63,13 @@ class CameraRepository(
             context, scope, clientName = "Camera Companion", clientId = ::clientId,
             shouldSetClock = { preferences.isClockSyncOn.first() },
         )
-        val goPro = GoProClient(context, scope)
+        val goPro = GoProClient(context, scope, shouldSetClock = { preferences.isClockSyncOn.first() })
         AnyCameraClient(scope, sony) { if (it.isGoPro) goPro else sony }
     }
     val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
     val luts = LutStore(context)
+    val overlay = OverlayStore(context)
+    val recorder = LiveRecorder(context)
     val photos = PhotoStore(context)
     val importer = Importer(scope, photos, preferences.importSize) { bytes ->
         PhotoDecoder.decode(bytes, PREVIEW_SIZE)?.let { bitmap ->

@@ -50,6 +50,7 @@ import io.github.jobersi10.cameracompanion.ImportSize
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.Theme
+import io.github.jobersi10.cameracompanion.VolumeKeys
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.saveOriginalTo
 import io.github.jobersi10.cameracompanion.shareableUri
@@ -131,6 +132,16 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                         ShutterMode.Click -> R.string.shutter_click to R.string.shutter_click_body
                         ShutterMode.Focus -> R.string.shutter_focus to R.string.shutter_focus_body
                         ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
+                    }
+                }
+            }
+            Group(R.string.settings_volume_keys) {
+                val keys by camera.volumeKeys.collectAsStateWithLifecycle()
+                Choices(VolumeKeys.entries, keys, camera::setVolumeKeys) {
+                    when (it) {
+                        VolumeKeys.Shutter -> R.string.volume_shutter to R.string.volume_shutter_body
+                        VolumeKeys.Follow -> R.string.volume_follow to R.string.volume_follow_body
+                        VolumeKeys.Volume -> R.string.volume_volume to R.string.volume_volume_body
                     }
                 }
             }

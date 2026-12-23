@@ -47,7 +47,17 @@ data class MonitorOptions(
     val squeeze: Float = 1f,
     /** File name of the LUT shown on the live view. The recording is not changed. */
     val lut: String? = null,
+    val vectorscope: Boolean = false,
+    /** How much of the overlay picture shows, from 0 to 1. */
+    val overlay: Float = 0f,
+    /** Shows the overlay picture instead of everything green. */
+    val greenScreen: Boolean = false,
+    /** Draws fewer pictures, which keeps the phone cooler. Following a subject always uses all of them. */
+    val isSaving: Boolean = false,
 )
+
+/** What the volume buttons do while the live view is open. */
+enum class VolumeKeys { Shutter, Follow, Volume }
 
 enum class ImportChoice {
     All, Photos, Raw;
@@ -79,6 +89,10 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             flip = saved[FLIP] == true,
             squeeze = saved[SQUEEZE]?.takeIf { it in SQUEEZES } ?: 1f,
             lut = saved[LUT]?.ifEmpty { null },
+            vectorscope = saved[VECTORSCOPE] == true,
+            overlay = saved[OVERLAY]?.takeIf { it in 0f..1f } ?: 0f,
+            greenScreen = saved[GREEN_SCREEN] == true,
+            isSaving = saved[SAVING] == true,
         )
     }
 
@@ -106,6 +120,14 @@ class AppPreferences(private val store: DataStore<Preferences>) {
 
     suspend fun setImportSize(size: ImportSize) {
         store.edit { it[IMPORT_SIZE] = size.name }
+    }
+
+    val volumeKeys: Flow<VolumeKeys> = store.data.map { saved ->
+        VolumeKeys.entries.firstOrNull { it.name == saved[VOLUME_KEYS] } ?: VolumeKeys.Shutter
+    }
+
+    suspend fun setVolumeKeys(keys: VolumeKeys) {
+        store.edit { it[VOLUME_KEYS] = keys.name }
     }
 
     val isRaisedHandOn: Flow<Boolean> = store.data.map { it[RAISED_HAND] == true }
@@ -171,6 +193,10 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             it[FLIP] = options.flip
             it[SQUEEZE] = options.squeeze
             it[LUT] = options.lut.orEmpty()
+            it[VECTORSCOPE] = options.vectorscope
+            it[OVERLAY] = options.overlay
+            it[GREEN_SCREEN] = options.greenScreen
+            it[SAVING] = options.isSaving
         }
     }
 
@@ -191,6 +217,11 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val MIRROR = booleanPreferencesKey("monitor_mirror")
         val FLIP = booleanPreferencesKey("monitor_flip")
         val SQUEEZE = floatPreferencesKey("monitor_squeeze")
+        val VECTORSCOPE = booleanPreferencesKey("monitor_vectorscope")
+        val OVERLAY = floatPreferencesKey("monitor_overlay")
+        val GREEN_SCREEN = booleanPreferencesKey("monitor_green_screen")
+        val SAVING = booleanPreferencesKey("monitor_saving")
+        val VOLUME_KEYS = stringPreferencesKey("volume_keys")
         val LUT = stringPreferencesKey("monitor_lut")
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")
         val IMPORT_SIZE = stringPreferencesKey("import_size")

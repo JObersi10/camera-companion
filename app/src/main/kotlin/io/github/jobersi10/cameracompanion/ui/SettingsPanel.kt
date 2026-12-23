@@ -97,7 +97,7 @@ fun SettingsPanel(
     val current = adjustable.firstOrNull { it.kind == selected } ?: adjustable.firstOrNull()
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().height(100.dp), Alignment.Center) {
-            if (current != null) Adjuster(current, onChange)
+            if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange)
         }
         quick.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -113,7 +113,7 @@ fun SettingsPanel(
         }
     }
     val mode = quick.firstOrNull { it.kind == SettingKind.ExposureMode }
-    if (isModeOpen && mode != null) ModeSheet(mode, modeControl, onChange) { isModeOpen = false }
+    if (isModeOpen && mode != null) ModeSheet(mode, modeControl, status.settings.firstOrNull { it.kind == SettingKind.SubMode }, onChange) { isModeOpen = false }
 }
 
 @Composable
@@ -160,12 +160,13 @@ private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: 
 }
 
 @Composable
-private fun Adjuster(setting: CameraSetting, onChange: (SettingKind, SettingOption) -> Unit) {
+private fun Adjuster(setting: CameraSetting, protune: SettingOption?, onChange: (SettingKind, SettingOption) -> Unit) {
     if (setting.options.isNotEmpty()) {
         // A fresh wheel per setting, so that one never scrolls to the position of another.
         key(setting.kind) { Wheel(setting) { onChange(setting.kind, it) } }
         return
     }
+    if (protune != null) return QuietButton({ onChange(SettingKind.Protune, protune) }) { Text(stringResource(R.string.protune_on)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(18.dp), tint = color)
@@ -178,6 +179,7 @@ private fun Adjuster(setting: CameraSetting, onChange: (SettingKind, SettingOpti
 private fun ModeSheet(
     mode: CameraSetting,
     control: CameraSetting?,
+    subMode: CameraSetting?,
     onChange: (SettingKind, SettingOption) -> Unit,
     onClose: () -> Unit,
 ) = ModalBottomSheet(onDismissRequest = onClose) {
@@ -188,6 +190,10 @@ private fun ModeSheet(
         Text(stringResource(R.string.mode_menu), style = MaterialTheme.typography.titleLarge)
         // While the dial decides, the camera offers nothing to pick, so only the current mode is shown.
         OptionGrid(mode, mode.options.ifEmpty { listOf(mode.current) }) { onChange(mode.kind, it) }
+        if (subMode != null) {
+            Text(stringResource(subMode.kind.title), style = MaterialTheme.typography.titleMedium)
+            OptionGrid(subMode) { onChange(subMode.kind, it) }
+        }
         val otherSide = control?.options?.firstOrNull { it.value != control.current.value }
         val body = when {
             mode.options.isNotEmpty() -> R.string.mode_by_phone

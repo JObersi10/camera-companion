@@ -9,6 +9,7 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import java.io.IOException
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -34,7 +35,7 @@ interface GoProHttp {
     suspend fun download(path: String, offset: Long, write: suspend (ByteArray) -> Unit)
 }
 
-/** Remote control of a GoPro. Built from descriptions alone: nobody has tried it with a camera yet. */
+/** Remote control of a GoPro. Tried with a HERO7 Black. Newer models were built from their description alone. */
 class GoProSession(
     private val http: GoProHttp,
     private val language: GoProLanguage,
@@ -53,23 +54,30 @@ class GoProSession(
         val new = parseGoProState(http.get(language.statePath).decodeToString())
         val old = state
         state = new
-        val offered = language.settingsOf(mode).mapNotNull { setting ->
+        val offered = language.settingsOf(new).mapNotNull { setting ->
             if (setting.id in new.settings) setting.toCameraSetting(new, language.accepted(setting, new)) else null
         }.distinctBy { it.kind }
+        val subMode = language.subModeOf(new)
         val modes = mode?.let { now ->
-            CameraSetting(SettingKind.ExposureMode, language.optionFor(now), GoProMode.entries.map(language::optionFor))
+            // The kind of the mode says more, so it stands on the button.
+            val current = language.optionFor(now).let { option -> subMode?.let { option.copy(short = it.current.label) } ?: option }
+            CameraSetting(SettingKind.ExposureMode, current, GoProMode.entries.map(language::optionFor))
         }
-        mutableStatus.value = new.toStatus(listOfNotNull(modes) + offered, isRecording())
+        mutableStatus.value = new.toStatus(listOfNotNull(modes, subMode) + offered, isRecording())
         if (old.fact(38) != null && old.cardCount != new.cardCount) mutableCardChanges.tryEmit(Unit)
     }
 
-    private fun isRecording() = state.isEncoding && mode != GoProMode.Photo
+    private fun isRecording() = state.isEncoding && !language.takesPhotos(state)
 
     suspend fun capture(): CaptureResult {
+        // A time lapse goes on until the shutter is pressed again, like on the camera itself.
+        if (mode == GoProMode.Series && !language.takesPhotos(state)) {
+            return if (setRecording(!isRecording())) CaptureResult.Captured else CaptureResult.Rejected
+        }
         if (isRecording()) return CaptureResult.Rejected
         var isSent = false
         return try {
-            if (!language.takesPhotos(mode)) enter(GoProMode.Photo)
+            if (!language.takesPhotos(state)) enter(GoProMode.Photo)
             if (state.hasCardProblem) return CaptureResult.NotSaved
             isSent = true
             http.get(language.shutterPath(isOn = true))
@@ -84,7 +92,7 @@ class GoProSession(
     }
 
     suspend fun setRecording(isRecording: Boolean): Boolean = accepted {
-        if (isRecording && language.takesPhotos(mode)) enter(GoProMode.Video)
+        if (isRecording && language.takesPhotos(state)) enter(GoProMode.Video)
         http.get(language.shutterPath(isRecording))
         refresh()
     }
@@ -92,12 +100,17 @@ class GoProSession(
     suspend fun change(kind: SettingKind, option: SettingOption): Boolean = accepted {
         if (kind == SettingKind.ExposureMode) {
             enter(GoProMode.entries.firstOrNull { it.option.value == option.value } ?: throw GoProRefusal(0))
+        } else if (kind == SettingKind.SubMode) {
+            http.get(mode?.let { language.subModePath(it, option.value) } ?: throw GoProRefusal(0))
+            if (!awaitIdle { language.subModeOf(state)?.current?.value == option.value }) throw GoProRefusal(0)
         } else {
-            val setting = language.settingsOf(mode).firstOrNull { it.kind == kind && it.id in state.settings } ?: throw GoProRefusal(0)
+            val setting = language.settingsOf(state).firstOrNull { it.kind == kind && it.id in state.settings } ?: throw GoProRefusal(0)
             http.get(language.settingPath(setting.id, option.value))
             refresh()
         }
     }
+
+    suspend fun setClock(now: LocalDateTime): Boolean = accepted { http.get(language.clockPath(now)) }
 
     private suspend fun enter(wanted: GoProMode) {
         if (mode == wanted) return

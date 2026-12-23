@@ -1,8 +1,12 @@
 package io.github.jobersi10.cameracompanion.ui
 
 import android.content.Intent
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +48,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -54,6 +59,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +98,7 @@ import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.PictureRotation
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.SQUEEZES
+import io.github.jobersi10.cameracompanion.VolumeKeys
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
@@ -99,6 +107,7 @@ import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -259,6 +268,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var areAllSettingsOpen by remember { mutableStateOf(false) }
     var isGimbalOpen by remember { mutableStateOf(false) }
     var areAccessoriesOpen by remember { mutableStateOf(false) }
+    var isTimeLapseOpen by remember { mutableStateOf(false) }
+    var isPanoramaOpen by remember { mutableStateOf(false) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
     val panel = @Composable {
@@ -296,8 +307,14 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     }
 
     if (areAccessoriesOpen) {
-        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; isGimbalOpen = true }) { areAccessoriesOpen = false }
+        val open = { action: () -> Unit -> { areAccessoriesOpen = false; action() } }
+        AccessoriesSheet(
+            viewModel, onOpenGimbal = open { isGimbalOpen = true }, onOpenTimeLapse = open { isTimeLapseOpen = true },
+            onOpenPanorama = open { isPanoramaOpen = true },
+        ) { areAccessoriesOpen = false }
     }
+    if (isTimeLapseOpen) TimeLapseSheet(viewModel) { isTimeLapseOpen = false }
+    if (isPanoramaOpen) PanoramaSheet(viewModel, tracking.turn.isSideways) { isPanoramaOpen = false }
     if (isGimbalOpen) GimbalSheet(viewModel, tracking) { isGimbalOpen = false }
     if (areAllSettingsOpen) {
         AllSettingsSheet(status.settings, onOpen = { listedSetting = it }, onClose = { areAllSettingsOpen = false })
@@ -309,7 +326,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     if (isMonitorOpen) {
         val options by viewModel.monitor.collectAsStateWithLifecycle()
         val luts by viewModel.luts.collectAsStateWithLifecycle()
-        MonitorSheet(options, luts.map { it.name }, viewModel::setMonitor) { isMonitorOpen = false }
+        MonitorSheet(viewModel, options, luts.map { it.name }, viewModel::setMonitor) { isMonitorOpen = false }
     }
 }
 
@@ -339,9 +356,13 @@ private fun LiveView(
         }
         return
     }
-    Box(contentAlignment = Alignment.Center) {
+    val volumeKeys by viewModel.volumeKeys.collectAsStateWithLifecycle()
+    val overlay by viewModel.overlay.collectAsStateWithLifecycle()
+    val series by viewModel.series.collectAsStateWithLifecycle()
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
         MonitorView(
-            current, options, tracking, focusPoint, status.focus,
+            current, options, tracking, focusPoint, status.focus, overlay?.let { remember(it) { it.asImageBitmap() } },
             onTap = if (!status.canTouchFocus && !tracking.isOn) null else { point ->
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 focusPoint = point
@@ -359,18 +380,51 @@ private fun LiveView(
             ) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
         } else if (status.canTouchFocus && !hasTapped) {
             Text(
-                stringResource(R.string.focus_hint),
+                stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
                 Modifier.align(Alignment.BottomCenter).padding(8.dp)
                     .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
             )
         }
-        GimbalNotice(viewModel, tracking, Modifier.align(Alignment.TopCenter).padding(8.dp))
-        if (status.isRecording) {
-            Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(14.dp).background(RecordRed, CircleShape))
+        Column(Modifier.align(Alignment.TopCenter).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            GimbalNotice(viewModel, tracking, Modifier)
+            series?.let { SeriesNotice(it, viewModel::stopSeries) }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(8.dp), Arrangement.spacedBy(4.dp)) {
+            val phoneSince by viewModel.recordingSince.collectAsStateWithLifecycle()
+            val cameraSince by viewModel.cameraRecordingSince.collectAsStateWithLifecycle()
+            phoneSince?.let { RecordingTime(stringResource(R.string.live_recording_short), secondsSince(it)) }
+            if (status.isRecording) RecordingTime(null, status.recordingSeconds ?: cameraSince?.let { secondsSince(it) } ?: 0)
+        }
+        IconButton({ viewModel.setLocked(true) }, Modifier.align(Alignment.BottomEnd)) {
+            Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White)
         }
     }
+    // Below the picture, so that nothing of it is hidden.
+    Scopes(current)
+    }
+}
+
+/** Counts on by itself. */
+@Composable
+private fun secondsSince(start: Long): Int {
+    val seconds by produceState(0, start) {
+        while (true) {
+            value = ((SystemClock.elapsedRealtime() - start) / 1000).toInt()
+            delay(250)
+        }
+    }
+    return seconds
+}
+
+@Composable
+private fun RecordingTime(title: String?, seconds: Int) = Row(
+    Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+) {
+    Box(Modifier.size(10.dp).background(RecordRed, CircleShape))
+    Text(listOfNotNull(title, clock(seconds)).joinToString("  "), color = Color.White, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable
@@ -548,9 +602,27 @@ private fun RotationPicker(options: MonitorOptions, onChange: (MonitorOptions) -
     }
 }
 
+/** A picture over the live view, for matching an earlier photo or placing somebody in front of it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OverlayPicker(viewModel: CameraViewModel, options: MonitorOptions, onChange: (MonitorOptions) -> Unit) {
+    val overlay by viewModel.overlay.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) viewModel.setOverlay(it) }
+    val title = stringResource(R.string.overlay)
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.overlay_body), style = MaterialTheme.typography.bodySmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuietButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.overlay_choose)) }
+        if (overlay != null) QuietButton(viewModel::clearOverlay) { Text(stringResource(R.string.overlay_remove)) }
+    }
+    if (overlay == null) return
+    Slider(options.overlay, { onChange(options.copy(overlay = it)) }, Modifier.semantics { contentDescription = title })
+    FilterChip(options.greenScreen, { onChange(options.copy(greenScreen = !options.greenScreen)) }, { Text(stringResource(R.string.green_screen)) })
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MonitorSheet(options: MonitorOptions, luts: List<String>, onChange: (MonitorOptions) -> Unit, onClose: () -> Unit) {
+private fun MonitorSheet(viewModel: CameraViewModel, options: MonitorOptions, luts: List<String>, onChange: (MonitorOptions) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
@@ -567,9 +639,22 @@ private fun MonitorSheet(options: MonitorOptions, luts: List<String>, onChange: 
                 toggle(options.boxes, R.string.monitor_boxes, options.copy(boxes = !options.boxes))
                 toggle(options.histogram, R.string.monitor_histogram, options.copy(histogram = !options.histogram))
                 toggle(options.waveform, R.string.monitor_waveform, options.copy(waveform = !options.waveform))
+                toggle(options.vectorscope, R.string.monitor_vectorscope, options.copy(vectorscope = !options.vectorscope))
                 toggle(options.falseColor, R.string.monitor_false_color, options.copy(falseColor = !options.falseColor))
                 toggle(options.mirror, R.string.monitor_mirror, options.copy(mirror = !options.mirror))
                 toggle(options.flip, R.string.monitor_flip, options.copy(flip = !options.flip))
+            }
+            val phoneSince by viewModel.recordingSince.collectAsStateWithLifecycle()
+            Text(stringResource(R.string.live_recording), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.live_recording_body), style = MaterialTheme.typography.bodySmall)
+            FilledTonalButton({ viewModel.setLiveRecording(phoneSince == null) }) {
+                Text(stringResource(if (phoneSince == null) R.string.live_recording_start else R.string.live_recording_stop))
+            }
+            OverlayPicker(viewModel, options, onChange)
+            Text(stringResource(R.string.monitor_smoothness), style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!options.isSaving, { onChange(options.copy(isSaving = false)) }, { Text(stringResource(R.string.smoothness_full)) })
+                FilterChip(options.isSaving, { onChange(options.copy(isSaving = true)) }, { Text(stringResource(R.string.smoothness_saving)) })
             }
             Text(stringResource(R.string.monitor_lut), style = MaterialTheme.typography.titleMedium)
             if (luts.isEmpty()) Text(stringResource(R.string.monitor_lut_empty), style = MaterialTheme.typography.bodySmall)

@@ -84,4 +84,21 @@ class FrameAnalyzerTest {
         assertEquals(listOf(raw, heif), ImportSize.Full.filesOf(shot, ImportChoice.All))
         assertEquals("A-preview.JPG", previewName("A.HIF"))
     }
+
+    @Test
+    fun `vectorscope puts grey in the middle and red up`() {
+        fun brightest(color: Int) = analyzeFrame(IntArray(90) { color }, 10, 9, MonitorOptions(vectorscope = true)).vectorscope!!
+            .let { scope -> scope.indices.maxBy { scope[it] ushr 24 } }
+        val middle = VECTOR_SIZE / 2
+        assertEquals(middle * VECTOR_SIZE + middle, brightest(0xff808080.toInt()))
+        assertTrue(brightest(0xffd02020.toInt()) / VECTOR_SIZE < middle)
+        assertTrue(brightest(0xff2020d0.toInt()) % VECTOR_SIZE > middle)
+    }
+
+    @Test
+    fun `green becomes see-through, but not skin, grass-like shadows or white`() {
+        val colors = intArrayOf(0xff20c040.toInt(), 0xffd8a080.toInt(), 0xff102010.toInt(), 0xffffffff.toInt())
+        val shown = analyzeFrame(colors, 4, 1, MonitorOptions(greenScreen = true)).recolored!!
+        assertEquals(listOf(0, 255, 255, 255), shown.map { it ushr 24 })
+    }
 }

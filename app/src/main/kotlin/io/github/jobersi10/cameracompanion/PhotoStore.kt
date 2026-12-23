@@ -146,9 +146,9 @@ class PhotoStore(private val context: Context) {
         }
     }
 
-    private companion object {
+    companion object {
         const val FOLDER = "DCIM/Camera Companion/"
-        const val HIDDEN_FOLDER = "Documents/Camera Companion/"
-        val HIDDEN: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        private const val HIDDEN_FOLDER = "Documents/Camera Companion/"
+        private val HIDDEN: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }
 }

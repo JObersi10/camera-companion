@@ -153,6 +153,9 @@ fun CompanionApp(
                 }
             }
         }
+        val isLocked by camera.isLocked.collectAsStateWithLifecycle()
+        LaunchedEffect(isShooting) { if (!isShooting) camera.setLocked(false) }
+        if (isLocked && isShooting) LockedScreen { camera.setLocked(false) }
         if (openedPhotos.isNotEmpty()) {
             PhotoViewer(openedPhotos.map { ViewerItem(it) }, startIndex = 0, onClose = onCloseOpened)
         }

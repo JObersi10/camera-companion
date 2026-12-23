@@ -21,19 +21,32 @@ class GoProState(private val facts: Map<Int, Long>, val settings: Map<Int, Long>
     val cardCount get() = (facts[38] ?: 0) to (facts[39] ?: 0)
 
     /** The numbers of these facts have been the same since HERO5. */
-    fun toStatus(settings: List<CameraSetting>, isRecording: Boolean) = CameraStatus(
+    fun toStatus(settings: List<CameraSetting>, isRecording: Boolean): CameraStatus = CameraStatus(
         settings = settings,
-        batteryPercent = facts[70]?.toInt()?.takeIf { it in 0..100 },
+        // On a cable without a battery, the camera would report it as empty.
+        batteryPercent = facts[70]?.toInt()?.takeIf { it in 0..100 && facts[1] != 0L },
         photosLeft = facts[34]?.toInt()?.takeIf { it >= 0 },
         videoSecondsLeft = facts[35]?.toInt()?.takeIf { it >= 0 },
         isRecording = isRecording,
+        recordingSeconds = facts[13]?.toInt()?.takeIf { isRecording },
         isCardReady = facts[33]?.let { it == 0L },
-        quickKinds = setOf(
-            SettingKind.ExposureMode, SettingKind.Resolution, SettingKind.VideoFrameRate, SettingKind.FieldOfView,
-            SettingKind.Stabilization, SettingKind.PhotoFormat, SettingKind.ShutterSpeed, SettingKind.Iso,
-            SettingKind.ExposureCompensation, SettingKind.DriveMode,
-        ),
+        quickKinds = quickKinds(settings),
     )
+
+    /** Without Protune the camera decides exposure itself, so there is no point in keeping that at hand. */
+    private fun quickKinds(settings: List<CameraSetting>): Set<SettingKind> {
+        val protune = settings.firstOrNull { it.kind == SettingKind.Protune }
+        val isAutomatic = protune != null && protune.current.value == 0L
+        val hasInterval = settings.any { it.kind == SettingKind.Interval }
+        return setOfNotNull(
+            SettingKind.ExposureMode, SettingKind.Resolution, SettingKind.VideoFrameRate, SettingKind.FieldOfView.takeUnless { hasInterval },
+            SettingKind.Interval, SettingKind.PhotoFormat, SettingKind.DriveMode, SettingKind.Protune,
+        ) + when {
+            isAutomatic -> setOf(SettingKind.Stabilization, SettingKind.PhotoTimer)
+            protune != null -> setOf(SettingKind.ShutterSpeed, SettingKind.Iso, SettingKind.ExposureCompensation)
+            else -> setOf(SettingKind.Stabilization, SettingKind.ShutterSpeed, SettingKind.Iso, SettingKind.ExposureCompensation)
+        }
+    }
 }
 
 fun parseGoProState(json: String): GoProState = try {

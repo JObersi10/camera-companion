@@ -12,10 +12,13 @@ import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.LutSlot
+import io.github.jobersi10.cameracompanion.core.SettingGroup
+import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SetupResult
 import io.github.jobersi10.cameracompanion.core.WifiBand
 import io.github.jobersi10.cameracompanion.core.WifiBands
-import io.github.jobersi10.cameracompanion.gopro.isGoPro
+import io.github.jobersi10.cameracompanion.gopro.GOPRO_PREFIX
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,16 +34,25 @@ import kotlinx.coroutines.launch
 data class TaskState(val isRunning: Boolean = false, val message: Int? = null, val isProblem: Boolean = false)
 
 class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
-    /** Clock, networks, LUTs and locations use Sony's own messages. */
-    private val sonyCameras = repository.knownCameras.map { known -> known.filterNot { it.isGoPro } }
-    val cameras = sonyCameras.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val cameras = repository.knownCameras.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val chosenId = MutableStateFlow<String?>(null)
 
     /** The camera that is being set up. Without a choice, it is the last used one. */
-    val camera = combine(sonyCameras, chosenId) { known, id -> known.firstOrNull { it.id == id } ?: known.firstOrNull() }
+    val camera = combine(repository.knownCameras, chosenId) { known, id -> known.firstOrNull { it.id == id } ?: known.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val isConnected = repository.client.state.map { it is ConnectionState.Connected }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The settings that are made once, for cameras that offer them over an open connection. Null when this one is not connected. */
+    val deviceSettings = combine(camera, repository.client.state, repository.client.status) { camera, state, status ->
+        if ((state as? ConnectionState.Connected)?.device?.id != camera?.id) null
+        else status.settings.filter { it.kind.group == SettingGroup.Device || it.kind == SettingKind.FlickerReduction }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun change(kind: SettingKind, option: SettingOption) {
+        viewModelScope.launch { repository.client.change(kind, option) }
+    }
+
     private val isBusyConnecting = repository.client.state.map { it is ConnectionState.Connecting || it is ConnectionState.Reconnecting }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val isClockSyncOn = repository.preferences.isClockSyncOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -71,7 +83,11 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.preferences.setClockSync(isOn) }
     }
 
-    fun setClock() = run(mutableClock, R.string.clock_done) { setClock(it) }
+    /** A GoPro takes this over its Wi-Fi, a Sony over Bluetooth. */
+    fun setClock() = run(mutableClock, R.string.clock_done) { id ->
+        if (!id.startsWith(GOPRO_PREFIX)) setClock(id)
+        else if (repository.client.setClock()) SetupResult.Done else SetupResult.Refused
+    }
     fun addNetwork(name: String, password: String) = run(mutableNetwork, R.string.network_done) { addNetwork(it, name, password) }
     fun clearNetworkMessage() {
         if (!mutableNetwork.value.isRunning) mutableNetwork.value = TaskState()

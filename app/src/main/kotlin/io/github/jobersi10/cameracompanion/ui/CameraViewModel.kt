@@ -2,9 +2,11 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +14,8 @@ import io.github.jobersi10.cameracompanion.CameraRepository
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.ShutterMode
+import io.github.jobersi10.cameracompanion.VECTOR_SIZE
+import io.github.jobersi10.cameracompanion.VolumeKeys
 import io.github.jobersi10.cameracompanion.WAVE_HEIGHT
 import io.github.jobersi10.cameracompanion.WAVE_WIDTH
 import io.github.jobersi10.cameracompanion.analyzeFrame
@@ -22,6 +26,7 @@ import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraTilt
 import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.FieldOfView
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
@@ -30,12 +35,18 @@ import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.OpenHand
 import io.github.jobersi10.cameracompanion.core.RaisedHand
+import io.github.jobersi10.cameracompanion.core.SeriesEnd
+import io.github.jobersi10.cameracompanion.core.SeriesPlan
+import io.github.jobersi10.cameracompanion.core.SeriesProgress
+import io.github.jobersi10.cameracompanion.core.SeriesRunner
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
 import io.github.jobersi10.cameracompanion.core.TrackingPicture
 import io.github.jobersi10.cameracompanion.core.VisualTracker
 import io.github.jobersi10.cameracompanion.core.colorGroup
+import io.github.jobersi10.cameracompanion.core.panorama
+import io.github.jobersi10.cameracompanion.core.timeLapse
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -55,6 +66,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -75,8 +87,14 @@ class MonitorFrame(
     val histogram: FloatArray?,
     val colorHistogram: List<FloatArray>?,
     val waveform: ImageBitmap?,
+    val vectorscope: ImageBitmap?,
     val boxes: List<FocusBox>,
 )
+
+enum class SeriesKind { TimeLapse, Panorama }
+
+/** A running time lapse or panorama. [progress] is null while the gimbal turns to the first place. */
+data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val secondsPerPhoto: Float)
 
 /** Who finds the subject: this phone by its looks, or the camera with its autofocus. */
 enum class TrackingSource { Phone, Camera }
@@ -171,6 +189,124 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     fun capture() = take { client.capture() }
+
+    private var seriesJob: Job? = null
+    private val mutableSeries = MutableStateFlow<SeriesState?>(null)
+    val series = mutableSeries.asStateFlow()
+
+    /** With [turns], the gimbal goes from the first saved position to the last one meanwhile. */
+    fun startTimeLapse(count: Int, seconds: Float, turns: Boolean) {
+        val places = positions.value
+        val plan = if (turns && places.size > 1) timeLapse(count, (seconds * 1000).toLong(), places.first(), places.last())
+        else timeLapse(count, (seconds * 1000).toLong())
+        runSeries(SeriesKind.TimeLapse, plan, seconds)
+    }
+
+    fun startPanorama(view: FieldOfView, width: Float, rows: Int) {
+        val center = gimbal.report.value.angles ?: return
+        runSeries(SeriesKind.Panorama, panorama(center, view, width, rows), secondsPerPhoto = 3f)
+    }
+
+    private fun runSeries(kind: SeriesKind, plan: SeriesPlan, secondsPerPhoto: Float) {
+        // The shutter button and a series must never fire at the same time.
+        if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
+        if (plan.places.any { it != null }) {
+            setTracking(false)
+            route?.cancel()
+        }
+        mutableSeries.value = SeriesState(kind, null, secondsPerPhoto)
+        seriesJob = viewModelScope.launch {
+            try {
+                val end = SeriesRunner(gimbal, SystemClock::elapsedRealtime) { client.capture() }
+                    .run(plan) { progress -> mutableSeries.update { it?.copy(progress = progress) } }
+                messageQueue.send(
+                    when (end) {
+                        SeriesEnd.Done -> R.string.series_done
+                        SeriesEnd.NoCard -> R.string.capture_not_saved
+                        SeriesEnd.CameraRefuses -> R.string.series_refused
+                        SeriesEnd.GimbalStuck -> R.string.series_gimbal
+                    },
+                )
+            } finally {
+                mutableSeries.value = null
+                mutableIsCapturing.value = false
+            }
+        }
+    }
+
+    fun stopSeries() {
+        seriesJob?.cancel()
+    }
+
+    private val recorder = repository.recorder
+    val recordingSince = recorder.since
+    fun setLiveRecording(isOn: Boolean) {
+        if (isOn) return recorder.start()
+        viewModelScope.launch {
+            val isSaved = withContext(Dispatchers.IO) { recorder.stop() }
+            messageQueue.send(if (isSaved) R.string.live_recording_saved else R.string.live_recording_failed)
+        }
+    }
+
+    /** When the camera's own recording was first seen, for cameras that do not say how long it runs. */
+    val cameraRecordingSince = client.status.map { it.isRecording }.distinctUntilChanged()
+        .map { if (it) SystemClock.elapsedRealtime() else null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** While locked, the screen ignores touches. Buttons on the phone keep working. */
+    private val mutableIsLocked = MutableStateFlow(false)
+    val isLocked = mutableIsLocked.asStateFlow()
+    fun setLocked(isLocked: Boolean) {
+        mutableIsLocked.value = isLocked
+    }
+
+    val overlay = repository.overlay.picture
+    fun setOverlay(uri: Uri) {
+        viewModelScope.launch {
+            if (!repository.overlay.set(uri)) messageQueue.send(R.string.overlay_failed)
+            else if (monitor.value.overlay == 0f) setMonitor(monitor.value.copy(overlay = 0.5f))
+        }
+    }
+    fun clearOverlay() {
+        viewModelScope.launch { repository.overlay.clear() }
+        setMonitor(monitor.value.copy(overlay = 0f, greenScreen = false))
+    }
+
+    val volumeKeys = repository.preferences.volumeKeys.stateIn(viewModelScope, SharingStarted.Eagerly, VolumeKeys.Shutter)
+    fun setVolumeKeys(keys: VolumeKeys) {
+        viewModelScope.launch { repository.preferences.setVolumeKeys(keys) }
+    }
+
+    /** From a button, without looking at the screen: follows the largest face, or else whatever is in the middle. */
+    fun toggleFollowing() {
+        if (mutableTracking.value.isOn) return setTracking(false)
+        if (gimbalState.value != GimbalState.Ready) {
+            messageQueue.trySend(R.string.follow_no_gimbal)
+            return
+        }
+        setTracking(true)
+        val face = lastBoxes.filter { it.kind == BoxKind.Face }.maxByOrNull { it.width * it.height }
+        focusAt(face?.centerX ?: 0.5f, face?.centerY ?: 0.5f)
+    }
+
+    private var steering: Job? = null
+
+    /** Keeps turning at this speed until told otherwise, for sticks that only report changes. */
+    fun steerGimbal(pan: Float, tilt: Float) {
+        steering?.cancel()
+        if (mutableTracking.value.isOn) return
+        if (pan == 0f && tilt == 0f) return gimbal.move(0f, 0f)
+        steering = viewModelScope.launch {
+            while (true) {
+                gimbal.move(pan, tilt)
+                delay(100)
+            }
+        }
+    }
+
+    @Volatile
+    private var lastBoxes = emptyList<FocusBox>()
+    private var lastShownMillis = 0L
 
     private fun take(shoot: suspend () -> CaptureResult) {
         if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
@@ -463,25 +599,49 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private fun process(frame: LiveViewFrame, options: MonitorOptions): MonitorFrame? {
+        lastBoxes = frame.boxes
+        val now = SystemClock.elapsedRealtime()
+        if (options.isSaving && !mutableTracking.value.isOn && recorder.since.value == null && now - lastShownMillis < SAVING_MILLIS) return null
+        lastShownMillis = now
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
         updateTurn(frame.tilt)
         follow(frame.boxes, bitmap)
         watchForHand(frame.boxes, bitmap)
         val table = lutTable.value
-        val needsPixels = options.run { zebra || peaking || histogram || falseColor || waveform } || table != null
-        if (!needsPixels) return MonitorFrame(bitmap.asImageBitmap(), null, null, null, null, frame.boxes)
+        val needsPixels = options.run { zebra || peaking || histogram || falseColor || waveform || vectorscope || greenScreen } || table != null
+        if (!needsPixels) {
+            recorder.add(bitmap, mutableTracking.value.turn.quarters)
+            return MonitorFrame(bitmap.asImageBitmap(), null, null, null, null, null, frame.boxes)
+        }
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         val analysis = analyzeFrame(pixels, bitmap.width, bitmap.height, options, table)
         fun picture(colors: IntArray, width: Int, height: Int) =
             Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val shown = analysis.recolored?.let { picture(it, bitmap.width, bitmap.height) } ?: bitmap.asImageBitmap()
+        // With its LUT, but without marks and scopes, which are only for whoever is filming.
+        recorder.add(shown.asAndroidBitmap(), mutableTracking.value.turn.quarters)
         return MonitorFrame(
-            analysis.recolored?.let { picture(it, bitmap.width, bitmap.height) } ?: bitmap.asImageBitmap(),
+            shown,
             analysis.marks?.let { picture(it, bitmap.width, bitmap.height) },
             analysis.histogram, analysis.colorHistogram,
             analysis.waveform?.let { picture(it, WAVE_WIDTH, WAVE_HEIGHT) },
+            analysis.vectorscope?.let { picture(it, VECTOR_SIZE, VECTOR_SIZE) },
             frame.boxes,
         )
+    }
+
+    init {
+        viewModelScope.launch { repository.overlay.load() }
+        // A recording without pictures would stay open forever.
+        viewModelScope.launch {
+            client.state.filter { it !is ConnectionState.Connected && it !is ConnectionState.Reconnecting }
+                .collect { if (recorder.since.value != null) setLiveRecording(false) }
+        }
+    }
+
+    override fun onCleared() {
+        recorder.stop()
     }
 
     val luts = repository.luts.files
@@ -493,6 +653,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
         const val REFOCUS_MILLIS = 1_500L
+        /** About ten pictures a second. */
+        const val SAVING_MILLIS = 95L
         const val HAND_INTERVAL_MILLIS = 250L
     }
 }

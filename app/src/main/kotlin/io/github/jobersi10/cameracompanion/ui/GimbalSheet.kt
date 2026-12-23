@@ -182,23 +182,36 @@ private fun GimbalPicker(viewModel: CameraViewModel, isSearching: Boolean) {
 /** Everything that can be used together with the camera. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccessoriesSheet(viewModel: CameraViewModel, onOpenGimbal: () -> Unit, onClose: () -> Unit) {
+fun AccessoriesSheet(
+    viewModel: CameraViewModel, onOpenGimbal: () -> Unit, onOpenTimeLapse: () -> Unit, onOpenPanorama: () -> Unit, onClose: () -> Unit,
+) {
     val state by viewModel.gimbalState.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.padding(bottom = 32.dp)) {
             Text(stringResource(R.string.accessories), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenGimbal).padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_gimbal), null)
-                Column {
-                    Text(stringResource(R.string.gimbal), style = MaterialTheme.typography.titleMedium)
-                    val isReady = state == GimbalState.Ready
-                    StatusLine(stringResource(if (isReady) R.string.connected else R.string.failed_title), isReady)
-                }
+            Entry(R.drawable.ic_gimbal, R.string.gimbal, onOpenGimbal) {
+                val isReady = state == GimbalState.Ready
+                StatusLine(stringResource(if (isReady) R.string.connected else R.string.failed_title), isReady)
+            }
+            Entry(R.drawable.ic_interval, R.string.time_lapse, onOpenTimeLapse) {
+                Text(stringResource(R.string.time_lapse_summary), style = MaterialTheme.typography.bodyMedium)
+            }
+            Entry(R.drawable.ic_panorama, R.string.panorama, onOpenPanorama) {
+                Text(stringResource(R.string.panorama_summary), style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+}
+
+@Composable
+private fun Entry(icon: Int, title: Int, onClick: () -> Unit, summary: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(painterResource(icon), null)
+    Column {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        summary()
     }
 }
 

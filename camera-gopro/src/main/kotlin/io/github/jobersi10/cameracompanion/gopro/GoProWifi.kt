@@ -19,9 +19,8 @@ internal class GoProWifi(private val network: Network) : GoProHttp {
 
     override suspend fun size(path: String): Long? = withContext(Dispatchers.IO) {
         try {
-            request(path, 0, method = "HEAD") { it.contentLengthLong.takeIf { size -> size > 0 } }
-                // Some answers leave the size out, but name it when only a part is wanted.
-                ?: request(path, 1) { it.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() }
+            // A HERO7 refuses to only name the size, but tells it along with a part of the file.
+            request(path, 1) { it.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() }
         } catch (_: GoProRefusal) {
             null
         }
@@ -43,9 +42,8 @@ internal class GoProWifi(private val network: Network) : GoProHttp {
         }
     }
 
-    private inline fun <T> request(path: String, offset: Long, method: String = "GET", read: (HttpURLConnection) -> T): T {
+    private inline fun <T> request(path: String, offset: Long, read: (HttpURLConnection) -> T): T {
         val http = network.openConnection(URL(CAMERA + path)) as HttpURLConnection
-        http.requestMethod = method
         http.connectTimeout = 8_000
         http.readTimeout = 15_000
         http.instanceFollowRedirects = false

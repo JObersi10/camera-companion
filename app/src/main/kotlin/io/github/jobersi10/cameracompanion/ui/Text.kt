@@ -49,6 +49,23 @@ val CameraFailure.text
 val SettingKind.title
     get() = when (this) {
         SettingKind.ExposureMode -> R.string.setting_mode
+        SettingKind.SubMode -> R.string.setting_sub_mode
+        SettingKind.Protune -> R.string.setting_protune
+        SettingKind.IsoMinimum -> R.string.setting_iso_minimum
+        SettingKind.Sharpness -> R.string.look_sharpness
+        SettingKind.RawAudio -> R.string.setting_raw_audio
+        SettingKind.PhotoTimer -> R.string.setting_photo_timer
+        SettingKind.Interval -> R.string.setting_interval
+        SettingKind.ClipLength -> R.string.setting_clip_length
+        SettingKind.LowLight -> R.string.setting_low_light
+        SettingKind.Compression -> R.string.setting_compression
+        SettingKind.WindReduction -> R.string.setting_wind
+        SettingKind.LocationInVideos -> R.string.setting_location_videos
+        SettingKind.Beeps -> R.string.setting_beeps
+        SettingKind.StatusLights -> R.string.setting_lights
+        SettingKind.VoiceControl -> R.string.setting_voice
+        SettingKind.ScreenBrightness -> R.string.setting_brightness
+        SettingKind.AutoOff -> R.string.setting_auto_off
         SettingKind.ShutterSpeed -> R.string.setting_shutter
         SettingKind.Aperture -> R.string.setting_aperture
         SettingKind.Iso -> R.string.setting_iso
@@ -103,6 +120,8 @@ val SettingGroup.title
         SettingGroup.Video -> R.string.group_video
         SettingGroup.Flash -> R.string.group_flash
         SettingGroup.Remote -> R.string.group_remote
+        SettingGroup.Protune -> R.string.setting_protune
+        SettingGroup.Device -> R.string.group_device
     }
 
 /** Null for settings that only appear in the full list. */
@@ -121,6 +140,9 @@ val SettingKind.icon
         SettingKind.FieldOfView -> R.drawable.ic_focus
         SettingKind.Stabilization -> R.drawable.ic_gimbal
         SettingKind.PhotoFormat -> R.drawable.ic_library
+        SettingKind.Protune -> R.drawable.ic_custom
+        SettingKind.Interval -> R.drawable.ic_interval
+        SettingKind.PhotoTimer -> R.drawable.ic_timer
         else -> null
     }
 
@@ -157,4 +179,6 @@ val SettingGroup.icon
         SettingGroup.Video -> R.drawable.ic_video
         SettingGroup.Flash -> R.drawable.ic_flash
         SettingGroup.Remote -> R.drawable.ic_mode
+        SettingGroup.Protune -> R.drawable.ic_custom
+        SettingGroup.Device -> R.drawable.ic_accessories
     }

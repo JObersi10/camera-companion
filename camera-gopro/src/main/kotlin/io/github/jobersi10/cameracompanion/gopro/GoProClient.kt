@@ -26,6 +26,7 @@ import io.github.jobersi10.cameracompanion.link.WifiCredentials
 import io.github.jobersi10.cameracompanion.link.ensureBonded
 import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import java.io.IOException
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -56,7 +57,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Bluetooth starts the camera's Wi-Fi and keeps it awake. Everything else runs over that Wi-Fi. Call from the main thread. */
-class GoProClient(private val context: Context, private val scope: CoroutineScope) : CameraClient {
+class GoProClient(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val shouldSetClock: suspend () -> Boolean = { false },
+) : CameraClient {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val state = mutableState.asStateFlow()
     private val mutableStatus = MutableStateFlow(CameraStatus())
@@ -134,6 +139,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
             Log.i(TAG, "Language: ${language.javaClass.simpleName}")
             opened = GoProSession(http, language)
             patiently { opened.refresh() }
+            if (shouldSetClock()) opened.setClock(LocalDateTime.now())
         } catch (error: IOException) {
             throw CameraException(CameraFailure.CameraRefused, "Camera does not answer", error)
         }
@@ -165,7 +171,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
             }
         }
         try {
-            onConnected(CameraCapabilities(canCapture = true, canLiveView = true, canRecord = true, canImport = true))
+            onConnected(CameraCapabilities(canCapture = true, canLiveView = true, canRecord = true, canImport = true, model = language.model))
             select<Unit> {
                 network.lost.onAwait { }
                 watcher.onAwait { }
@@ -179,8 +185,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    /** The camera's server can start a moment after its Wi-Fi does. */
-    /** [onSilence] runs once if the camera does not answer at all, which is different from refusing. */
+    /** The camera's server can start a moment after its Wi-Fi does. [onSilence] runs once if the camera does not answer at all, which is different from refusing. */
     private suspend fun <T> patiently(onSilence: () -> Unit = { }, block: suspend () -> T): T {
         repeat(OPEN_ATTEMPTS - 1) { attempt ->
             if (attempt == 2) onSilence()
@@ -259,6 +264,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
             }
         }
     }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
+    override suspend fun setClock() = command { it.setClock(LocalDateTime.now()) }
     override suspend fun change(kind: SettingKind, option: SettingOption) = command { it.change(kind, option) }
     override suspend fun setRecording(isRecording: Boolean) = command { it.setRecording(isRecording) }
     override suspend fun focusAt(x: Float, y: Float) = false

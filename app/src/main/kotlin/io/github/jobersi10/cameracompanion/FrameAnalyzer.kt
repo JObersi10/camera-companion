@@ -5,7 +5,8 @@ import kotlin.math.abs
 /**
  * [marks] is a transparent picture of zebra stripes and focus edges, drawn over the live view. [recolored]
  * replaces the picture itself. [colorHistogram] holds red, green and blue. [waveform] is a picture of
- * [WAVE_WIDTH] by [WAVE_HEIGHT] with bright values at the top.
+ * [WAVE_WIDTH] by [WAVE_HEIGHT] with bright values at the top. [vectorscope] is a square of [VECTOR_SIZE] that
+ * shows how many pixels have each colour: grey in the middle, strong colours further out.
  */
 class FrameAnalysis(
     val marks: IntArray?,
@@ -13,6 +14,7 @@ class FrameAnalysis(
     val colorHistogram: List<FloatArray>? = null,
     val waveform: IntArray? = null,
     val recolored: IntArray? = null,
+    val vectorscope: IntArray? = null,
 )
 
 /** Looks at one live view frame. [pixels] holds opaque ARGB values, row by row. */
@@ -34,6 +36,7 @@ fun analyzeFrame(pixels: IntArray, width: Int, height: Int, options: MonitorOpti
     // False colour shows exposure, which a LUT would hide, so it wins when both are on.
     val recolored = when {
         options.falseColor -> IntArray(pixels.size) { FALSE_COLORS[luma[it].toInt() and 0xff] }
+        options.greenScreen -> IntArray(pixels.size) { if (isGreenScreen(pixels[it])) 0 else lut?.look(pixels[it]) ?: pixels[it] }
         lut != null -> IntArray(pixels.size) { lut.look(pixels[it]) }
         else -> null
     }
@@ -43,7 +46,47 @@ fun analyzeFrame(pixels: IntArray, width: Int, height: Int, options: MonitorOpti
         if (options.histogram) colorHistogram(pixels) else null,
         if (options.waveform) waveform(luma, width) else null,
         recolored,
+        if (options.vectorscope) vectorscope(pixels) else null,
     )
+}
+
+/** Clearly greener than anything else in it, and bright enough not to be a shadow. */
+internal fun isGreenScreen(color: Int): Boolean {
+    val red = color shr 16 and 0xff
+    val green = color shr 8 and 0xff
+    val blue = color and 0xff
+    return green > 70 && green * 10 > maxOf(red, blue) * 14
+}
+
+const val VECTOR_SIZE = 96
+
+private fun vectorscope(pixels: IntArray): IntArray {
+    val counts = IntArray(VECTOR_SIZE * VECTOR_SIZE)
+    val middle = VECTOR_SIZE / 2
+    // Every third pixel gives the same picture in a third of the time.
+    for (index in pixels.indices step 3) {
+        val color = pixels[index]
+        val red = color shr 16 and 0xff
+        val green = color shr 8 and 0xff
+        val blue = color and 0xff
+        val right = (-0.1146f * red - 0.3854f * green + 0.5f * blue) / 128
+        val up = (0.5f * red - 0.4542f * green - 0.0458f * blue) / 128
+        val x = (middle + right * middle).toInt().coerceIn(0, VECTOR_SIZE - 1)
+        val y = (middle - up * middle).toInt().coerceIn(0, VECTOR_SIZE - 1)
+        counts[y * VECTOR_SIZE + x]++
+    }
+    val full = (pixels.size / 3 / 400).coerceAtLeast(1)
+    return IntArray(counts.size) { place ->
+        if (counts[place] == 0) return@IntArray 0
+        val right = (place % VECTOR_SIZE - middle) / middle.toFloat() * 128
+        val up = (middle - place / VECTOR_SIZE) / middle.toFloat() * 128
+        // Each place is drawn in the colour that it stands for.
+        fun part(value: Float) = value.toInt().coerceIn(0, 255)
+        val red = part(150 + 1.5748f * up)
+        val green = part(150 - 0.1873f * right - 0.4681f * up)
+        val blue = part(150 + 1.8556f * right)
+        (90 + minOf(counts[place], full) * 165 / full shl 24) or (red shl 16) or (green shl 8) or blue
+    }
 }
 
 const val WAVE_WIDTH = 160

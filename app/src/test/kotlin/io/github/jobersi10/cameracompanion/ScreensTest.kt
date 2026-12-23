@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -91,6 +92,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
@@ -509,7 +511,7 @@ class ScreensTest {
         connect()
         show()
         openTab("Settings")
-        compose.onNodeWithText("Camera setup").performClick()
+        openSetup(device)
         waitFor("Date and time")
         compose.onNodeWithText("Set now").performClick()
         waitFor("clock is set")
@@ -541,7 +543,7 @@ class ScreensTest {
         connect()
         show()
         openTab("Settings")
-        compose.onNodeWithText("Camera setup").performClick()
+        openSetup(device)
         compose.onNodeWithText("Manage LUTs").performScrollTo().performClick()
         waitFor("Teal _ Orange.cube")
         waitFor("33 steps")
@@ -582,6 +584,123 @@ class ScreensTest {
         assertEquals(
             listOf(SettingKind.PictureProfile to 8L, SettingKind.CreativeLook to 4L, SettingKind.LookContrast to 3L), client.changes,
         )
+    }
+
+    @Test
+    fun `scopes stand below the picture and hide nothing of it`() {
+        connect()
+        show()
+        compose.onNodeWithText("Monitor").performClick()
+        val tools = listOf("Histogram", "Waveform", "Vectorscope")
+        tools.forEach { compose.onNodeWithText(it).performClick() }
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Vectorscope")).fetchSemanticsNodes().isNotEmpty() }
+        save("scopes")
+        val picture = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot
+        tools.forEach { assertTrue(compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.top >= picture.bottom) }
+        compose.onNodeWithText("Monitor").performClick()
+        tools.forEach { compose.onNodeWithText(it).performClick() }
+    }
+
+    /** The page names the camera only when other tests have left a second one behind. */
+    private fun openSetup(camera: CameraDevice) {
+        val entry = hasText("Camera setup") or (hasText("setup", substring = true, ignoreCase = true) and hasText(camera.name, substring = true))
+        compose.waitUntil(10_000) { compose.onAllNodes(entry).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(entry).onFirst().performClick()
+    }
+
+    private fun openAccessory(name: String) {
+        compose.onNodeWithContentDescription("Accessories").performClick()
+        compose.onNodeWithText(name).performClick()
+    }
+
+    @Test
+    fun `time lapse takes photos on its own until it is stopped`() {
+        client.result = CaptureResult.Captured
+        connect()
+        show()
+        openAccessory("Time lapse")
+        compose.onNodeWithText("1 s").performClick()
+        save("time-lapse")
+        compose.onNodeWithText("Start").performScrollTo().performClick()
+        waitFor("of 120")
+        compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); client.photos >= 2 }
+        save("time-lapse-running")
+        compose.onNodeWithText("Stop").performClick()
+        compose.waitForIdle()
+        val taken = client.photos
+        compose.onNodeWithText("Stop").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Take photo").performClick()
+        compose.waitUntil(5_000) { client.photos == taken + 1 }
+    }
+
+    @Test
+    fun `panorama needs the gimbal and turns it before every photo`() {
+        client.result = CaptureResult.Captured
+        connect()
+        show()
+        openAccessory("Panorama")
+        compose.onNodeWithText("Connect the gimbal first.").assertExists()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        gimbal.state.value = GimbalState.Ready
+        openAccessory("Panorama")
+        compose.onNodeWithText("60°").performClick()
+        save("panorama")
+        compose.onNodeWithText("Start").performScrollTo().performClick()
+        waitFor("All photos taken")
+        assertEquals(2, client.photos)
+        assertEquals(2, gimbal.places.size)
+    }
+
+    @Test
+    fun `locked screen takes no taps until it is held`() {
+        connect()
+        show()
+        waitForPicture()
+        compose.onNodeWithContentDescription("Lock the screen").performClick()
+        save("locked")
+        compose.onAllNodes(isRoot()).onFirst().performTouchInput { click(Offset(width * 0.25f, height * 0.25f)) }
+        compose.waitForIdle()
+        assertTrue(client.focused.isEmpty())
+        compose.onNodeWithContentDescription("Hold to unlock").performTouchInput {
+            down(center)
+            advanceEventTime(200)
+            up()
+        }
+        compose.onNodeWithContentDescription("Hold to unlock").assertExists()
+        compose.onNodeWithContentDescription("Hold to unlock").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription("Hold to unlock")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `setup of a GoPro shows only what it can do`() {
+        val goPro = CameraDevice("gopro/1", "GoPro 1", isPaired = true)
+        fun choice(kind: SettingKind, vararg labels: String) =
+            labels.mapIndexed { index, label -> SettingOption(index.toLong(), label) }.let { CameraSetting(kind, it.first(), it) }
+        client.status.value = CameraStatus(
+            settings = listOf(
+                choice(SettingKind.ExposureMode, "Video", "Photo"), choice(SettingKind.SubMode, "Video", "Time Warp Video"),
+                choice(SettingKind.Resolution, "4K", "1080"), choice(SettingKind.Protune, "Off", "On"),
+                CameraSetting(SettingKind.Iso, SettingOption(1, "6400"), emptyList()), choice(SettingKind.LocationInVideos, "Off", "On"),
+                choice(SettingKind.Beeps, "High", "Medium", "Low", "Mute"), choice(SettingKind.AutoOff, "5 min", "15 min", "Never"),
+            ),
+            quickKinds = setOf(SettingKind.ExposureMode, SettingKind.Resolution, SettingKind.Iso),
+        )
+        client.state.value = ConnectionState.Connected(goPro, CameraCapabilities(true, true, true, true, model = "HERO7 Black"))
+        show()
+        compose.onNodeWithContentDescription("ISO").performClick()
+        compose.onNodeWithText("Turn on Protune").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SettingKind.Protune to 1L), client.changes)
+        save("gopro")
+        openTab("Settings")
+        openSetup(goPro)
+        waitFor("Beeps")
+        save("gopro-setup")
+        listOf("LUTs", "Check").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("Mute").performScrollTo().performClick()
+        compose.waitUntil(5_000) { SettingKind.Beeps to 3L in client.changes }
     }
 
     @Test
@@ -669,6 +788,7 @@ private class ScriptedGimbal : Gimbal {
     val places = java.util.concurrent.CopyOnWriteArrayList<GimbalAngles>()
     override fun goTo(angles: GimbalAngles, seconds: Float) {
         places += angles
+        report.value = report.value.copy(angles = angles)
     }
 }
 
@@ -765,7 +885,9 @@ private class ScriptedClient : CameraClient {
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) = Unit
     override fun connect(device: CameraDevice) = Unit
     override fun disconnect() = Unit
-    override suspend fun capture() = CaptureResult.NotSaved
+    var result = CaptureResult.NotSaved
+    var photos = 0
+    override suspend fun capture() = result.also { photos++ }
     override suspend fun change(kind: SettingKind, option: SettingOption) = changes.add(kind to option.value)
     override suspend fun focusAt(x: Float, y: Float) = focused.add(x to y)
     override suspend fun cancelFocus() = Unit

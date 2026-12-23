@@ -45,6 +45,7 @@ class AnyCameraClient(
         active.value.captureHeld(isBurst, awaitRelease)
 
     override fun liveView() = active.value.liveView()
+    override suspend fun setClock() = active.value.setClock()
     override suspend fun change(kind: SettingKind, option: SettingOption) = active.value.change(kind, option)
     override suspend fun focusAt(x: Float, y: Float) = active.value.focusAt(x, y)
     override suspend fun cancelFocus() = active.value.cancelFocus()

@@ -7,20 +7,27 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -31,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.FrameGuide
@@ -40,7 +48,10 @@ import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Quarter turns clockwise. Converts between the picture as the camera sends it and as it is shown. */
 @JvmInline
@@ -90,6 +101,7 @@ fun MonitorView(
     tracking: TrackingState,
     focusPoint: Offset?,
     focus: FocusState,
+    overlay: ImageBitmap?,
     onTap: ((Offset) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -115,6 +127,8 @@ fun MonitorView(
                     }
                 },
         ) {
+            // The background of a green screen lies behind the picture, which is see-through there.
+            if (overlay != null && options.greenScreen) drawOverlay(overlay, 1f)
             scale(mirrorX, mirrorY) {
                 val area = if (turn.isSideways) Size(size.height, size.width) else size
                 withTransform({
@@ -130,15 +144,51 @@ fun MonitorView(
                 }
                 if (tracking.isOn) drawTracking(tracking)
             }
+            if (overlay != null && !options.greenScreen) drawOverlay(overlay, options.overlay)
             if (options.grid) drawGrid()
             options.guide?.let { drawGuide(it) }
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(8.dp), Arrangement.spacedBy(6.dp)) {
-            frame.histogram?.let { Histogram(it, frame.colorHistogram) }
-            frame.waveform?.let {
-                Image(it, null, Modifier.size(160.dp, 80.dp).background(Color.Black.copy(alpha = 0.6f)), contentScale = ContentScale.FillBounds)
-            }
-        }
+    }
+}
+
+/** Fills the frame and cuts off what sticks out, like the camera would. */
+private fun DrawScope.drawOverlay(picture: ImageBitmap, strength: Float) {
+    if (strength <= 0f) return
+    val scale = max(size.width / picture.width, size.height / picture.height)
+    val part = Size(size.width / scale, size.height / scale)
+    drawImage(
+        picture,
+        IntOffset(((picture.width - part.width) / 2).toInt(), ((picture.height - part.height) / 2).toInt()),
+        IntSize(part.width.toInt(), part.height.toInt()),
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = strength,
+    )
+}
+
+/** Whichever measuring tools are on, next to each other. */
+@Composable
+fun Scopes(frame: MonitorFrame) {
+    if (frame.histogram == null && frame.waveform == null && frame.vectorscope == null) return
+    Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        val panel = Modifier.fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(Color(0xff101010))
+        frame.histogram?.let { Histogram(it, frame.colorHistogram, panel.weight(1f)) }
+        frame.waveform?.let { Image(it, stringResource(R.string.monitor_waveform), panel.weight(1f), contentScale = ContentScale.FillBounds) }
+        frame.vectorscope?.let { Vectorscope(it, panel.aspectRatio(1f)) }
+    }
+}
+
+/** The line is where skin of any tone lies when the white balance is right. */
+@Composable
+private fun Vectorscope(picture: ImageBitmap, modifier: Modifier) {
+    val description = stringResource(R.string.monitor_vectorscope)
+    Canvas(modifier.semantics { contentDescription = description }) {
+        val radius = size.minDimension / 2
+        val quiet = Color.White.copy(alpha = 0.35f)
+        drawCircle(quiet, radius * 0.95f, style = Stroke(1.dp.toPx()))
+        drawLine(quiet, Offset(center.x, 0f), Offset(center.x, size.height))
+        drawLine(quiet, Offset(0f, center.y), Offset(size.width, center.y))
+        val skin = Math.toRadians(123.0)
+        drawLine(Color.White.copy(alpha = 0.7f), center, center + Offset(cos(skin).toFloat(), -sin(skin).toFloat()) * radius * 0.95f, 1.dp.toPx())
+        drawImage(picture, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
     }
 }
 
@@ -221,8 +271,9 @@ private fun DrawScope.drawFocusPoint(point: Offset, focus: FocusState, area: Siz
 
 /** White for brightness, with the three colours behind it. */
 @Composable
-private fun Histogram(bars: FloatArray, colors: List<FloatArray>?) {
-    Canvas(Modifier.size(160.dp, 64.dp).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp)) {
+private fun Histogram(bars: FloatArray, colors: List<FloatArray>?, modifier: Modifier) {
+    val description = stringResource(R.string.monitor_histogram)
+    Canvas(modifier.semantics { contentDescription = description }.padding(4.dp)) {
         val width = size.width / bars.size
         fun draw(values: FloatArray, color: Color) = values.forEachIndexed { index, value ->
             val height = size.height * value

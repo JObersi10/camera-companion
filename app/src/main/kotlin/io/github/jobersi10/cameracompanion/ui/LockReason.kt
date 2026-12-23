@@ -5,6 +5,7 @@ import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.SettingOption
 
 /** What probably keeps a setting locked. The camera does not say, so this is a guess from its other settings. */
 fun likelyLockReason(kind: SettingKind, status: CameraStatus): Int {
@@ -12,6 +13,7 @@ fun likelyLockReason(kind: SettingKind, status: CameraStatus): Int {
     val mode = current(SettingKind.ExposureMode)
     val isMovie = mode?.symbol in listOf(OptionSymbol.Movie, OptionSymbol.SlowMotion, OptionSymbol.Interval)
     val focus = current(SettingKind.FocusMode)?.label.orEmpty()
+    if (protuneToTurnOn(kind, status) != null) return R.string.lock_protune
     return when {
         status.isRecording -> R.string.lock_recording
         kind == SettingKind.ExposureMode -> R.string.lock_dial
@@ -29,4 +31,15 @@ fun likelyLockReason(kind: SettingKind, status: CameraStatus): Int {
         kind == SettingKind.PhotoQuality || kind == SettingKind.RawType || kind == SettingKind.PhotoSize -> R.string.lock_format
         else -> R.string.lock_mode
     }
+}
+
+private val protuneKinds = setOf(
+    SettingKind.ShutterSpeed, SettingKind.Iso, SettingKind.IsoMinimum, SettingKind.ExposureCompensation, SettingKind.WhiteBalance,
+    SettingKind.PictureProfile, SettingKind.Sharpness, SettingKind.RawAudio,
+)
+
+/** The choice that unlocks [kind] on a GoPro, or null when something else keeps it locked. */
+fun protuneToTurnOn(kind: SettingKind, status: CameraStatus): SettingOption? {
+    val protune = status.settings.firstOrNull { it.kind == SettingKind.Protune } ?: return null
+    return if (kind in protuneKinds && protune.current.value == 0L) protune.options.firstOrNull { it.value == 1L } else null
 }

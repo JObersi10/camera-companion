@@ -40,7 +40,6 @@ private const val NO_LIMIT = 0xffffffffL
 /** Null for settings that Sony cameras do not have. */
 internal val SettingKind.property: Int?
     get() = when (this) {
-        SettingKind.Resolution, SettingKind.FieldOfView, SettingKind.Stabilization -> null
         SettingKind.ExposureMode -> Property.EXPOSURE_MODE
         SettingKind.ShutterSpeed -> Property.SHUTTER_SPEED
         SettingKind.Aperture -> Property.F_NUMBER
@@ -81,6 +80,7 @@ internal val SettingKind.property: Int?
         SettingKind.RedEyeReduction -> 0xd263
         SettingKind.Zoom -> 0xd25f
         SettingKind.LiveViewQuality -> 0xd26a
+        else -> null
     }
 
 private fun Map<Int, SonyProperty>.number(code: Int): Long? = this[code]?.number

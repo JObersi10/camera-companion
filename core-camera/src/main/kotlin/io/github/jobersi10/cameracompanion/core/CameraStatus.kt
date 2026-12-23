@@ -1,6 +1,6 @@
 package io.github.jobersi10.cameracompanion.core
 
-enum class SettingGroup { Exposure, Focus, Look, Photo, Video, Flash, Remote }
+enum class SettingGroup { Exposure, Protune, Focus, Look, Photo, Video, Flash, Remote, Device }
 
 /** The parts of a creative look that are numbers. */
 val lookNumbers = listOf(
@@ -11,10 +11,17 @@ val lookNumbers = listOf(
 /** [isQuick] marks what photographers change between shots, and [isActionCamera] what only those cameras have. */
 enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false, val isActionCamera: Boolean = false) {
     ExposureMode(SettingGroup.Exposure, isQuick = true),
+    /** What exactly the mode does, such as looping or a time lapse video. */
+    SubMode(SettingGroup.Exposure, isActionCamera = true),
     ShutterSpeed(SettingGroup.Exposure, isQuick = true),
     Aperture(SettingGroup.Exposure, isQuick = true),
     Iso(SettingGroup.Exposure, isQuick = true),
     ExposureCompensation(SettingGroup.Exposure, isQuick = true),
+    /** GoPro's manual settings. While it is off, the camera decides exposure and colour. */
+    Protune(SettingGroup.Protune, isActionCamera = true),
+    IsoMinimum(SettingGroup.Protune, isActionCamera = true),
+    Sharpness(SettingGroup.Protune, isActionCamera = true),
+    RawAudio(SettingGroup.Protune, isActionCamera = true),
     WhiteBalance(SettingGroup.Photo, isQuick = true),
     FocusMode(SettingGroup.Focus, isQuick = true),
     DriveMode(SettingGroup.Photo, isQuick = true),
@@ -40,9 +47,16 @@ enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false, va
     RawType(SettingGroup.Photo),
     PhotoSize(SettingGroup.Photo),
     AspectRatio(SettingGroup.Photo),
+    PhotoTimer(SettingGroup.Photo, isActionCamera = true),
     Resolution(SettingGroup.Video, isActionCamera = true),
     FieldOfView(SettingGroup.Video, isActionCamera = true),
     Stabilization(SettingGroup.Video, isActionCamera = true),
+    /** Time between photos, how much a time lapse video is sped up, or how long a loop is. */
+    Interval(SettingGroup.Video, isActionCamera = true),
+    ClipLength(SettingGroup.Video, isActionCamera = true),
+    LowLight(SettingGroup.Video, isActionCamera = true),
+    Compression(SettingGroup.Video, isActionCamera = true),
+    WindReduction(SettingGroup.Video, isActionCamera = true),
     VideoFormat(SettingGroup.Video),
     VideoFrameRate(SettingGroup.Video),
     VideoQuality(SettingGroup.Video),
@@ -54,6 +68,12 @@ enum class SettingKind(val group: SettingGroup, val isQuick: Boolean = false, va
     ModeControl(SettingGroup.Remote),
     Zoom(SettingGroup.Remote),
     LiveViewQuality(SettingGroup.Remote),
+    LocationInVideos(SettingGroup.Device, isActionCamera = true),
+    Beeps(SettingGroup.Device, isActionCamera = true),
+    StatusLights(SettingGroup.Device, isActionCamera = true),
+    VoiceControl(SettingGroup.Device, isActionCamera = true),
+    ScreenBrightness(SettingGroup.Device, isActionCamera = true),
+    AutoOff(SettingGroup.Device, isActionCamera = true),
 }
 
 /** What an option shows at a glance. The app draws a picture for each. */
@@ -83,6 +103,8 @@ data class CameraStatus(
     val videoSecondsLeft: Int? = null,
     val focus: FocusState = FocusState.Idle,
     val isRecording: Boolean = false,
+    /** How long the recording has been going on, if the camera says so. */
+    val recordingSeconds: Int? = null,
     val canTouchFocus: Boolean = false,
     /** Null when the camera does not say. */
     val isCardReady: Boolean? = null,

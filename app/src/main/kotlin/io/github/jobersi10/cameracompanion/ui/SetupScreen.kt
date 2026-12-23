@@ -56,15 +56,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.LutFile
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraDevice
+import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.LutSlot
+import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.WifiBand
+import io.github.jobersi10.cameracompanion.gopro.isGoPro
 
-/** Everything that is set in the camera once, and rarely again. */
 /** The name is only needed to tell several cameras apart. */
 @Composable
 fun setupTitle(camera: CameraDevice?) =
     if (camera == null) stringResource(R.string.setup_title) else stringResource(R.string.setup_title_named, camera.name)
 
+/** Everything that is set in the camera once, and rarely again. Shows only what the chosen camera can do. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
@@ -86,6 +89,17 @@ fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val deviceSettings by viewModel.deviceSettings.collectAsStateWithLifecycle()
+            if (camera?.isGoPro == true) {
+                val settings = deviceSettings
+                Text(
+                    stringResource(if (settings == null) R.string.setup_gopro_connect else R.string.setup_gopro_body, name.orEmpty()),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ClockCard(viewModel, isEnabled = settings != null)
+                settings?.forEach { setting -> DeviceCard(setting) { viewModel.change(setting.kind, it) } }
+                return@Column
+            }
             Text(
                 if (name == null) stringResource(R.string.gps_needs_camera) else stringResource(R.string.setup_body, name),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -110,6 +124,14 @@ private fun Card(icon: Int, title: Int, body: Int, content: @Composable () -> Un
         }
         Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
+    }
+}
+
+@Composable
+private fun DeviceCard(setting: CameraSetting, onPick: (SettingOption) -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(setting.kind.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        OptionGrid(setting, setting.options.ifEmpty { listOf(setting.current) }, onPick)
     }
 }
 

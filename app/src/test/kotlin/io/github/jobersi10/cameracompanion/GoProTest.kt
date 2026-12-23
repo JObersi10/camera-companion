@@ -144,7 +144,10 @@ class GoProTest {
     private class FakeClassic : GoProHttp {
         val asked = mutableListOf<String>()
         var mode = 0
+        var subMode = 0
+        var protune = 0
         var resolution = 1
+        var isEncoding = 0
 
         override suspend fun get(path: String): ByteArray {
             asked += path
@@ -153,11 +156,16 @@ class GoProTest {
             return when (path) {
                 "/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=phone" -> "{}"
                 "/gp/gpControl" -> DESCRIPTION
-                "/gp/gpControl/status" -> """{"status":{"8":0,"10":0,"30":"GP12345678","33":0,"34":100,"35":60,"38":1,"39":1,"43":$mode,"70":55},
-                    "settings":{"2":$resolution,"3":8,"78":1,"13":1,"17":0,"82":0}}"""
+                "/gp/gpControl/status" -> """{"status":{"1":1,"8":0,"10":$isEncoding,"13":7,"30":"GP12345678","33":0,"34":100,"35":60,"38":1,"39":1,"43":$mode,"44":$subMode,"70":55},
+                    "settings":{"2":$resolution,"3":8,"78":1,"13":1,"10":$protune,"5":1,"83":1,"17":0,"82":0}}"""
+                "/gp/gpControl/setting/10/1" -> "{}".also { protune = 1 }
+                "/gp/gpControl/command/sub_mode?mode=0&sub_mode=1" -> "{}".also { subMode = 1 }
+                "/gp/gpControl/command/mode?p=2" -> "{}".also { mode = 2; subMode = 1 }
+                "/gp/gpControl/command/setup/date_time?p=%1a%0c%17%01%0e%24" -> "{}"
                 "/gp/gpControl/setting/2/9" -> "{}".also { resolution = 9 }
-                "/gp/gpControl/command/mode?p=1" -> "{}".also { mode = 1 }
-                "/gp/gpControl/command/shutter?p=1" -> "{}"
+                "/gp/gpControl/command/mode?p=1" -> "{}".also { mode = 1; subMode = 0 }
+                "/gp/gpControl/command/shutter?p=1" -> "{}".also { isEncoding = if (mode == 1) 0 else 1 }
+                "/gp/gpControl/command/shutter?p=0" -> "{}".also { isEncoding = 0 }
                 "/gp/gpMediaList" -> MEDIA
                 else -> throw GoProRefusal(404)
             }.toByteArray()
@@ -189,17 +197,63 @@ class GoProTest {
         assertTrue("the status light is left alone", old.asked.none { "91" in it })
     }
 
+    @Test
+    fun `Protune unlocks exposure, and the kind of a mode decides what else it offers`() = runTest {
+        val old = FakeClassic()
+        val language = detectGoPro(old) { error("Not asked over Bluetooth") }
+        val session = GoProSession(old, language)
+        session.refresh()
+        fun setting(kind: SettingKind) = session.status.value.settings.firstOrNull { it.kind == kind }
+        assertEquals("HERO7 Black", language.model)
+        assertEquals(emptyList<Any>(), setting(SettingKind.Iso)!!.options)
+        assertFalse(SettingKind.Iso in session.status.value.quickKinds!!)
+        assertTrue(session.change(SettingKind.Protune, setting(SettingKind.Protune)!!.options.first { it.label == "On" }))
+        assertEquals(listOf("6400", "3200"), setting(SettingKind.Iso)!!.options.map { it.label })
+        assertTrue(SettingKind.Iso in session.status.value.quickKinds!!)
+        assertEquals("On", setting(SettingKind.LocationInVideos)!!.current.label)
+
+        assertEquals(null, setting(SettingKind.Interval))
+        val kind = setting(SettingKind.SubMode)!!
+        assertEquals("Video", kind.current.label)
+        assertTrue(session.change(SettingKind.SubMode, kind.options.first { it.label == "Time Lapse Video" }))
+        assertEquals("0.5 s", setting(SettingKind.Interval)!!.options.first().label)
+        assertEquals("Time Lapse Video", setting(SettingKind.ExposureMode)!!.current.short)
+        assertTrue(session.setClock(java.time.LocalDateTime.of(2026, 12, 23, 1, 14, 36)))
+    }
+
+    @Test
+    fun `a time lapse runs until the shutter is pressed again`() = runTest {
+        val old = FakeClassic()
+        val session = GoProSession(old, detectGoPro(old) { error("Not asked over Bluetooth") })
+        session.refresh()
+        val modes = session.status.value.settings.first { it.kind == SettingKind.ExposureMode }
+        assertTrue(session.change(SettingKind.ExposureMode, modes.options.last()))
+        assertEquals(CaptureResult.Captured, session.capture())
+        assertTrue(session.status.value.isRecording)
+        assertEquals(7, session.status.value.recordingSeconds)
+        assertEquals(CaptureResult.Captured, session.capture())
+        assertFalse(session.status.value.isRecording)
+        assertEquals(null, session.status.value.recordingSeconds)
+    }
+
     private companion object {
-        const val DESCRIPTION = """{"modes":[
+        const val DESCRIPTION = """{"info":{"model_name":"HERO7 Black"},"modes":[
             {"path_segment":"video","value":0,"display_name":"Video","settings":[
               {"id":2,"path_segment":"resolution","display_name":"Resolution","options":[{"value":1,"display_name":"4K"},{"value":9,"display_name":"1080"}]},
               {"id":3,"path_segment":"fps","display_name":"FPS","options":[{"value":1,"display_name":"120"},{"value":8,"display_name":"30"}]},
-              {"id":78,"path_segment":"eis","display_name":"EIS","options":[{"value":1,"display_name":"ON"},{"value":0,"display_name":"OFF"}]}]},
+              {"id":78,"path_segment":"eis","display_name":"EIS","options":[{"value":1,"display_name":"ON"},{"value":0,"display_name":"OFF"}]},
+              {"id":68,"path_segment":"current_sub_mode","display_name":"Sub","options":[{"value":0,"display_name":"Video"},{"value":1,"display_name":"Time Lapse Video"}]},
+              {"id":5,"path_segment":"timelapse_rate","display_name":"Speed","options":[{"value":0,"display_name":"0.5 Seconds"},{"value":1,"display_name":"1 Second"}]},
+              {"id":10,"path_segment":"protune","display_name":"Protune","options":[{"value":1,"display_name":"ON"},{"value":0,"display_name":"OFF"}]},
+              {"id":13,"path_segment":"protune_iso","display_name":"ISO","options":[{"value":0,"display_name":"6400"},{"value":1,"display_name":"3200"}]}]},
+            {"path_segment":"multi_shot","value":2,"display_name":"Multi","settings":[
+              {"id":70,"path_segment":"current_sub_mode","display_name":"Sub","options":[{"value":0,"display_name":"Burst"},{"value":1,"display_name":"Time Lapse Photo"}]}]},
             {"path_segment":"photo","value":1,"display_name":"Photo","settings":[
               {"id":17,"path_segment":"resolution","display_name":"FOV","options":[{"value":0,"display_name":"Wide"}]},
               {"id":82,"path_segment":"single_raw","display_name":"RAW","options":[{"value":1,"display_name":"ON"},{"value":0,"display_name":"OFF"}]}]},
-            {"path_segment":"setup","value":5,"display_name":"Setup","settings":[]}],
+            {"path_segment":"setup","value":5,"display_name":"Setup","settings":[{"id":83,"path_segment":"gps","display_name":"GPS","options":[{"value":1,"display_name":"ON"},{"value":0,"display_name":"OFF"}]}]}],
             "filters":[
+              {"activated_by":[{"setting_id":10,"setting_value":0}],"blacklist":{"setting_id":13,"values":[0,1]}},
               {"activated_by":[{"setting_id":2,"setting_value":1}],"blacklist":{"setting_id":3,"values":[1]}},
               {"activated_by":[{"setting_id":2,"values":[1]},{"status_id":43,"values":[1,2]}],"blacklist":{"setting_id":78,"values":[0]}},
               {"activated_by":[{"unheard_of":1}],"blacklist":{"setting_id":78,"values":[0,1]}}]}"""
