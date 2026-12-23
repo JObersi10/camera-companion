@@ -200,6 +200,37 @@ class SubjectTrackerTest {
         }
     }
 
+    /** Like [chase], but it also sees the background move, and the subject paces up and down all the time. */
+    private fun calibrated(width: Float, late: Float, seconds: Int = 24): Pair<SubjectTracker, List<Float>> {
+        val tracker = SubjectTracker()
+        val seen = ArrayDeque(List((late * 30).toInt()) { 0.5f to 0f })
+        var subject = 0.5f
+        var aim = 0f
+        return tracker to (0 until seconds * 30).map { frame ->
+            val time = frame / 30f
+            if (time < seconds - 8) subject += kotlin.math.sin(time * 1.3f) * 0.35f / 30
+            if (frame == (seconds - 6) * 30) subject += 0.3f
+            seen.addLast(subject - aim to aim)
+            val (x, turned) = seen.removeFirst()
+            tracker.onBackground(Framing(-turned, 0f), 1_000L + frame * 33)
+            aim += tracker.follow(box(x).takeIf { x in 0f..1f }, 1_000L + frame * 33).pan * width / 30
+            subject - aim
+        }
+    }
+
+    @Test
+    fun `learns from the background how late the picture is, however the subject moves`() {
+        for ((width, late) in listOf(1.2f to 0.6f, 1.7f to 0.9f, 1.7f to 1.1f, 4f to 0.7f)) {
+            val (tracker, places) = calibrated(width, late)
+            val (reach, delay) = tracker.learned.substringBefore(" s").split("/").map { it.toFloat() }
+            assertEquals("delay of $width and $late: ${tracker.learned}", late, delay, 0.1f)
+            assertEquals("reach of $width and $late: ${tracker.learned}", width, reach, width * 0.15f)
+            // A jump to the side six seconds before the end is in the middle again soon after it can be seen.
+            val after = places.takeLast(6 * 30).drop(((late + 1.2f) * 30).toInt())
+            assertTrue("$width and $late: ${after.min()} to ${after.max()}", after.all { it in 0.38f..0.62f })
+        }
+    }
+
     @Test
     fun `with a long lens it calms down within seconds`() {
         for (width in listOf(5f, 8f)) {

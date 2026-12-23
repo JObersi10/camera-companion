@@ -180,10 +180,13 @@ class VisualTracker {
         if (colors < usualColorMatch * if (isLocked && !isSamePlace) 0.75f else if (candidates.size == 1) 0.35f else 0.7f) return null
         current.width *= scale
         current.height *= scale
+        // A poster has faces too. Somewhere else, it also has to look a little like the subject.
+        val isAlike = isSamePlace || colors > usualColorMatch * 0.9f || match(memory, picture, place, 1f).certainty > HINT
+        if (isLocked && !isAlike) return null
         // Their looks may have changed with the light or the angle, so they are learned afresh.
         recent.clear()
         teach(picture, place, recent)
-        return Match(place.x, place.y, 1f, BEYOND_DOUBT)
+        return Match(place.x, place.y, 1f, if (isSamePlace) BEYOND_DOUBT else SURE_WITHOUT_COLOR + 1)
     }
 
     /**

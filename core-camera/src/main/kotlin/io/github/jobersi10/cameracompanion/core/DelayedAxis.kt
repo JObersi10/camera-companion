@@ -20,9 +20,38 @@ internal class DelayedAxis {
     var delay = 0.7f
         private set
 
-    private class Sample(val time: Float, val distance: Float)
+    private class Sample(val time: Float, val distance: Float, val background: Float?)
 
     private val seen = ArrayDeque<Sample>()
+
+    /** How far everything behind the subject has moved, if that can be told, and when that was. */
+    private val behind = ArrayDeque<Sample>()
+
+    /** From 0 to 1, how well reach and delay are known. Whoever knows them well can steer harder without swinging. */
+    var trust = 0f
+        private set
+
+    /** How far the subject is from its place by now, although the picture does not show it yet. */
+    var distanceNow = 0f
+        private set
+
+    /** Pictures a second, by itself. */
+    val ownSpeed get() = own
+
+    /** [moved] is the way of the background since the beginning, in the same direction as the distance of the subject. */
+    fun background(moved: Float, millis: Long) {
+        val time = millis / 1000f
+        if (behind.isNotEmpty() && time - behind.last().time > GAP) behind.clear()
+        behind += Sample(time, moved, moved)
+        while (time - behind.first().time > MEMORY) behind.removeFirst()
+        if (time - lastFit > 0.5f && behind.size > 40) {
+            lastFit = time
+            learn(behind, isBackground = true)
+        }
+    }
+
+    /** What is measured in jumps, because it could not be followed for a moment, is worth nothing. */
+    fun forgetBackground() = behind.clear()
 
     /** When a speed was set, how far everything until then turned at reach 1, and the speed since. */
     private class Order(val time: Float, val turned: Float, val speed: Float)
@@ -60,25 +89,30 @@ internal class DelayedAxis {
         val time = millis / 1000f
         if (seen.isNotEmpty() && time - seen.last().time > GAP) forgetSubject()
         if (seen.isEmpty()) since = time
-        seen += Sample(time, distance)
+        seen += Sample(time, distance, behind.lastOrNull()?.takeIf { it.time == time }?.distance)
         while (time - seen.first().time > MEMORY) seen.removeFirst()
         val before = seen.getOrNull(seen.size - 1 - WINDOW)
         if (before != null && time > before.time) {
             // What the picture moved although the gimbal did not cause it, was the subject itself.
             val span = time - before.time
-            val moved = (distance - before.distance) / span + reach * (turned(time - delay) - turned(before.time - delay)) / span
+            val behindNow = seen.last().background
+            val turnedAway = if (behindNow != null && before.background != null) before.background - behindNow
+            else reach * (turned(time - delay) - turned(before.time - delay))
+            val moved = (distance - before.distance + turnedAway) / span
             own += (moved - own) * min(1f, 3.5f * (time - seen[seen.size - 2].time))
         }
         if (time - lastFit > 0.5f && seen.size > 40) {
             lastFit = time
-            learn()
+            trust *= 0.9f
+            if (trust < 0.4f) learn(seen, isBackground = false)
         }
         val walk = if (abs(own) < STANDING) 0f else own.coerceIn(-1.2f, 1.2f)
         val now = distance - reach * (turned(time) - turned(time - delay)) + walk * delay * 0.6f
+        distanceNow = now
         val error = max(0f, abs(now) - DEAD_ZONE) * sign(now)
         // Whoever was just found again is approached softly, in case it was somebody else.
         val calm = limit * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
-        val wanted = ((error * FORCE + walk * WALK_SHARE) / reach).coerceIn(-calm, calm)
+        val wanted = ((error * (FORCE + trust * MORE_FORCE) + walk * WALK_SHARE) / reach).coerceIn(-calm, calm)
         val passed = (time - (orders.lastOrNull()?.time ?: (time - 0.033f))).coerceIn(0.005f, 0.1f)
         val isBraking = abs(wanted) < abs(speed) || wanted * speed < 0
         val step = passed * if (isBraking) BRAKING else SPEEDING_UP
@@ -86,7 +120,7 @@ internal class DelayedAxis {
     }
 
     /** Looks for the delay at which the turning explains best how the picture moved. */
-    private fun learn() {
+    private fun learn(seen: List<Sample>, isBackground: Boolean) {
         var best = 0f
         var bestReach = 0f
         var bestDelay = 0f
@@ -94,8 +128,8 @@ internal class DelayedAxis {
         if (pairs.size < 30) return
         val moves = pairs.map { (from, to) -> (to.distance - from.distance) / (to.time - from.time) }
         val meanMove = moves.average().toFloat()
-        for (step in 0..13) {
-            val late = SHORTEST_DELAY + step * (LONGEST_DELAY - SHORTEST_DELAY) / 13
+        for (step in 0..26) {
+            val late = SHORTEST_DELAY + step * (LONGEST_DELAY - SHORTEST_DELAY) / 26
             val turns = pairs.map { (from, to) -> (turned(to.time - late) - turned(from.time - late)) / (to.time - from.time) }
             val meanTurn = turns.average().toFloat()
             var turnsSquared = 0f
@@ -107,19 +141,22 @@ internal class DelayedAxis {
                 both += (turns[i] - meanTurn) * (moves[i] - meanMove)
             }
             // Without much turning there is nothing to learn from.
-            if (turnsSquared / turns.size < 0.004f || movesSquared == 0f) continue
+            if (turnsSquared / turns.size < (if (isBackground) 0.001f else 0.004f) || movesSquared == 0f) continue
             val fit = -both / sqrt(turnsSquared * movesSquared)
             if (fit > best) {
                 best = fit
                 // Somebody who moves quickly looks like a stronger or weaker gimbal. What was known before keeps its weight.
-                bestReach = (-both + reach * TRUST * turns.size) / (turnsSquared + TRUST * turns.size)
+                val prior = if (isBackground) TRUST / 10 else TRUST
+                bestReach = (-both + reach * prior * turns.size) / (turnsSquared + prior * turns.size)
                 bestDelay = late
             }
         }
-        if (best < 0.7f) return
+        if (best < if (isBackground) 0.8f else 0.7f) return
+        if (isBackground) trust += ((best - 0.8f) * 6 - trust).coerceIn(-0.3f, 0.3f)
+        trust = trust.coerceIn(0f, 1f)
         // A subject that moves by itself makes the gimbal look weaker than it is, which must not make it swing.
-        reach += (bestReach.coerceIn(LEAST_REACH, MOST_REACH) - reach) * 0.4f
-        delay += (bestDelay - delay) * 0.2f
+        reach += (bestReach.coerceIn(if (isBackground) LEAST_REACH / 4 else LEAST_REACH, MOST_REACH) - reach) * 0.4f
+        delay += (bestDelay - delay) * if (isBackground) 0.4f else 0.2f
     }
 
     private companion object {
@@ -131,12 +168,15 @@ internal class DelayedAxis {
         /** So many pictures lie between two places that are compared, because neighbours differ mostly by chance. */
         const val WINDOW = 4
         const val SHORTEST_DELAY = 0.2f
-        const val LONGEST_DELAY = 0.85f
+        const val LONGEST_DELAY = 1.24f
         const val LEAST_REACH = 1.6f
         const val MOST_REACH = 12f
         const val TRUST = 0.006f
         const val WALKING = 0.12f
         const val FORCE = 1.8f
+
+        /** With more, it swings when the delay is suddenly 0.2 seconds shorter than what was learned. */
+        const val MORE_FORCE = 0.6f
         const val DEAD_ZONE = 0.05f
 
         /** How much of the subject's own speed is added. More follows quicker, but makes somebody who sways look as if on a swing. */

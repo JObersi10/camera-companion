@@ -46,8 +46,24 @@ class SubjectTracker {
     private val panAxis = DelayedAxis()
     private val tiltAxis = DelayedAxis()
 
+    /** How far everything behind the subject moved since the beginning, given the way the picture is shown. Null if nobody can tell. */
+    fun onBackground(moved: Framing?, nowMillis: Long) {
+        if (moved == null) {
+            panAxis.forgetBackground()
+            tiltAxis.forgetBackground()
+        } else {
+            panAxis.background(moved.x, nowMillis)
+            tiltAxis.background(-moved.y, nowMillis)
+        }
+    }
+
+    /** Where the subject is by now, although the picture is late. Null while it moves too fast to say. */
+    val placeNow: Framing?
+        get() = Framing(framing.x + panAxis.distanceNow, framing.y - tiltAxis.distanceNow)
+            .takeIf { aimedAt != null && max(abs(panAxis.ownSpeed), abs(tiltAxis.ownSpeed)) < CALM_SPEED && it.x in 0.03f..0.97f && it.y in 0.03f..0.97f }
+
     /** What was learned about the gimbal and the lens, for the log. */
-    val learned get() = "%.1f/%.2f s %.1f/%.2f s".format(java.util.Locale.ROOT, panAxis.reach, panAxis.delay, tiltAxis.reach, tiltAxis.delay)
+    val learned get() = "%.1f/%.2f s %.1f/%.2f s, sure %.1f %.1f".format(java.util.Locale.ROOT, panAxis.reach, panAxis.delay, tiltAxis.reach, tiltAxis.delay, panAxis.trust, tiltAxis.trust)
     /** Which way the gimbal went after losing the subject: 1 to the right, -1 to the left. */
     private var lostSide = 0
     private var velocityX = 0f
@@ -241,6 +257,7 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
+        const val CALM_SPEED = 0.2f
         const val SLOW = 0.1f
         const val EDGE = 0.06f
         const val PURSUE_MILLIS = 1_500L
