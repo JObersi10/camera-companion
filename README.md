@@ -10,7 +10,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 ![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
 
-[Features](#features) · [Screens](#screens) · [Get it](#get-it) · [**Help wanted**](#help-wanted) · [What works](docs/camera-compatibility.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md) · [Privacy](docs/privacy.md)
+[Features](#features) · [Screens](#screens) · [Get it](#get-it) · [**Help wanted**](#help-wanted) · [**Camera compatibility**](docs/camera-compatibility.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md) · [Privacy](docs/privacy.md)
 
 <br>
 
@@ -78,7 +78,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | **DJI RS 4 Mini** | ✅ Tested |
 | **Blackmagic** with Bluetooth | 🔄 Built from the [published manual](https://documents.blackmagicdesign.com/DeveloperManuals/BlackmagicCameraControl.pdf), without a picture. Nobody could try it yet |
 
-Many of the newest features have only run on a computer so far. **[The full list](docs/camera-compatibility.md)** says exactly what was tried.
+Many of the newest features have only run on a computer so far. **[Camera compatibility](docs/camera-compatibility.md)** lists every model and feature, and what was really tried.
 
 <a id="help-wanted"></a>
 ## 🙌 Your camera is missing? Help us add it
