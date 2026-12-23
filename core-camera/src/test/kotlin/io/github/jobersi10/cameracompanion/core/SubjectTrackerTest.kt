@@ -168,9 +168,25 @@ class SubjectTrackerTest {
         assertTrue("turned $turned pictures", turned in 0.3..0.9)
     }
 
+    @Test
+    fun `never goes up or down after somebody it does not see`() {
+        for (step in 0..12) follow(box(0.7f, 0.5f - step * 0.03f), frames = 1)
+        // It may glide on for half a second.
+        follow(frames = 10)
+        repeat(40) { assertEquals(0f, follow(frames = 1).tilt, 0.001f) }
+    }
+
+    @Test
+    fun `slow, normal and fast differ clearly`() {
+        val (slow, normal, fast) = listOf(0.3f to 0.35f, 0.7f to 0.7f, 1f to 1f).map { (limit, vigour) ->
+            chase(width = 0.6f, late = 0.7f, limit = limit, from = 0.85f, vigour = vigour).indexOfFirst { it < 0.6f } / 30f
+        }
+        assertTrue("$slow $normal $fast seconds", slow > normal * 1.4f && normal > fast * 1.15f)
+    }
+
     /** A gimbal that turns up to [width] pictures a second, seen [late] seconds ago at 30 pictures a second, as over Wi-Fi. */
-    private fun chase(width: Float = 2.5f, late: Float = 0.5f, limit: Float = 0.28f, from: Float = 0.5f, seconds: Int = 12, speedOf: (Float) -> Float = { 0f }): List<Float> {
-        val tracker = SubjectTracker().apply { maxSpeed = limit }
+    private fun chase(width: Float = 2.5f, late: Float = 0.5f, limit: Float = 0.28f, from: Float = 0.5f, seconds: Int = 12, vigour: Float = 1f, speedOf: (Float) -> Float = { 0f }): List<Float> {
+        val tracker = SubjectTracker().apply { maxSpeed = limit; this.vigour = vigour }
         val seen = ArrayDeque(List((late * 30).toInt()) { from })
         var subject = from
         var aim = 0f

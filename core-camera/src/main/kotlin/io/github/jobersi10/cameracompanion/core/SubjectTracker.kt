@@ -25,6 +25,14 @@ class SubjectTracker {
     /** The highest speed used, from 0 to 1. */
     var maxSpeed = 0.6f
 
+    /** From 0 to 1. The highest speed alone makes hardly a difference, because it is seldom reached. */
+    var vigour = 1f
+        set(value) {
+            field = value
+            panAxis.vigour = value
+            tiltAxis.vigour = value
+        }
+
     private var position: Framing? = null
     private var lastSeenMillis = 0L
 
@@ -192,13 +200,12 @@ class SubjectTracker {
             }
         }
         val pan = direction(last.centerX, last.width, velocityX)
-        val tilt = -direction(last.centerY, last.height, velocityY)
+        // Nobody leaves upwards. Turning up or down without seeing anybody only ended at the ceiling or the floor.
         // A subject that fills the picture touches the edge without leaving.
-        if (last.width > 0.7f || last.height > 0.8f && pan == 0f || pan == 0f && tilt == 0f) return null
-        // Nobody sees where it goes meanwhile. Up and down it could turn the camera over.
+        if (last.width > 0.7f || pan == 0f) return null
         // Whoever just stepped out stands right beside the picture, and turning quickly would pass them by.
         val pace = min(maxSpeed, min(PURSUIT_SPEED, max(abs(panAxis.walkSpeed), abs(velocityX) / panAxis.reach) + STEP_OUT_SPEED))
-        return GimbalSpeed(pan * pace, if (last.height > 0.8f) 0f else tilt * pace * 0.4f)
+        return GimbalSpeed(pan * pace, 0f)
     }
 
     /** What the camera tracks itself is the most reliable, then faces, then where it found focus. */

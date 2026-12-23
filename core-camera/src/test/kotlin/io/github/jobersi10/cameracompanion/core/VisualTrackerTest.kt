@@ -129,6 +129,19 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `something in the room that looks just like the subject is not taken for it, also while the camera turns`() {
+        val tracker = started(x = 80f).apply { isLocked = true }
+        // The camera turns slowly, so the double moves with the background, and the subject does not.
+        fun scene(step: Int) = Scene(shift = step * 0.5f).put(subject, 230f - step * 0.5f, 100f)
+        fun room(step: Int) = Framing(-step * 0.5f / WIDTH, 0f)
+        for (step in 0..120) assertNear(80f, 100f, tracker.update(scene(step).put(subject, 80f, 100f).picture(), room = room(step)))
+        assertEquals(1, tracker.doubleCount)
+        for (step in 121..200) assertNull("step $step", tracker.update(scene(step).picture(), room = room(step)))
+        val back = (201..215).firstNotNullOfOrNull { step -> tracker.update(scene(step).put(subject, 50f, 100f).picture(), room = room(step)) }
+        assertNear(50f, 100f, back)
+    }
+
+    @Test
     fun `whoever stepped out is recognised while the camera turns to them, wherever they are`() {
         val tracker = started(x = 250f).apply { isLocked = true }
         for (step in 1..12) tracker.update(Scene().put(subject, 250f + step * 8, 100f).picture())

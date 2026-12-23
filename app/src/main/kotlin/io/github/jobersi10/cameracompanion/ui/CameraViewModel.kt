@@ -114,7 +114,7 @@ data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val 
 /** Who finds the subject: the camera with its autofocus, this phone by its looks, or a neural network on this phone, which is an experiment. */
 enum class TrackingSource { Camera, Phone, Network }
 
-enum class TrackingSpeed(val limit: Float) { Slow(0.25f), Normal(0.6f), Fast(1f) }
+enum class TrackingSpeed(val limit: Float, val vigour: Float) { Slow(0.3f, 0.35f), Normal(0.7f, 0.7f), Fast(1f, 1f) }
 
 /** [subject] is given the way the picture is shown. */
 data class TrackingState(
@@ -636,6 +636,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
             tracker.maxSpeed = state.speed.limit
+            tracker.vigour = state.speed.vigour
             val moved = state.turn.toShown(0.5f + backgroundShift.x, 0.5f + backgroundShift.y)
             tracker.onBackground(Framing(moved.x, moved.y).takeIf { isMeasured }, now)
             if (foundFaces.first != usedFacesMillis) {
@@ -656,7 +657,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, turn ${state.turn.quarters}")
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount}, turn ${state.turn.quarters}")
             lastFollowLogMillis = now
             followedFrames = 0
         }
@@ -750,7 +751,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         visualTracker.isLocked = isSubjectLocked.value
         val faces = boxes.filter { it.kind == BoxKind.Face }
-        if (choice == null) return visualTracker.update(small, faces).also {
+        val room = Framing(backgroundShift.x, backgroundShift.y)
+        if (choice == null) return visualTracker.update(small, faces, room).also {
             visualTracker.note?.let { Log.i("Follow", "Found again $it") }
             visualTracker.note = null
         }
@@ -771,7 +773,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         } else {
             visualTracker.start(small, choice.x, choice.y, DEFAULT_SUBJECT * small.height / small.width, DEFAULT_SUBJECT)
         }
-        return visualTracker.update(small, faces)
+        return visualTracker.update(small, faces, room)
     }
 
     /** Small enough to track within a few milliseconds. */

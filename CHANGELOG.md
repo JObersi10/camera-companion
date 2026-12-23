@@ -21,6 +21,9 @@ What changed for people who use the app. Technical details are in the
 - Somebody who left the picture is searched, somebody lost in the middle is waited for
 - Following measures by the background how late the picture is and how far the gimbal turns, and then centres faster
 - While following, the camera focuses on the subject again when it focused on something else
+- Slow, normal and fast differ in how eagerly the gimbal follows, not only in the highest speed
+- Following remembers what else in the room looks like the subject, and does not take it for the subject later
+- The gimbal no longer goes up or down when it lost the subject
 - The gimbal no longer turns past somebody who stopped right beside the picture, and recognises them anywhere in it
 - A setting that keeps following locked on its subject, on by default
 - Importing new photos without opening the app, by a button in the notification or by itself

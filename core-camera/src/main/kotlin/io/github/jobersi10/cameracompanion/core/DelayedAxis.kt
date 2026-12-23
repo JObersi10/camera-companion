@@ -27,6 +27,9 @@ internal class DelayedAxis {
     /** How far everything behind the subject has moved, if that can be told, and when that was. */
     private val behind = ArrayDeque<Sample>()
 
+    /** From 0 to 1, how eagerly it goes after the subject and how quickly it gets up to speed. */
+    var vigour = 1f
+
     /** From 0 to 1, how well reach and delay are known. Whoever knows them well can steer harder without swinging. */
     var trust = 0f
         private set
@@ -112,10 +115,10 @@ internal class DelayedAxis {
         val error = max(0f, abs(now) - DEAD_ZONE) * sign(now)
         // Whoever was just found again is approached softly, in case it was somebody else.
         val calm = limit * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
-        val wanted = ((error * (FORCE + trust * MORE_FORCE) + walk * WALK_SHARE) / reach).coerceIn(-calm, calm)
+        val wanted = ((error * (FORCE + trust * MORE_FORCE) * vigour + walk * WALK_SHARE) / reach).coerceIn(-calm, calm)
         val passed = (time - (orders.lastOrNull()?.time ?: (time - 0.033f))).coerceIn(0.005f, 0.1f)
         val isBraking = abs(wanted) < abs(speed) || wanted * speed < 0
-        val step = passed * if (isBraking) BRAKING else SPEEDING_UP
+        val step = passed * if (isBraking) BRAKING else SPEEDING_UP * vigour
         return speed + (wanted - speed).coerceIn(-step, step)
     }
 

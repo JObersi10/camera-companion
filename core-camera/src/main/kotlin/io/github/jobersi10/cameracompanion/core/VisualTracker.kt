@@ -85,8 +85,26 @@ class VisualTracker {
     /** Why the subject was believed to be back, for the log. */
     var note: String? = null
     private var lostFrames = 0
-    private var hasLeft = false
+
+    /** Over which edge the lost subject went: -1 left, 1 right, 0 if it was lost inside the picture. */
+    private var leftSide = 0
+    private val hasLeft get() = leftSide != 0
     private var chosenHeight = 0f
+
+    /**
+     * Something in the room that looks like the subject, at its place in the room. It was noticed while the subject was
+     * somewhere else, so it cannot be the subject later.
+     */
+    private class Double(var x: Float, var y: Float, var certainty: Float, var seen: Int, var lastFrame: Int)
+
+    private val doubles = mutableListOf<Double>()
+    private var frame = 0
+    private var surelyFollowed = 0
+    private var roomX = 0f
+    private var roomY = 0f
+
+    /** Things in the room that look like the subject, for the log. */
+    val doubleCount get() = doubles.count { it.seen >= DOUBLE_SIGHTINGS }
 
     /** White, grey and black things are everywhere, so for a subject without colours these prove nothing. */
     private val isColorless get() = (COLOR_GROUPS - 4 until COLOR_GROUPS).sumOf { chosenColors[it].toDouble() } > 0.7
@@ -119,6 +137,8 @@ class VisualTracker {
         target = chosen
         chosenHeight = chosen.height
         face = null
+        doubles.clear()
+        surelyFollowed = 0
         suspect = null
         sightings = 0
         isLost = false
@@ -191,18 +211,29 @@ class VisualTracker {
 
     /**
      * Null while the subject cannot be recognised. It is found again wherever it reappears. [faces] are
-     * those the camera reports, and help with people.
+     * those the camera reports, and help with people. [room] is how far the background moved since the beginning, in pictures.
      */
-    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList()): FocusBox? {
+    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList(), room: Framing = Framing(0f, 0f)): FocusBox? {
         val current = target ?: return null
+        frame++
+        roomX = room.x * picture.width
+        roomY = room.y * picture.height
         lostFrames = if (isLost) lostFrames + 1 else 0
         val found = if (isLost) (returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)).confirmed(picture, current)
         else follow(picture, current) ?: returnByFace(picture, current, faces)
         val wasLost = isLost
         isLost = found == null
         // The box stops at the last place where it was recognised, which is just before the edge.
-        if (isLost && !wasLost) hasLeft = current.x + speedX * 6 !in current.width / 2..picture.width - current.width / 2
-        if (found == null) return null
+        if (isLost && !wasLost) {
+            val next = current.x + speedX * 6
+            leftSide = if (next < current.width / 2) -1 else if (next > picture.width - current.width / 2) 1 else 0
+        }
+        if (found == null) {
+            surelyFollowed = 0
+            return null
+        }
+        surelyFollowed = if (found.certainty > VERY_SURE && !found.isBlurred) surelyFollowed + 1 else 0
+        if (surelyFollowed > SETTLED_FRAMES && frame % 3 == 0) noticeDoubles(picture, current)
 
         val movedX = found.x - current.x
         val movedY = found.y - current.y
@@ -255,7 +286,7 @@ class VisualTracker {
                 )
                 if (colorMatch(picture, around) < usualColorMatch * 0.4f) continue
                 val other = match(recent, picture, around, 1f)
-                if (other.certainty > (hint?.certainty ?: HINT)) hint = other
+                if (other.certainty > (hint?.certainty ?: HINT) && !isDouble(other, current)) hint = other
             }
             // Something far off is only believed after looking straight at it.
             val needed = if (isLocked && isColorless) SURE_WITHOUT_COLOR else VERY_SURE
@@ -328,12 +359,46 @@ class VisualTracker {
             )
             if (colorMatch(picture, place) < usualColorMatch * 0.5f) continue
             val found = match(memory, picture, place, 1f)
-            if (found.certainty > (best?.certainty ?: SURE_AGAIN)) best = found
+            if (found.certainty > (best?.certainty ?: SURE_AGAIN) && !isDouble(found, current)) best = found
         }
         val found = best ?: return null
         val place = Target(found.x, found.y, current.width, current.height)
         val isAlike = colorMatch(picture, place) > usualColorMatch * (if (isLocked) 0.85f else 0.75f) && visibleShare(picture, place) > 0.6f
         return found.takeIf { isAlike }
+    }
+
+    /** Remembers what else looks like the subject, while the subject itself is in plain view. */
+    private fun noticeDoubles(picture: TrackingPicture, current: Target) {
+        doubles.removeAll { frame - it.lastFrame > DOUBLE_FRAMES }
+        val size = minOf(current.width, current.height)
+        // A few places at a time, so that following does not wait for it.
+        repeat(DOUBLE_PLACES) {
+            doublePlace++
+            val columns = (picture.width / (current.width * 0.6f)).toInt().coerceIn(1, 14)
+            val rows = (picture.height / (current.height * 0.6f)).toInt().coerceIn(1, 10)
+            val index = doublePlace % (columns * rows)
+            val place = Target((index % columns + 0.5f) * picture.width / columns, (index / columns + 0.5f) * picture.height / rows, current.width, current.height)
+            if (distance(place, current) < size * 1.5f || colorMatch(picture, place) < usualColorMatch * 0.5f) return@repeat
+            val found = match(memory, picture, place, 1f)
+            if (found.certainty < SURE || hypot(found.x - current.x, found.y - current.y) < size * 1.2f) return@repeat
+            val known = doubles.firstOrNull { hypot(it.x + roomX - found.x, it.y + roomY - found.y) < size * 0.4f }
+            if (known == null) doubles += Double(found.x - roomX, found.y - roomY, found.certainty, 1, frame)
+            else if (known.lastFrame != frame) known.apply {
+                x = found.x - roomX
+                y = found.y - roomY
+                certainty = maxOf(certainty, found.certainty)
+                seen++
+                lastFrame = frame
+            }
+        }
+    }
+
+    private var doublePlace = 0
+
+    /** Somebody who stands in front of it is recognised much better than the thing itself was. */
+    private fun isDouble(found: Match, current: Target) = isLocked && doubles.any {
+        it.seen >= DOUBLE_SIGHTINGS && found.certainty < it.certainty + 2 &&
+            hypot(it.x + roomX - found.x, it.y + roomY - found.y) < minOf(current.width, current.height) * 0.6f
     }
 
     /**
@@ -346,9 +411,12 @@ class VisualTracker {
         val found = this ?: return null
         val reach = minOf(current.width, current.height) * (2.5f + lostFrames * REACH_PER_FRAME)
         // Whoever left over the edge comes back over an edge. What stands in the middle was there all the time.
-        val isAtEdge = minOf(found.x, picture.width - found.x) < picture.width * 0.3f || minOf(found.y, picture.height - found.y) < picture.height * 0.15f
+        // First over the same one. Only once the gimbal turned a while, they can be on the other side.
+        val isSameEdge = (if (leftSide > 0) picture.width - found.x else found.x) < picture.width * 0.3f
+        val isAtEdge = isSameEdge || lostFrames > TURNED_FRAMES && minOf(found.x, picture.width - found.x) < picture.width * 0.3f
         val isFollowingUp = suspect.let { it != null && hypot(found.x - it.x, found.y - it.y) < minOf(current.width, current.height) }
-        val isOdd = if (hasLeft) lostFrames < EDGE_FRAMES && !isAtEdge && !isFollowingUp
+        val isWeak = lostFrames > WEAK_FRAMES && found.certainty < GOOD_MATCH
+        val isOdd = isWeak || if (hasLeft) lostFrames < EDGE_FRAMES && !isAtEdge && !isFollowingUp
         // Nobody gets that far in so short a time, so it stood there before.
         else distance(Target(found.x, found.y, 0f, 0f), current) > minOf(current.width, current.height) * (1 + lostFrames * WALK_PER_FRAME)
         val needed = (if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN) + if (hasLeft && isOdd) 1 else 0
@@ -539,7 +607,13 @@ class VisualTracker {
         /** How many of its own sizes away a subject that jumped is looked for. */
         const val REACH = 3
         const val BLUR_STEPS = 6
-        const val MAX_BLURRED = 8
+        const val MAX_BLURRED = 14
+
+        /** Moving people are never seen this often at the same place in the room. */
+        const val DOUBLE_SIGHTINGS = 3
+        const val DOUBLE_PLACES = 24
+        const val DOUBLE_FRAMES = 900
+        const val SETTLED_FRAMES = 15
         const val CALM = 0.1f
         const val HINT = 5f
         const val SURE = 7f
@@ -557,6 +631,11 @@ class VisualTracker {
 
         /** Four seconds of live view. */
         const val EDGE_FRAMES = 120
+        const val TURNED_FRAMES = 40
+
+        /** In five minutes of use, the subject itself mostly came back with a certainty of 10 to 12, and other things with 8. */
+        const val WEAK_FRAMES = 15
+        const val GOOD_MATCH = 10f
         const val REACH_PER_FRAME = 0.3f
 
         /** How many of its own sizes a subject walks from one picture to the next, at most. */
