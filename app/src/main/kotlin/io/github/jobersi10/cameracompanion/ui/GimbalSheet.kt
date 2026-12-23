@@ -268,7 +268,7 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         }
         Switch(isPushModeOn, onCheckedChange = null)
     }
-    Positions(viewModel, isEnabled = !tracking.isOn)
+    GimbalPath(viewModel, isEnabled = !tracking.isOn)
     Calibration(viewModel::calibrateGimbal)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuietButton(viewModel::centerGimbal, enabled = !tracking.isOn) { Text(stringResource(R.string.gimbal_center)) }
@@ -357,36 +357,5 @@ private fun Joystick(isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Un
             Modifier.offset { IntOffset((knob.x * 40.dp.toPx()).roundToInt(), (knob.y * 40.dp.toPx()).roundToInt()) }
                 .size(48.dp).background(if (isEnabled) colors.primary else colors.outline, CircleShape),
         )
-    }
-}
-
-private val MOVE_SECONDS = listOf(2f, 5f, 10f, 20f)
-
-/** Saves where the gimbal points, returns there, or visits all places in order. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Positions(viewModel: CameraViewModel, isEnabled: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val positions by viewModel.positions.collectAsStateWithLifecycle()
-    val isOnRoute by viewModel.isOnRoute.collectAsStateWithLifecycle()
-    var seconds by remember { mutableStateOf(MOVE_SECONDS[1]) }
-    Text(stringResource(R.string.gimbal_positions), style = MaterialTheme.typography.titleMedium)
-    positions.forEachIndexed { index, position ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            QuietButton({ viewModel.goTo(position, seconds) }, Modifier.weight(1f), enabled = isEnabled && !isOnRoute) {
-                val angles = stringResource(R.string.gimbal_angles, position.pan.roundToInt(), position.tilt.roundToInt())
-                Text("${index + 1}.  $angles", Modifier.fillMaxWidth())
-            }
-            IconButton({ viewModel.removePosition(position) }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuietButton({ viewModel.savePosition() }) { Text(stringResource(R.string.gimbal_save_position)) }
-        if (positions.size > 1) {
-            if (isOnRoute) Button(viewModel::stopRoute) { Text(stringResource(R.string.gimbal_stop)) }
-            else Button({ viewModel.startRoute(seconds) }, enabled = isEnabled) { Text(stringResource(R.string.gimbal_visit_all)) }
-        }
-    }
-    if (positions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MOVE_SECONDS.forEach { FilterChip(seconds == it, { seconds = it }, { Text(stringResource(R.string.gimbal_seconds, it.toInt())) }) }
     }
 }

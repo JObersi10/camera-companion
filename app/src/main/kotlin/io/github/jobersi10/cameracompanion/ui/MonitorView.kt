@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.FrameGuide
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
@@ -164,14 +166,15 @@ private fun DrawScope.drawOverlay(picture: ImageBitmap, strength: Float) {
     )
 }
 
-/** Whichever measuring tools are on, next to each other. */
+/** Whichever measuring tools are on, small enough for a corner. */
 @Composable
-fun Scopes(frame: MonitorFrame) {
+fun Scopes(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
+    val frame = viewModel.liveView.collectAsStateWithLifecycle(null).value ?: return
     if (frame.histogram == null && frame.waveform == null && frame.vectorscope == null) return
-    Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        val panel = Modifier.fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(Color(0xff101010))
-        frame.histogram?.let { Histogram(it, frame.colorHistogram, panel.weight(1f)) }
-        frame.waveform?.let { Image(it, stringResource(R.string.monitor_waveform), panel.weight(1f), contentScale = ContentScale.FillBounds) }
+    Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp)) {
+        val panel = Modifier.fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(Color(0xb0101010))
+        frame.histogram?.let { Histogram(it, frame.colorHistogram, panel.width(88.dp)) }
+        frame.waveform?.let { Image(it, stringResource(R.string.monitor_waveform), panel.width(88.dp), contentScale = ContentScale.FillBounds) }
         frame.vectorscope?.let { Vectorscope(it, panel.aspectRatio(1f)) }
     }
 }
@@ -227,7 +230,7 @@ private fun DrawScope.drawTracking(tracking: TrackingState) {
     )
 }
 
-private val TrackingOrange = Color(0xffff8a1f)
+internal val TrackingOrange = Color(0xffff8a1f)
 
 private fun DrawScope.drawGrid() {
     val color = Color.White.copy(alpha = 0.45f)

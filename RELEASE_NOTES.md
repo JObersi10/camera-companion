@@ -7,6 +7,16 @@ sleeps until your Sony camera is switched on nearby. Then a notification offers 
 location. When the camera is gone, location stops after 15 minutes and the rest after 30. Prefer it differently? Choose *Always on* or
 *Not in the background* in the settings.
 
+**More picture, less clutter.** The live view is as large as your phone allows, also when the camera is upright. The histogram is
+small and in the corner, zoom is a button like aperture, and tapping an on-or-off setting again switches it.
+
+**Following that holds on.** The gimbal keeps to what you tapped, also in Log, and calms down when it starts to swing. Centre the
+gimbal, and it stops following. Raised hands now work with every camera.
+
+**A path for the gimbal.** Put places on a map, give each a time and a pause, and let it go.
+
+**Photo details worth reading:** the real lens, the shutter count of newer Sony cameras, and a button that shows the place on a map.
+
 **Leave the app, keep the picture.** Choose in the settings what happens when you leave during live view: stop, a small window
 with buttons for photo, recording and following, or keep following without a picture.
 

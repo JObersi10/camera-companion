@@ -359,9 +359,6 @@
     <string name="network_own_refused">Without precise location, Android does not show the network name. Type it instead.</string>
     <string name="gimbal_push">Push mode</string>
     <string name="gimbal_push_body">Turn the camera by hand and it stays there.</string>
-    <string name="gimbal_positions">Saved positions</string>
-    <string name="gimbal_save_position">Save this position</string>
-    <string name="gimbal_visit_all">Visit all</string>
     <string name="gimbal_stop">Stop</string>
     <string name="gimbal_seconds">%1$d s</string>
     <plurals name="heif_move_title">
@@ -459,8 +456,8 @@
     <string name="time_lapse_photos">Number of photos</string>
     <string name="time_lapse_length">Takes %1$s. Becomes %2$s of video at 25 pictures a second.</string>
     <string name="time_lapse_turn">Turn the gimbal meanwhile</string>
-    <string name="time_lapse_turn_body">From the first saved position to the last one.</string>
-    <string name="time_lapse_turn_needs">Save two positions in the gimbal’s menu first.</string>
+    <string name="time_lapse_turn_body">From the first place of the gimbal’s path to the last one.</string>
+    <string name="time_lapse_turn_needs">Add two places to the path in the gimbal’s menu first.</string>
     <string name="time_lapse_tip">Set focus and exposure to manual, so that all photos match. Leave this screen open until it is done.</string>
     <string name="panorama">Panorama</string>
     <string name="panorama_needs_gimbal">Connect the gimbal first.</string>
@@ -795,4 +792,19 @@
     <string name="leave_stop_now">Stop following</string>
     <string name="follow_stop">Stop following</string>
     <string name="gimbal_pair_hint">Tap to connect it, also without a camera</string>
+    <string name="hand_no_face">A hand, but no face. Look at the camera, a bit closer.</string>
+    <string name="follow_centred">Stopped following, because the gimbal was centred</string>
+    <string name="zoom">Zoom</string>
+    <string name="gimbal_path">Path</string>
+    <string name="gimbal_path_empty">Point the gimbal somewhere and press +. Two places or more make a path.</string>
+    <string name="gimbal_path_add">Add the place where the gimbal points</string>
+    <string name="gimbal_path_delete">Delete place %1$d</string>
+    <string name="gimbal_path_move">Turn there in</string>
+    <string name="gimbal_path_stay">Stay for</string>
+    <string name="gimbal_path_go">Go to %1$d</string>
+    <string name="gimbal_path_here">Set to here</string>
+    <string name="gimbal_path_start">Start, %1$d s</string>
+    <string name="gimbal_path_map">Map with %1$d places</string>
+    <string name="facts_map">Show on map</string>
+    <string name="facts_no_map">There is no maps app on this phone.</string>
 </resources>

@@ -13,6 +13,7 @@ sends anything anywhere. See [CONTRIBUTING](../CONTRIBUTING.md).
 | [libheif](https://github.com/strukturag/libheif), [libde265](https://github.com/strukturag/libde265) | LGPL-3.0 | HIF photos |
 | [LibRaw](https://github.com/LibRaw/LibRaw) | LGPL-2.1 or CDDL-1.0 | RAW photos |
 | [metadata-extractor](https://github.com/drewnoakes/metadata-extractor) | Apache-2.0 | Everything that is written in a file |
+| [ExifTool](https://exiftool.org), its list of Sony lenses and where Sony hides the shutter count | GPL or Artistic | Photo details |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | Running neural networks |
 | [MediaPipe](https://github.com/google-ai-edge/mediapipe) | Apache-2.0 | Raised hands, selecting what was tapped |
 

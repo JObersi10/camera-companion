@@ -77,7 +77,7 @@ fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium
 @Composable
 fun TimeLapseSheet(viewModel: CameraViewModel, onClose: () -> Unit) = Sheet(R.string.time_lapse, onClose) {
     val gimbal by viewModel.gimbalState.collectAsStateWithLifecycle()
-    val positions by viewModel.positions.collectAsStateWithLifecycle()
+    val positions by viewModel.waypoints.collectAsStateWithLifecycle()
     var seconds by rememberSaveable { mutableFloatStateOf(5f) }
     var count by rememberSaveable { mutableIntStateOf(120) }
     var turns by rememberSaveable { mutableStateOf(false) }

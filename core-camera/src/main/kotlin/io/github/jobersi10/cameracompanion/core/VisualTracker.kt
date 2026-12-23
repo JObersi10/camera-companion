@@ -127,13 +127,17 @@ class VisualTracker {
 
     private var face: Face? = null
 
-    private fun believe(picture: TrackingPicture, current: Target, seen: SeenSubject?): Match? {
-        if (seen == null || seen.certainty < BELIEVABLE) return null
+    /** [known] is where the subject was recognised without the network. */
+    private fun believe(picture: TrackingPicture, current: Target, seen: SeenSubject?, known: Match?): Match? {
+        // Alone, it has to be certain. Where the other way agrees, it need not.
+        if (seen == null || seen.certainty < if (known == null) CERTAIN else BELIEVABLE) return null
         val place = Target(
             seen.box.centerX * picture.width, seen.box.centerY * picture.height,
             (seen.box.width * picture.width).coerceAtLeast(MIN_SIZE), (seen.box.height * picture.height).coerceAtLeast(MIN_SIZE),
         )
         if (visibleShare(picture, place) < 0.3f) return null
+        // It likes to jump to something else that is easier to see. What was recognised by its looks counts more.
+        if (known != null && (abs(place.x - known.x) > current.width * 0.6f || abs(place.y - known.y) > current.height * 0.6f)) return null
         // While the subject is hidden, the network tends to settle for whatever stands in front of it.
         val needed = if (isLost) 0.6f else if (seen.certainty > CERTAIN) 0.2f else 0.45f
         if (colorMatch(picture, place) < usualColorMatch * needed) return null
@@ -187,12 +191,12 @@ class VisualTracker {
     /**
      * Null while the subject cannot be recognised. It is found again wherever it reappears. [faces] are
      * those the camera reports, and help with people. [seen] comes from a neural network, which copes better
-     * with turning and shapes that change. It wins unless it is unsure or the colours speak against it.
+     * with turning and shapes that change. It refines what was recognised, and replaces it only when nothing was.
      */
     fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList(), seen: SeenSubject? = null): FocusBox? {
         val current = target ?: return null
-        val found = believe(picture, current, seen) ?: if (isLost) returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)
-        else follow(picture, current) ?: returnByFace(picture, current, faces)
+        val known = if (isLost) null else follow(picture, current)
+        val found = believe(picture, current, seen, known) ?: known ?: returnByFace(picture, current, faces) ?: if (isLost) searchEverywhere(picture, current) else null
         val wasLost = isLost
         isLost = found == null
         if (found == null) return null

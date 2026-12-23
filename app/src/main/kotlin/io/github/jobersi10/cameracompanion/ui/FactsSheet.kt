@@ -1,6 +1,9 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.media.FactGroup
 import io.github.jobersi10.cameracompanion.media.PhotoDetails
@@ -73,6 +77,19 @@ fun FactsSheet(uri: Uri, title: String?, extra: List<FactGroup> = emptyList(), o
                             group.title, Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() },
                             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                         )
+                    }
+                    group.place?.let { (latitude, longitude) ->
+                        item {
+                            // The place only leaves the app when somebody asks for it, and goes to the maps app of the phone.
+                            QuietButton({
+                                val map = Intent(Intent.ACTION_VIEW, "geo:$latitude,$longitude?q=$latitude,$longitude".toUri())
+                                try {
+                                    context.startActivity(map)
+                                } catch (_: ActivityNotFoundException) {
+                                    Toast.makeText(context, R.string.facts_no_map, Toast.LENGTH_LONG).show()
+                                }
+                            }) { Text(stringResource(R.string.facts_map)) }
+                        }
                     }
                     items(group.facts) { fact ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(12.dp)) {

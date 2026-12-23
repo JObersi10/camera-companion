@@ -42,7 +42,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
         context,
         GestureRecognizer.GestureRecognizerOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("gesture_recognizer.task").build())
-            .setRunningMode(RunningMode.IMAGE).setNumHands(2).build(),
+            .setRunningMode(RunningMode.IMAGE).setNumHands(2).setMinHandDetectionConfidence(0.4f).build(),
     )
 
     override fun close() {
@@ -51,7 +51,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
     }
 
     private companion object {
-        const val MIN_SCORE = 0.6f
+        const val MIN_SCORE = 0.5f
 
         /** Numbers of points in MediaPipe's model of a hand. */
         const val WRIST = 0

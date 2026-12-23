@@ -10,11 +10,21 @@ What changed for people who use the app. Technical details are in the
 - In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
 - Live view in a small window over other apps, or following without a picture, if chosen in the settings
 - The gimbal can be connected from the list of cameras, before any camera
+- A path for the gimbal on a map, with a time and a pause for each place
+- Shutter count and the real lens of newer Sony cameras in the photo details, and a button that shows the place on a map
+- Accessories and zoom in full screen
+- Following ends when the gimbal is centred
 - Importing new photos without opening the app, by a button in the notification or by itself
 - The newest test build as `cc-debug.apk`, to download without a GitHub account
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- The live view is as large as possible, also upright. The histogram is small and in the corner
+- Zoom is a button next to aperture and ISO. Monitor, Look, Takes and More fit without scrolling
+- A setting that is only on or off switches when it is tapped again
+- Photo details are sorted and only show what means something
+- Raised hands are found further away, in Log pictures, and with cameras that do not report faces
+- Following keeps to what was tapped instead of jumping to other things, also in Log
 - New logo
 - GPS runs every 20 seconds while walking instead of every 5, and not at all while standing still. The Bluetooth connection for it saves battery too
 - The location notification stays while a camera is connected, and for 15 minutes after that
@@ -25,6 +35,8 @@ What changed for people who use the app. Technical details are in the
 ### Fixed
 - Sending locations kept the phone awake all day, also while the camera was off
 - Touching the navigation bar threw edits away
+- Opening the details of a photo closed the app
+- The gimbal swung up and down while following, above all with long lenses
 - Leaving the editor while it was still looking for the subject could crash the app
 
 ## 0.19.0 – not released

@@ -168,4 +168,39 @@ class SubjectTrackerTest {
         assertTrue("$places", places.all { it in 0.05f..0.95f })
         assertTrue("${places.takeLast(20)}", places.takeLast(20).all { it in 0.42f..0.58f })
     }
+
+    /**
+     * A still subject, seen [late] frames of 60 ms ago, by a gimbal that turns [width] pictures a second. Returns how far
+     * it swings in the first and in the last five seconds of a minute.
+     */
+    private fun swing(width: Float, late: Int, tracker: SubjectTracker = SubjectTracker()): Pair<Float, Float> {
+        var place = 0.8f
+        val seen = ArrayDeque(List(late + 1) { place })
+        val places = (0 until 1_000).map { frame ->
+            seen += place
+            val speed = tracker.follow(box(0.5f, seen.removeFirst()), 1_000L + frame * 60)
+            place = (place + speed.tilt * width * 0.06f).coerceIn(0f, 1f)
+            place
+        }
+        fun List<Float>.width() = max() - min()
+        return places.subList(20, 103).width() to places.takeLast(83).width()
+    }
+
+    @Test
+    fun `with a long lens it stops swinging by itself`() {
+        assertTrue("a short lens is calm from the start", swing(width = 2.5f, late = 3).second < 0.03f)
+        for (width in listOf(6f, 10f, 16f)) for (late in listOf(3, 5)) {
+            val (first, last) = swing(width, late)
+            assertTrue("$width, $late: from $first to $last", last < 0.09f)
+        }
+    }
+
+    @Test
+    fun `it keeps its full force where nothing swings`() {
+        val tracker = SubjectTracker()
+        swing(width = 2.5f, late = 1, tracker)
+        assertEquals(1f to 1f, tracker.force)
+        swing(width = 10f, late = 4, tracker)
+        assertTrue(tracker.force.second < 0.7f && tracker.force.first == 1f)
+    }
 }

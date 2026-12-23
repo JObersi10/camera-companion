@@ -179,7 +179,7 @@ class ReadmePicturesTest {
         client.status.value = client.status.value.copy(recordingSeconds = 14)
         repository.takes.setNext("4B", 3)
         repository.takes.mark(MarkerKind.Good)
-        compose.onNodeWithContentDescription("Takes").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Takes").performClick()
         waitFor("Recording on")
         save("takes")
     }

@@ -289,7 +289,7 @@ class ScreensTest {
         save("recording-marks")
         client.status.value = client.status.value.copy(recordingSeconds = 3)
         android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 3_500)
-        compose.onNodeWithContentDescription("Takes").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Takes").performClick()
         waitFor("Recording on")
         save("takes-recording")
         client.status.value = client.status.value.copy(isRecording = false, recordingSeconds = null)
@@ -321,11 +321,50 @@ class ScreensTest {
     }
 
     @Test
+    fun `a setting that is only on or off switches when it is tapped again`() {
+        client.status.value = CameraStatus(
+            settings = listOf(
+                CameraSetting(SettingKind.Protune, SettingOption(0, "Off"), listOf(SettingOption(0, "Off"), SettingOption(1, "On"))),
+                CameraSetting(SettingKind.Iso, SettingOption(1, "100"), listOf(SettingOption(1, "100"), SettingOption(2, "200"), SettingOption(3, "400"))),
+            ),
+            quickKinds = setOf(SettingKind.Protune, SettingKind.Iso),
+        )
+        connect()
+        show()
+        compose.onNodeWithContentDescription("ISO").performClick()
+        compose.onNodeWithContentDescription("Protune").performClick()
+        compose.waitForIdle()
+        assertTrue("the first tap only chooses it", client.changes.isEmpty())
+        compose.onNodeWithContentDescription("Protune").performClick()
+        compose.waitUntil(5_000) { SettingKind.Protune to 1L in client.changes }
+        compose.onNodeWithContentDescription("ISO").performClick()
+        compose.onNodeWithContentDescription("ISO").performClick()
+        compose.waitForIdle()
+        assertEquals(1, client.changes.size)
+    }
+
+    @Test
+    fun `an upright picture is as wide as the phone, and accessories are always in reach`() {
+        client.tilt = CameraTilt(-92, 32767, 4)
+        connect()
+        show()
+        waitForPicture()
+        compose.waitUntil(10_000) { compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot.run { height > width } }
+        val picture = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot
+        assertEquals(compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.width, picture.width, 2f)
+        save("upright-large")
+        compose.onNodeWithContentDescription("Accessories").performClick()
+        waitFor("DJI Ronin gimbal")
+    }
+
+    @Test
     fun `the zoom rocker zooms while it is held and always stops`() {
         connect()
         client.status.value = client.status.value.copy(zoom = 0.3f)
         show()
         waitForPicture()
+        compose.onNodeWithContentDescription("Zoom. Hold towards one side.").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Zoom").performClick()
         compose.onNodeWithContentDescription("Zoom. Hold towards one side.").performTouchInput { down(center.copy(x = width * 0.95f)) }
         compose.waitUntil(5_000) { client.zooms.lastOrNull() == 1 }
         save("zoom")
@@ -389,7 +428,7 @@ class ScreensTest {
             .let { it.height > it.width }
         compose.waitUntil(10_000) { isUpright() }
         save("upright")
-        compose.onNodeWithText("Monitor").performClick()
+        compose.onNodeWithContentDescription("Monitor").performClick()
         compose.onNodeWithText("0°").performScrollTo().performClick()
         save("rotation")
         compose.waitUntil(10_000) { !isUpright() }
@@ -412,20 +451,23 @@ class ScreensTest {
     }
 
     @Test
-    fun `gimbal returns to saved positions and visits them in order`() {
+    fun `the gimbal follows a path of places, each with its own time`() {
         connect()
         show()
         gimbal.state.value = GimbalState.Ready
         openGimbal()
         compose.onNodeWithText("Push mode").performScrollTo().performClick()
         assertTrue(gimbal.isPushModeOn)
-        compose.onNodeWithText("Save this position").performScrollTo().performClick()
+        val add = compose.onNodeWithContentDescription("Add the place where the gimbal points")
+        add.performScrollTo().performClick()
         gimbal.report.value = GimbalReport(GimbalAngles(40f, 5f))
-        compose.onNodeWithText("Save this position").performScrollTo().performClick()
-        waitFor("Visit all")
-        compose.onNodeWithText("2 s").performScrollTo().performClick()
-        save("gimbal-positions")
-        compose.onNodeWithText("Visit all").performScrollTo().performClick()
+        add.performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Turn there in").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        gimbal.report.value = GimbalReport(GimbalAngles(-20f, 14f))
+        waitFor("Start, 2 s")
+        compose.onNodeWithText("Start, 2 s").performScrollTo()
+        save("gimbal-path")
+        compose.onNodeWithText("Start, 2 s").performClick()
         compose.waitUntil(5_000) { gimbal.places.size >= 1 }
         compose.waitUntil(10_000) { gimbal.places.size >= 2 }
         assertEquals(listOf(GimbalAngles(12f, -3f), GimbalAngles(40f, 5f)), gimbal.places.toList())
@@ -736,17 +778,20 @@ class ScreensTest {
     }
 
     @Test
-    fun `scopes stand below the picture and hide nothing of it`() {
+    fun `scopes are small, stand in the corner and take nothing from the picture`() {
         connect()
         show()
+        waitForPicture()
+        fun picture() = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot
+        val before = picture()
         compose.onNodeWithText("Monitor").performClick()
         val tools = listOf("Histogram", "Waveform", "Vectorscope")
         tools.forEach { compose.onNodeWithText(it).performClick() }
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Vectorscope")).fetchSemanticsNodes().isNotEmpty() }
         save("scopes")
-        val picture = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot
-        tools.forEach { assertTrue(compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.top >= picture.bottom) }
+        assertEquals(before.size, picture().size)
+        tools.forEach { assertTrue(compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.height < before.height / 4) }
         compose.onNodeWithText("Monitor").performClick()
         tools.forEach { compose.onNodeWithText(it).performClick() }
     }
@@ -908,7 +953,7 @@ class ScreensTest {
         compose.waitForIdle()
         save("compare")
         compose.onNodeWithContentDescription("Details").performClick()
-        waitFor("Image Width")
+        waitFor("megapixels")
         save("facts")
     }
 

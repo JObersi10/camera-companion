@@ -44,6 +44,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Following with a neural network, and starting it by raising a hand
 - ⬜ The phone's own camera as the tracker
 - ⬜ Other DJI gimbals
+- 🔄 A path of places with their own times
 
 ## Takes
 

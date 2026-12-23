@@ -47,7 +47,7 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Send a gimbal only the commands in [docs/protocols/dji-ronin.md](docs/protocols/dji-ronin.md). An unknown
   one could move it or change its firmware settings.
 - Originals are never changed. Edits are kept as numbers and saved as copies.
-- Buttons keep their shape and size when pressed. Scopes stay below the live view, not on it.
+- Buttons keep their shape and size when pressed. The live view is as large as possible. Scopes are small, in its corner, and never make it smaller.
 - Texts live in `strings.xml`, in plain English, so that the app is easy to translate.
 - Say plainly in the docs what has not been tried on a real device.
 - After a change to what runs in the background, measure it and add a row to [docs/battery.md](docs/battery.md).

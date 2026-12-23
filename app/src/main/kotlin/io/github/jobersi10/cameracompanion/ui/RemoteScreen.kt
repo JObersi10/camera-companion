@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,10 +22,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +53,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -92,6 +95,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.FrameGuide
@@ -109,6 +115,8 @@ import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -290,42 +298,40 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var isPanoramaOpen by remember { mutableStateOf(false) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
-    val panel = @Composable {
-        if (status.isRecording) MarkRow(viewModel.takes)
-        status.zoom?.let { ZoomRocker(it, Modifier.padding(vertical = 4.dp), viewModel::zoom) }
-        SettingsPanel(
-            status, selected, onSelect = { selected = it }, onChange = viewModel::change,
-            onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true },
-        )
-        ToolRow(
-            onOpenMonitor = { isMonitorOpen = true },
-            onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
-            onOpenAll = { areAllSettingsOpen = true },
-            onOpenTakes = { viewModel.setTakesOpen(true) },
-        )
-    }
+    val isPictureWide by viewModel.isPictureWide.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth > maxHeight) {
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { LiveView(viewModel, state, status, tracking) }
+        val isWide = maxWidth > maxHeight
+        // An upright picture needs the height that the controls would take.
+        val isCompact = isWide || !isPictureWide
+        AroundPicture(
+            isWide,
+            picture = { Box(contentAlignment = Alignment.Center) { LiveView(viewModel, state, status, tracking) } },
+            corner = { Box { Scopes(viewModel, Modifier.padding(8.dp)) } },
+        ) {
+            // Over the background it cannot be told apart, and over the picture that shines through.
+            Surface(if (isWide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
                 Column(
-                    Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    if (isWide) Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp) else Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp),
+                    Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp, if (isWide) Alignment.CenterVertically else Alignment.Top), Alignment.CenterHorizontally,
                 ) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                    if (isWide) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        IconButton(onBack, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                         StatusText(status)
                     }
-                    panel()
-                    ShutterRow(viewModel, state, status, tracking.isOn) { areAccessoriesOpen = true }
+                    if (status.isRecording) MarkRow(viewModel.takes)
+                    SettingsPanel(
+                        status, selected, onSelect = { selected = it }, onChange = viewModel::change,
+                        onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true }, isCompact, viewModel::zoom,
+                    )
+                    ToolRow(
+                        isCompact,
+                        onOpenMonitor = { isMonitorOpen = true },
+                        onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
+                        onOpenAll = { areAllSettingsOpen = true },
+                        onOpenTakes = { viewModel.setTakesOpen(true) },
+                    )
+                    ShutterRow(viewModel, state, status, tracking.isOn, isCompact) { areAccessoriesOpen = true }
                 }
-            }
-        } else {
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { LiveView(viewModel, state, status, tracking) }
-                panel()
-                Box(Modifier.padding(vertical = 16.dp)) { ShutterRow(viewModel, state, status, tracking.isOn) { areAccessoriesOpen = true } }
             }
         }
     }
@@ -349,6 +355,30 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
         MonitorSheet(viewModel, options, luts.map { it.name }, viewModel::setMonitor) { isMonitorOpen = false }
     }
 }
+
+/**
+ * The picture gets all the room there is. The controls below it, or beside it if [isWide], lie over it only where both do
+ * not fit. [corner] stands next to the controls, outside the picture if that leaves room.
+ */
+@Composable
+private fun AroundPicture(isWide: Boolean, picture: @Composable () -> Unit, corner: @Composable () -> Unit, controls: @Composable () -> Unit) =
+    Layout(listOf(picture, corner, controls), Modifier.fillMaxSize()) { (pictures, corners, panels), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val free = Constraints(maxWidth = width, maxHeight = height)
+        val panel = panels.first().measure(if (isWide) Constraints(maxWidth = min(320.dp.roundToPx(), width / 2), minHeight = height, maxHeight = height) else Constraints(minWidth = width, maxWidth = width, maxHeight = height))
+        val view = pictures.first().measure(free)
+        val scopes = corners.first().measure(free)
+        val room = if (isWide) IntSize(width - panel.width, height) else IntSize(width, height - panel.height)
+        // If it fits below the picture, the picture makes way for it.
+        val spare = room.height - view.height
+        val top = if (corners.isNotEmpty() && scopes.width > 0 && spare >= scopes.height) (spare - scopes.height) / 2 else max(0, spare / 2)
+        layout(width, height) {
+            view.place(max(0, (room.width - view.width) / 2), top)
+            scopes.place(0, max(0, room.height - scopes.height))
+            panel.place(width - panel.width, height - panel.height)
+        }
+    }
 
 @Composable
 fun LiveView(
@@ -382,8 +412,7 @@ fun LiveView(
     val volumeKeys by viewModel.volumeKeys.collectAsStateWithLifecycle()
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val series by viewModel.series.collectAsStateWithLifecycle()
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+    Box(contentAlignment = Alignment.Center) {
         MonitorView(
             current, options, tracking, focusPoint, status.focus, overlay?.let { remember(it) { it.asImageBitmap() } },
             onTap = if (!status.canTouchFocus && !tracking.isOn) null else { point ->
@@ -393,41 +422,31 @@ fun LiveView(
                 viewModel.focusAt(point.x, point.y)
             },
         )
-        if (focusPoint != null) {
-            IconButton(
-                onClick = {
-                    focusPoint = null
-                    viewModel.clearFocus()
-                },
-                modifier = Modifier.align(Alignment.TopStart),
-            ) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
-        } else if (status.canTouchFocus && !hasTapped && !isFullScreen) {
-            Text(
-                stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
-                // Above the buttons in the corner.
-                Modifier.align(Alignment.BottomCenter).padding(bottom = if (hasButtons) 52.dp else 8.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-            )
+        // On the left, because in landscape the controls may lie over the right side.
+        Row(Modifier.align(Alignment.TopStart)) {
+            if (!isFullScreen && hasButtons) {
+                IconButton({ viewModel.setFullScreen(true) }) { Icon(painterResource(R.drawable.ic_full_screen), stringResource(R.string.full_screen), tint = Color.White) }
+                IconButton({ viewModel.setLocked(true) }) { Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White) }
+            }
+            if (focusPoint != null) IconButton({
+                focusPoint = null
+                viewModel.clearFocus()
+            }) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
         }
-        Column(Modifier.align(Alignment.TopCenter).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            GimbalNotice(viewModel, tracking, Modifier)
-            series?.let { SeriesNotice(it, viewModel::stopSeries) }
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(8.dp), Arrangement.spacedBy(4.dp)) {
+        // All of this is at the top, because the controls may lie over the lower part.
+        Column(Modifier.align(Alignment.TopCenter).padding(top = if (hasButtons) 48.dp else 8.dp, start = 8.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             val phoneSince by viewModel.recordingSince.collectAsStateWithLifecycle()
             val cameraSince by viewModel.cameraRecordingSince.collectAsStateWithLifecycle()
             phoneSince?.let { RecordingTime(stringResource(R.string.live_recording_short), secondsSince(it)) }
             if (status.isRecording) RecordingTime(null, status.recordingSeconds ?: cameraSince?.let { secondsSince(it) } ?: 0)
+            GimbalNotice(viewModel, tracking, Modifier)
+            series?.let { SeriesNotice(it, viewModel::stopSeries) }
+            if (focusPoint == null && status.canTouchFocus && !hasTapped && !isFullScreen) Text(
+                stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
+                Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
+                color = Color.White, style = MaterialTheme.typography.labelMedium,
+            )
         }
-        if (!isFullScreen && hasButtons) Row(Modifier.align(Alignment.BottomEnd)) {
-            IconButton({ viewModel.setLocked(true) }) { Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White) }
-            IconButton({ viewModel.setFullScreen(true) }) { Icon(painterResource(R.drawable.ic_full_screen), stringResource(R.string.full_screen), tint = Color.White) }
-        }
-    }
-    // Below the picture, so that nothing of it is hidden.
-    if (!isFullScreen && hasButtons) Scopes(current)
     }
 }
 
@@ -458,6 +477,7 @@ private fun ShutterRow(
     state: ConnectionState.Connected,
     status: CameraStatus,
     isTracking: Boolean,
+    isCompact: Boolean,
     onOpenGimbal: () -> Unit,
 ) = Row(
     Modifier.fillMaxWidth(),
@@ -471,7 +491,7 @@ private fun ShutterRow(
             RecordButton(status.isRecording) { viewModel.setRecording(!status.isRecording) }
         }
     }
-    if (state.capabilities.canCapture) Shutter(isCapturing, viewModel)
+    if (state.capabilities.canCapture) Shutter(isCapturing, viewModel, if (isCompact) 72.dp else 84.dp)
     Box(Modifier.size(64.dp), Alignment.Center) {
         val colors = if (isTracking) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.filledTonalIconButtonColors()
         FilledIconButton(onOpenGimbal, Modifier.size(52.dp), colors = colors) {
@@ -495,14 +515,14 @@ fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
+fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel, size: Dp = 84.dp) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.shutter)
     var isPressed by remember { mutableStateOf(false) }
     val gap by animateDpAsState(if (isPressed || isCapturing) 14.dp else 7.dp, bouncy(), label = "shutter press")
     Box(
         Modifier
-            .size(84.dp)
+            .size(size)
             .border(4.dp, Color.White, CircleShape)
             .clip(CircleShape)
             .pointerInput(viewModel) {
@@ -535,21 +555,26 @@ fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
 }
 
 @Composable
-private fun ToolRow(onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit, onOpenTakes: () -> Unit) =
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        Tool(R.drawable.ic_monitor, R.string.monitor, onOpenMonitor)
-        if (onOpenLook != null) Tool(R.drawable.ic_look, R.string.group_look, onOpenLook)
-        Tool(R.drawable.ic_takes, R.string.takes, onOpenTakes)
-        // Short, so that three fit next to each other. The full name is for screen readers.
-        Tool(R.drawable.ic_more, R.string.more, onOpenAll, description = R.string.all_settings)
+private fun ToolRow(isCompact: Boolean, onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit, onOpenTakes: () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
+        Tool(R.drawable.ic_monitor, R.string.monitor, isCompact, onOpenMonitor)
+        if (onOpenLook != null) Tool(R.drawable.ic_look, R.string.group_look, isCompact, onOpenLook)
+        Tool(R.drawable.ic_takes, R.string.takes, isCompact, onOpenTakes)
+        // Short, so that all fit next to each other. The full name is for screen readers.
+        Tool(R.drawable.ic_more, R.string.more, isCompact, onOpenAll, description = R.string.all_settings)
     }
 
+/** All share the width, so that none is ever out of sight. */
 @Composable
-private fun Tool(icon: Int, title: Int, onClick: () -> Unit, description: Int = title) {
+private fun RowScope.Tool(icon: Int, title: Int, isCompact: Boolean, onClick: () -> Unit, description: Int = title) {
     val label = stringResource(description)
-    QuietButton(onClick, Modifier.semantics { contentDescription = label }) {
-        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
-        Text(stringResource(title))
+    Column(
+        Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainer).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }.heightIn(min = 40.dp).padding(vertical = 6.dp),
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp))
+        if (!isCompact) Text(stringResource(title), style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 

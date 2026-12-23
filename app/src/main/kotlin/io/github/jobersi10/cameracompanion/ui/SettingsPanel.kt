@@ -90,6 +90,9 @@ fun SettingsPanel(
     onChange: (SettingKind, SettingOption) -> Unit,
     onOpenTimeLapse: () -> Unit,
     onOpenPanorama: () -> Unit,
+    /** Lower, for where the picture needs the room. */
+    isCompact: Boolean = false,
+    onZoom: (Int) -> Unit = { },
 ) {
     val quick = status.settings.filter { status.quickKinds?.contains(it.kind) ?: it.kind.isQuick }
     if (quick.isEmpty()) return
@@ -97,20 +100,39 @@ fun SettingsPanel(
     val modeControl = status.settings.firstOrNull { it.kind == SettingKind.ModeControl }
     val adjustable = quick.filter { it.kind != SettingKind.ExposureMode }
     val current = adjustable.firstOrNull { it.kind == selected } ?: adjustable.firstOrNull()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(100.dp), Alignment.Center) {
-            if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange)
+    val zoom = status.zoom
+    val isZoom = selected == SettingKind.Zoom && zoom != null
+    val haptics = LocalHapticFeedback.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (isCompact) 76.dp else 100.dp), Alignment.Center) {
+            // The rocker takes the place of the wheel.
+            if (isZoom) ZoomRocker(zoom!!, onZoom = onZoom)
+            else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange)
         }
-        quick.chunked(COLUMNS).forEach { row ->
+        // Null stands for the zoom, which is no setting with a value. Two rows are enough for everything.
+        val tiles: List<CameraSetting?> = if (zoom != null) quick + null else quick
+        val columns = if (tiles.size > 2 * COLUMNS) COLUMNS + 1 else COLUMNS
+        tiles.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { setting ->
+                    if (setting == null) {
+                        ZoomTile(isZoom, isCompact, Modifier.weight(1f)) { onSelect(SettingKind.Zoom) }
+                        return@forEach
+                    }
                     val isMode = setting.kind == SettingKind.ExposureMode
                     val canChange = setting.options.isNotEmpty() || (isMode && modeControl?.options.orEmpty().isNotEmpty())
-                    SettingTile(setting, setting.kind == current?.kind, canChange, Modifier.weight(1f)) {
-                        if (isMode) isModeOpen = true else onSelect(setting.kind)
+                    val isSelected = !isZoom && setting.kind == current?.kind
+                    SettingTile(setting, isSelected, canChange, isCompact, Modifier.weight(1f)) {
+                        // What is only on or off switches when it is tapped again.
+                        val other = setting.options.takeIf { isSelected && it.size == 2 }?.firstOrNull { it.value != setting.current.value }
+                        if (isMode) isModeOpen = true
+                        else if (other != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onChange(setting.kind, other)
+                        } else onSelect(setting.kind)
                     }
                 }
-                repeat(COLUMNS - row.size) { Box(Modifier.weight(1f)) }
+                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
@@ -119,7 +141,31 @@ fun SettingsPanel(
 }
 
 @Composable
-private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ZoomTile(isSelected: Boolean, isCompact: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val title = stringResource(R.string.zoom)
+    Box(
+        modifier.clip(MaterialTheme.shapes.medium).background(if (isSelected) colors.primary else colors.surfaceContainerHigh).clickable(role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = title; this.selected = isSelected },
+    ) { TileContent(R.drawable.ic_zoom, stringResource(R.string.zoom), if (isSelected) colors.onPrimary else colors.onSurface, isCompact) }
+}
+
+/** Icon and value on top of each other, or side by side where it has to be low. */
+@Composable
+private fun TileContent(icon: Int?, text: String, color: Color, isCompact: Boolean) {
+    val picture = @Composable { icon?.let { Icon(painterResource(it), null, Modifier.size(if (isCompact) 16.dp else 22.dp), tint = color) } }
+    val value = @Composable {
+        Text(
+            text, color = color, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = if (isCompact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+        )
+    }
+    if (isCompact) Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { picture(); value() }
+    else Column(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { picture(); value() }
+}
+
+@Composable
+private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: Boolean, isCompact: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val content = when {
@@ -143,19 +189,8 @@ private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: 
                 this.selected = isSelected
             },
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            val icon = setting.current.symbol?.icon ?: setting.kind.icon
-            icon?.let { Icon(painterResource(it), null, Modifier.size(22.dp), tint = content) }
-            Text(
-                setting.current.short, color = content, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        if (!canChange) {
+        TileContent(setting.current.symbol?.icon ?: setting.kind.icon, setting.current.short, content, isCompact)
+        if (!canChange && !isCompact) {
             Icon(painterResource(R.drawable.ic_lock), null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp), tint = colors.outline)
         }
     }

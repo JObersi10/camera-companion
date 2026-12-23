@@ -28,6 +28,7 @@ When you share or export a photo, you choose whether its location goes along.
 |---|---|
 | Nearby devices (Android 12 and newer) or location (Android 10 and 11) | Finding cameras over Bluetooth |
 | Location | Only for writing it into photos, and only once you turn that on |
+| Where a photo was taken | Shown from the file itself. *Show on map* hands the place to the maps app of your phone, only when you tap it. The app has no map of its own, because that would tell a map service where you were |
 | Location all the time | Optional. Lets that start by itself when your camera is switched on. Without it, a tap on the notification starts it. The position is only looked up while a camera is listening |
 | Starting with the phone | Going on to look for your camera after a restart |
 | Notifications | Showing an import or a connection that goes on in the background |
