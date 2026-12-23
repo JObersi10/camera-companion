@@ -6,6 +6,28 @@ import kotlin.math.roundToInt
 class ColorTable private constructor(private val table: IntArray) {
     fun look(color: Int): Int = table[(color shr 18 and 0x3f shl 12) or (color shr 10 and 0x3f shl 6) or (color shr 2 and 0x3f)]
 
+    /** The same for colours in between, from 0 to 255. Blends the neighbours, so that skies show no steps. */
+    fun look(red: Float, green: Float, blue: Float, into: FloatArray) {
+        val r = (red / 255f).coerceIn(0f, 1f) * 63
+        val g = (green / 255f).coerceIn(0f, 1f) * 63
+        val b = (blue / 255f).coerceIn(0f, 1f) * 63
+        val lowR = r.toInt().coerceAtMost(62)
+        val lowG = g.toInt().coerceAtMost(62)
+        val lowB = b.toInt().coerceAtMost(62)
+        into.fill(0f)
+        for (corner in 0..7) {
+            val highR = corner and 1
+            val highG = corner shr 1 and 1
+            val highB = corner shr 2
+            val weight = (if (highR == 1) r - lowR else 1 - r + lowR) * (if (highG == 1) g - lowG else 1 - g + lowG) * (if (highB == 1) b - lowB else 1 - b + lowB)
+            if (weight <= 0f) continue
+            val color = table[(lowR + highR shl 12) or (lowG + highG shl 6) or (lowB + highB)]
+            into[0] += (color shr 16 and 0xff) * weight
+            into[1] += (color shr 8 and 0xff) * weight
+            into[2] += (color and 0xff) * weight
+        }
+    }
+
     companion object {
         /** Null for anything but a complete three-dimensional .cube file. */
         fun parse(lines: Sequence<String>): ColorTable? {

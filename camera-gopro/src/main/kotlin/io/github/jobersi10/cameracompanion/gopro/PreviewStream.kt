@@ -36,6 +36,10 @@ internal class PreviewStream(network: Network) : AutoCloseable {
     private var packets = 0
     private var pictures = 0
     private var decoded = 0
+    private var shown = 0
+    private var longestGapMillis = 0L
+    private var workMillis = 0L
+    private var lastPacketMillis = 0L
     private var countedSinceMillis = 0L
 
     /** Hands every decoded picture to [onJpeg] until it returns false. Throws when nothing arrives any more. */
@@ -50,6 +54,9 @@ internal class PreviewStream(network: Network) : AutoCloseable {
                 socket.receive(packet)
                 silentSeconds = 0
                 packets++
+                val now = System.nanoTime() / 1_000_000
+                if (lastPacketMillis != 0L) longestGapMillis = maxOf(longestGapMillis, now - lastPacketMillis)
+                lastPacketMillis = now
                 stream.add(packet.data, packet.length)
             } catch (_: SocketTimeoutException) {
                 if (++silentSeconds >= MAX_SILENT_SECONDS) throw IOException("The preview stopped")
@@ -66,12 +73,18 @@ internal class PreviewStream(network: Network) : AutoCloseable {
         if (now - countedSinceMillis >= COUNT_MILLIS) {
             if (countedSinceMillis != 0L) {
                 val seconds = (now - countedSinceMillis) / 1000f
-                Log.i("GoPro", "Preview: %.0f packets, %.0f pictures, %.0f shown a second".format(packets / seconds, pictures / seconds, decoded / seconds))
+                Log.i(
+                    "GoPro", "Preview: %.0f packets, %.0f pictures, %.0f decoded, %.0f shown a second. Longest silence %d ms, %d ms of work each"
+                        .format(packets / seconds, pictures / seconds, decoded / seconds, shown / seconds, longestGapMillis, workMillis / shown.coerceAtLeast(1)),
+                )
             }
             countedSinceMillis = now
             packets = 0
             pictures = 0
             decoded = 0
+            shown = 0
+            longestGapMillis = 0
+            workMillis = 0
         }
         val text = "_GPHD_:0:0:2:0.000000\n".toByteArray()
         socket.send(DatagramPacket(text, text.size, InetAddress.getByAddress(byteArrayOf(10, 5, 5, 9)), PREVIEW_PORT))
@@ -93,12 +106,15 @@ internal class PreviewStream(network: Network) : AutoCloseable {
             val index = codec.dequeueOutputBuffer(info, if (newest < 0) WAIT_MICROS else 0)
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
             if (index < 0) break
+            decoded++
             if (newest >= 0) codec.releaseOutputBuffer(newest, false)
             newest = index
         }
         if (newest < 0) return true
+        val began = System.nanoTime()
         val jpeg = codec.getOutputImage(newest)?.toJpeg()
-        decoded++
+        workMillis += (System.nanoTime() - began) / 1_000_000
+        shown++
         codec.releaseOutputBuffer(newest, false)
         return jpeg == null || onJpeg(jpeg)
     }

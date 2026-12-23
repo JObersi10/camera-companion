@@ -111,7 +111,7 @@ fun CompanionApp(
                     when (tab) {
                         Tab.Remote ->
                             if (connection == ConnectionState.Disconnected || isListOpen) {
-                                CamerasScreen(camera, connection) { isListOpen = false }
+                                CamerasScreen(camera, connection, onSetup = { setup.choose(it); isSetupOpen = true }) { isListOpen = false }
                             } else {
                                 RemoteScreen(camera, connection) { isListOpen = true }
                             }

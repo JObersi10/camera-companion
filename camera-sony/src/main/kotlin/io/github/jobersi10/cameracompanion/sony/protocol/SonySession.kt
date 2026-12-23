@@ -138,6 +138,8 @@ internal class SonySession private constructor(
         model = model,
     )
 
+    val offered get() = (extended.properties + extended.controls).sorted().joinToString(" ") { it.toString(16) }
+
     private fun supportsControl(code: Int) = Operation.CONTROL_DEVICE in operations && code in extended.controls
     private fun supportsProperty(code: Int) = Operation.GET_ALL_PROPERTIES in operations && code in extended.properties
 

@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.jobersi10.cameracompanion"
         minSdk = 31
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.17.0"
+        versionCode = 26
+        versionName = "0.19.0"
     }
     buildTypes {
         release {
@@ -30,6 +30,8 @@ android {
     }
     // Only the processors that phones have. The hand recognition would add 9 MB for each of the others.
     defaultConfig { ndk { abiFilters += "arm64-v8a" } }
+    // The network that follows subjects is large. Compressed, the download is about half the size.
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildFeatures { compose = true }
     testOptions {
         unitTests {
@@ -67,6 +69,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.androidx.datastore)
     implementation(libs.coroutines.android)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.effect)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.coroutines.test)

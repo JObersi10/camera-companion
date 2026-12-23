@@ -160,10 +160,10 @@ class GoProTest {
                     "settings":{"2":$resolution,"3":8,"78":1,"13":1,"10":$protune,"5":1,"83":1,"17":0,"82":0}}"""
                 "/gp/gpControl/setting/10/1" -> "{}".also { protune = 1 }
                 "/gp/gpControl/command/sub_mode?mode=0&sub_mode=1" -> "{}".also { subMode = 1 }
-                "/gp/gpControl/command/mode?p=2" -> "{}".also { mode = 2; subMode = 1 }
+                "/gp/gpControl/command/sub_mode?mode=2&sub_mode=1" -> "{}".also { mode = 2; subMode = 1 }
                 "/gp/gpControl/command/setup/date_time?p=%1a%0c%17%01%0e%24" -> "{}"
                 "/gp/gpControl/setting/2/9" -> "{}".also { resolution = 9 }
-                "/gp/gpControl/command/mode?p=1" -> "{}".also { mode = 1; subMode = 0 }
+                "/gp/gpControl/command/sub_mode?mode=1&sub_mode=1" -> "{}".also { mode = 1; subMode = 0 }
                 "/gp/gpControl/command/shutter?p=1" -> "{}".also { isEncoding = if (mode == 1) 0 else 1 }
                 "/gp/gpControl/command/shutter?p=0" -> "{}".also { isEncoding = 0 }
                 "/gp/gpMediaList" -> MEDIA
@@ -237,7 +237,7 @@ class GoProTest {
     }
 
     private companion object {
-        const val DESCRIPTION = """{"info":{"model_name":"HERO7 Black"},"modes":[
+        const val DESCRIPTION = """{"info":{"model_name":"HERO7 Black"},"camera_mode_map":[{"mode_value":1,"sub_mode_value":0,"mapping_type":"read"},{"mode_value":1,"sub_mode_value":1,"mapping_type":"read_write"},{"mode_value":2,"sub_mode_value":1,"mapping_type":"read_write"},{"mode_value":2,"sub_mode_value":2,"mapping_type":"read_write"}],"modes":[
             {"path_segment":"video","value":0,"display_name":"Video","settings":[
               {"id":2,"path_segment":"resolution","display_name":"Resolution","options":[{"value":1,"display_name":"4K"},{"value":9,"display_name":"1080"}]},
               {"id":3,"path_segment":"fps","display_name":"FPS","options":[{"value":1,"display_name":"120"},{"value":8,"display_name":"30"}]},

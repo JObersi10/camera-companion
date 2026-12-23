@@ -189,6 +189,8 @@ class SonyCameraClient(
             session = opened
             onConnected(opened.capabilities)
             Log.i(TAG, "Connected: ${opened.capabilities}")
+            // Only numbers of settings, not their values. They tell what other models could support.
+            Log.i(TAG, "Offers: ${opened.offered}")
             coroutineScope {
                 val updates = launch { opened.status.collect { mutableStatus.value = it } }
                 val cardUpdates = launch { opened.cardChanges.collect { mutableCardChanges.emit(Unit) } }

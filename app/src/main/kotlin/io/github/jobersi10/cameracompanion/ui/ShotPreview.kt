@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,14 +42,15 @@ fun ShotPreview(
     selection: Set<Long> = emptySet(),
 ) {
     val pager = rememberPagerState(startIndex) { shots.size }
-    var isZoomed by remember { mutableStateOf(false) }
+    val zoom = remember { ZoomState() }
+    LaunchedEffect(pager.settledPage) { zoom.reset() }
     BackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !isZoomed, key = { shots[it].id }) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoom.isZoomed, key = { shots[it].id }) { page ->
             PhotoPage(
-                shots[page].id, load = { viewModel.preview(shots[page]) }, isCurrent = page == pager.settledPage,
+                shots[page].id, load = { viewModel.preview(shots[page]) }, isCurrent = page == pager.currentPage,
+                zoom = if (page == pager.currentPage) zoom else remember { ZoomState() },
                 unreadable = R.string.preview_missing, onTap = { },
-                onZoomChange = { if (page == pager.currentPage) isZoomed = it },
             )
         }
         val shot = shots.getOrNull(pager.currentPage) ?: return@Box

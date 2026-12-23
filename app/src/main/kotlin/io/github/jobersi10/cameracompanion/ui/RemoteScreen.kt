@@ -285,7 +285,10 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
     val panel = @Composable {
-        SettingsPanel(status, selected, onSelect = { selected = it }, onChange = viewModel::change)
+        SettingsPanel(
+            status, selected, onSelect = { selected = it }, onChange = viewModel::change,
+            onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true },
+        )
         ToolRow(
             onOpenMonitor = { isMonitorOpen = true },
             onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
@@ -319,11 +322,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     }
 
     if (areAccessoriesOpen) {
-        val open = { action: () -> Unit -> { areAccessoriesOpen = false; action() } }
-        AccessoriesSheet(
-            viewModel, onOpenGimbal = open { isGimbalOpen = true }, onOpenTimeLapse = open { isTimeLapseOpen = true },
-            onOpenPanorama = open { isPanoramaOpen = true },
-        ) { areAccessoriesOpen = false }
+        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; isGimbalOpen = true }) { areAccessoriesOpen = false }
     }
     if (isTimeLapseOpen) TimeLapseSheet(viewModel) { isTimeLapseOpen = false }
     if (isPanoramaOpen) PanoramaSheet(viewModel, tracking.turn.isSideways) { isPanoramaOpen = false }

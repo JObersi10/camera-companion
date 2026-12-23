@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.jobersi10.cameracompanion.CompanionApplication
 import io.github.jobersi10.cameracompanion.ImportChoice
 import io.github.jobersi10.cameracompanion.ImportSize
+import io.github.jobersi10.cameracompanion.Rating
 import io.github.jobersi10.cameracompanion.SavedPhoto
 import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.Theme
@@ -64,8 +65,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { mutableHasMoveFailed.value = repository.photos.hideOlder(photos) > 0 }
     }
 
+    val ratings = repository.preferences.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    fun rate(uri: Uri, rating: Rating?) {
+        viewModelScope.launch { repository.preferences.rate(uri, rating) }
+    }
+
     fun delete(photo: SavedPhoto) {
-        viewModelScope.launch { repository.photos.delete(photo) }
+        viewModelScope.launch { if (repository.photos.delete(photo)) repository.preferences.rate(photo.uri, null) }
     }
 
     fun cachedThumbnail(uri: Uri): Bitmap? = thumbnails.get(uri)

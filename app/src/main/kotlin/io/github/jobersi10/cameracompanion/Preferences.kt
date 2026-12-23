@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion
 
+import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -72,7 +73,19 @@ enum class ImportChoice {
 
 enum class Theme { System, Light, Dark }
 
-class AppPreferences(private val store: DataStore<Preferences>) {
+class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
+    override val all: Flow<Map<String, Rating>> = store.data.map { saved ->
+        saved[FAVOURITES].orEmpty().associateWith { Rating.Favourite } + saved[REJECTED].orEmpty().associateWith { Rating.Rejected }
+    }.distinctUntilChanged()
+
+    override suspend fun rate(uri: Uri, rating: Rating?) {
+        val key = uri.toString()
+        store.edit {
+            it[FAVOURITES] = it[FAVOURITES].orEmpty() - key + setOfNotNull(key.takeIf { rating == Rating.Favourite })
+            it[REJECTED] = it[REJECTED].orEmpty() - key + setOfNotNull(key.takeIf { rating == Rating.Rejected })
+        }
+    }
+
     val monitor: Flow<MonitorOptions> = store.data.map { saved ->
         MonitorOptions(
             grid = saved[GRID] == true,
@@ -221,6 +234,8 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val OVERLAY = floatPreferencesKey("monitor_overlay")
         val GREEN_SCREEN = booleanPreferencesKey("monitor_green_screen")
         val SAVING = booleanPreferencesKey("monitor_saving")
+        val FAVOURITES = stringSetPreferencesKey("favourites")
+        val REJECTED = stringSetPreferencesKey("rejected")
         val VOLUME_KEYS = stringPreferencesKey("volume_keys")
         val LUT = stringPreferencesKey("monitor_lut")
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")

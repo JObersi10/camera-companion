@@ -21,6 +21,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -610,9 +611,10 @@ class ScreensTest {
         compose.onAllNodes(entry).onFirst().performClick()
     }
 
-    private fun openAccessory(name: String) {
-        compose.onNodeWithContentDescription("Accessories").performClick()
-        compose.onNodeWithText(name).performClick()
+    private fun openPhoneMode(name: String) {
+        waitFor("f/2.8")
+        compose.onNodeWithContentDescription("Mode").performClick()
+        compose.onNodeWithText(name).performScrollTo().performClick()
     }
 
     @Test
@@ -620,7 +622,7 @@ class ScreensTest {
         client.result = CaptureResult.Captured
         connect()
         show()
-        openAccessory("Time lapse")
+        openPhoneMode("Time lapse")
         compose.onNodeWithText("1 s").performClick()
         save("time-lapse")
         compose.onNodeWithText("Start").performScrollTo().performClick()
@@ -640,11 +642,11 @@ class ScreensTest {
         client.result = CaptureResult.Captured
         connect()
         show()
-        openAccessory("Panorama")
+        openPhoneMode("Panorama")
         compose.onNodeWithText("Connect the gimbal first.").assertExists()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         gimbal.state.value = GimbalState.Ready
-        openAccessory("Panorama")
+        openPhoneMode("Panorama")
         compose.onNodeWithText("60°").performClick()
         save("panorama")
         compose.onNodeWithText("Start").performScrollTo().performClick()
@@ -702,6 +704,60 @@ class ScreensTest {
         listOf("LUTs", "Check").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         compose.onNodeWithText("Mute").performScrollTo().performClick()
         compose.waitUntil(5_000) { SettingKind.Beeps to 3L in client.changes }
+    }
+
+    @Test
+    fun `holding a camera offers its setup, and forgets it after asking`() {
+        connect()
+        show()
+        waitFor("f/2.8")
+        client.state.value = ConnectionState.Disconnected
+        shadowOf(ApplicationProvider.getApplicationContext<CompanionApplication>()).grantPermissions(
+            android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT,
+        )
+        openTab("Import")
+        openTab("Remote")
+        waitFor("Test camera")
+        compose.onNodeWithText("Test camera").performTouchInput { longClick() }
+        compose.onNodeWithText("Camera setup").assertExists()
+        save("camera-menu")
+        compose.onNodeWithText("Forget this camera").performClick()
+        save("camera-forget")
+        compose.onNodeWithText("Forget this camera").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Test camera")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `photos are inspected, rated and compared`() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val files = listOf(Color.rgb(40, 50, 45), Color.rgb(120, 60, 30), Color.rgb(30, 60, 140)).mapIndexed { index, color ->
+            File(application.cacheDir, "inspect$index.jpg").apply { writeBytes(client.picture(color)) }
+        }
+        val rated = mutableListOf<Rating?>()
+        compose.setContent { CompanionTheme { PhotoViewer(files.map { ViewerItem(Uri.fromFile(it)) }, onRate = { _, rating -> rated += rating }) { } } }
+        compose.onNodeWithContentDescription("Favourite").performClick()
+        assertEquals(listOf<Rating?>(Rating.Favourite), rated)
+        compose.onNodeWithContentDescription("Inspect").performClick()
+        compose.onNodeWithText("Histogram").performClick()
+        compose.onNodeWithText("Lost highlights and shadows").performScrollTo().performClick()
+        // The white circle is lost, and fills about a tenth of the picture.
+        save("inspect-clipping")
+        waitFor("Lost highlights 9")
+        compose.onNodeWithText("Colour picker").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().performTouchInput { click(Offset(width * 0.3f, height * 0.5f)) }
+        // Only then it is clear that no second tap follows.
+        compose.mainClock.advanceTimeBy(1_000)
+        save("inspect")
+        waitFor("#2")
+        compose.onNodeWithContentDescription("Inspect").performClick()
+        compose.onNodeWithContentDescription("Compare").performClick()
+        compose.onNodeWithContentDescription("Photo 3").performClick()
+        compose.waitForIdle()
+        save("compare")
+        compose.onNodeWithContentDescription("Details").performClick()
+        waitFor("Image Width")
+        save("facts")
     }
 
     @Test

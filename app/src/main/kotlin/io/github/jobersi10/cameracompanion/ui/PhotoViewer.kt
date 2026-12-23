@@ -18,20 +18,25 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
@@ -52,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -71,9 +77,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.jobersi10.cameracompanion.Inspection
+import io.github.jobersi10.cameracompanion.InspectionOptions
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.Rating
 import io.github.jobersi10.cameracompanion.SavedPhoto
 import io.github.jobersi10.cameracompanion.exportJpeg
+import io.github.jobersi10.cameracompanion.inspect
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDetails
 import io.github.jobersi10.cameracompanion.media.readPhotoDetails
@@ -82,6 +92,7 @@ import io.github.jobersi10.cameracompanion.saveJpegForEditing
 import io.github.jobersi10.cameracompanion.saveJpegTo
 import io.github.jobersi10.cameracompanion.saveOriginalTo
 import java.io.IOException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,37 +101,54 @@ import kotlinx.coroutines.withContext
 data class ViewerItem(val uri: Uri, val isVideo: Boolean = false, val saved: SavedPhoto? = null)
 
 const val SCREEN_SIZE = 1600
-private const val MAX_ZOOM = 8f
 
 @Composable
 fun PhotoViewer(
     items: List<ViewerItem>,
     startIndex: Int = 0,
     onDelete: ((SavedPhoto) -> Unit)? = null,
+    ratings: Map<String, Rating> = emptyMap(),
+    onRate: ((Uri, Rating?) -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pager = rememberPagerState(startIndex) { items.size }
     var showsControls by remember { mutableStateOf(true) }
-    var isZoomed by remember { mutableStateOf(false) }
     var showsDetails by remember { mutableStateOf(false) }
     var asksToDelete by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
+    var isInspecting by remember { mutableStateOf(false) }
+    var isComparing by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf<Int?>(null) }
+    var options by remember { mutableStateOf(InspectionOptions()) }
+    var result by remember { mutableStateOf<Inspection?>(null) }
+    var turns by remember { mutableIntStateOf(0) }
+    var isMirrored by remember { mutableStateOf(false) }
+    val zoom = remember { ZoomState() }
     val current = items[pager.currentPage]
-    BackHandler(onBack = onClose)
+    LaunchedEffect(pager.settledPage) {
+        zoom.reset()
+        turns = 0
+        isMirrored = false
+        result = null
+    }
+    BackHandler(onBack = if (isComparing) ({ isComparing = false; other = null }) else onClose)
 
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !isZoomed, key = { items[it].uri.toString() }) { page ->
+        val second = other?.let(items::getOrNull)
+        if (isComparing && second != null) {
+            ComparePage(current, second, zoom) { showsControls = !showsControls }
+        } else HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoom.isZoomed && !isComparing, key = { items[it].uri.toString() }) { page ->
             val item = items[page]
-            if (item.isVideo) {
-                VideoPage(item.uri)
-            } else {
-                PhotoPage(
-                    item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = page == pager.settledPage,
-                    onTap = { showsControls = !showsControls },
-                    onZoomChange = { if (page == pager.currentPage) isZoomed = it },
-                )
-            }
+            val isCurrent = page == pager.currentPage
+            if (item.isVideo) VideoPage(item.uri)
+            else PhotoPage(
+                item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = isCurrent,
+                zoom = if (isCurrent) zoom else remember { ZoomState() }, turns = if (isCurrent) turns else 0, isMirrored = isCurrent && isMirrored,
+                options = if (isCurrent && isInspecting) options else InspectionOptions(), onInspected = { if (isCurrent) result = it },
+                onTap = { showsControls = !showsControls },
+            )
         }
         if (showsControls) {
             Row(
@@ -134,10 +162,8 @@ fun PhotoViewer(
                 }
                 SaveButton(current)
                 ShareButton(current)
-                if (!current.isVideo) {
-                    IconButton({ showsDetails = true }) {
-                        Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White)
-                    }
+                IconButton({ showsDetails = true }) {
+                    Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White)
                 }
                 if (current.saved != null && onDelete != null) {
                     IconButton({ asksToDelete = true }) {
@@ -145,11 +171,42 @@ fun PhotoViewer(
                     }
                 }
             }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).navigationBarsPadding().padding(vertical = 6.dp),
+                Arrangement.spacedBy(6.dp),
+            ) {
+                if (isInspecting && !current.isVideo) InspectionPanel(options, result) { options = it }
+                if (isComparing && other == null) Text(
+                    stringResource(R.string.compare_pick), Modifier.align(Alignment.CenterHorizontally), color = Color.White, style = MaterialTheme.typography.labelLarge,
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onRate != null) RatingButtons(ratings[current.uri.toString()]) { onRate(current.uri, it) }
+                    if (!current.isVideo) {
+                        Tool(R.drawable.ic_inspect, R.string.inspect, isInspecting) { isInspecting = !isInspecting }
+                        if (items.count { !it.isVideo } > 1) Tool(R.drawable.ic_compare, R.string.compare, isComparing) {
+                            isComparing = !isComparing
+                            other = null
+                        }
+                        Tool(R.drawable.ic_rotate, R.string.view_turn) { turns = (turns + 1) % 4; zoom.reset() }
+                        Tool(R.drawable.ic_mirror, R.string.view_mirror, isMirrored) { isMirrored = !isMirrored }
+                        listOf(R.string.zoom_fit to { 1f }, R.string.zoom_fill to { zoom.fillScale }, R.string.zoom_actual to { zoom.actualScale }).forEach { (title, scale) ->
+                            QuietButton({ scope.launch { zoom.animateTo(scale()) } }, Modifier.padding(horizontal = 3.dp)) { Text(stringResource(title)) }
+                        }
+                        if (zoom.pixelScale > 0) Text(
+                            "${(zoom.pixelScale * 100).roundToInt()} %", Modifier.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                if (items.size > 1) Filmstrip(items, pager.currentPage, other) { index ->
+                    if (isComparing) other = index.takeIf { it != pager.currentPage && !items[it].isVideo }
+                    else scope.launch { pager.scrollToPage(index) }
+                }
+            }
         }
     }
 
     if (isEditing) PhotoEditor(current.uri, current.saved?.name) { isEditing = false }
-    if (showsDetails) DetailsSheet(current) { showsDetails = false }
+    if (showsDetails) FactsSheet(current.uri, current.saved?.name) { showsDetails = false }
     if (asksToDelete) {
         AlertDialog(
             onDismissRequest = { asksToDelete = false },
@@ -167,6 +224,57 @@ fun PhotoViewer(
     }
 }
 
+@Composable
+private fun Tool(icon: Int, title: Int, isOn: Boolean = false, onClick: () -> Unit) = IconButton(onClick) {
+    Icon(painterResource(icon), stringResource(title), tint = if (isOn) MaterialTheme.colorScheme.primary else Color.White)
+}
+
+/** Tapping the same one again takes the rating back. */
+@Composable
+private fun RatingButtons(rating: Rating?, onRate: (Rating?) -> Unit) {
+    val isFavourite = rating == Rating.Favourite
+    IconButton({ onRate(Rating.Favourite.takeUnless { isFavourite }) }) {
+        Icon(
+            painterResource(if (isFavourite) R.drawable.ic_heart_full else R.drawable.ic_heart),
+            stringResource(if (isFavourite) R.string.favourite_remove else R.string.favourite), tint = if (isFavourite) FavouriteRed else Color.White,
+        )
+    }
+    val isRejected = rating == Rating.Rejected
+    IconButton({ onRate(Rating.Rejected.takeUnless { isRejected }) }) {
+        Icon(
+            painterResource(R.drawable.ic_reject), stringResource(if (isRejected) R.string.reject_undo else R.string.reject),
+            tint = if (isRejected) RejectedOrange else Color.White,
+        )
+    }
+}
+
+val FavouriteRed = Color(0xffff5a6e)
+val RejectedOrange = Color(0xffffa726)
+
+/** Two photos that show the same part at the same size, so that sharpness can be compared. */
+@Composable
+private fun ComparePage(first: ViewerItem, second: ViewerItem, zoom: ZoomState, onTap: () -> Unit) {
+    val context = LocalContext.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val pages = @Composable { modifier: Modifier ->
+            listOf(first, second).forEach { item ->
+                Box(modifier) {
+                    val picture by produceState<Bitmap?>(null, item.uri, zoom.isZoomed) {
+                        value = PhotoDecoder.decode(context, item.uri, if (zoom.isZoomed) PhotoDecoder.FULL_SIZE else SCREEN_SIZE) ?: value
+                    }
+                    picture?.let {
+                        LaunchedEffect(it) { zoom.pixelsAcross = maxOf(zoom.pixelsAcross, it.width.toFloat()) }
+                        Zoomable(it, zoom, Modifier.fillMaxSize(), onTap = { onTap() })
+                    } ?: CircularProgressIndicator(Modifier.align(Alignment.Center), Color.White)
+                    item.saved?.let { saved -> Label(saved.name, Modifier.align(Alignment.TopStart).padding(top = 72.dp)) }
+                }
+            }
+        }
+        if (maxWidth > maxHeight) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { pages(Modifier.weight(1f).fillMaxHeight()) }
+        else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { pages(Modifier.weight(1f).fillMaxWidth()) }
+    }
+}
+
 private sealed interface Picture {
     data object Loading : Picture
     data object Unreadable : Picture
@@ -179,87 +287,54 @@ fun PhotoPage(
     key: Any,
     load: suspend (maxSize: Int) -> Bitmap?,
     isCurrent: Boolean,
+    zoom: ZoomState,
     unreadable: Int = R.string.photo_unreadable,
+    turns: Int = 0,
+    isMirrored: Boolean = false,
+    options: InspectionOptions = InspectionOptions(),
+    onInspected: (Inspection?) -> Unit = { },
     onTap: () -> Unit,
-    onZoomChange: (Boolean) -> Unit,
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val isZoomed = scale > 1.01f
     var needsFullSize by remember { mutableStateOf(false) }
-
-    // A screen-sized version appears first. The original replaces it once the user zooms in.
-    val picture by produceState<Picture>(Picture.Loading, key, needsFullSize) {
+    // A screen-sized version appears first. The original replaces it once the user zooms in or picks colours.
+    val original by produceState<Picture>(Picture.Loading, key, needsFullSize) {
         val bitmap = load(if (needsFullSize) PhotoDecoder.FULL_SIZE else SCREEN_SIZE)
         if (bitmap != null) value = Picture.Ready(bitmap)
         else if (value !is Picture.Ready) value = Picture.Unreadable
     }
-    LaunchedEffect(isZoomed) {
-        if (isZoomed) needsFullSize = true
-        onZoomChange(isZoomed)
-    }
-    LaunchedEffect(isCurrent) {
-        if (!isCurrent) {
-            scale = 1f
-            offset = Offset.Zero
-            needsFullSize = false
-        }
-    }
+    LaunchedEffect(zoom.isZoomed, options.sampling) { if (isCurrent && (zoom.isZoomed || options.sampling)) needsFullSize = true }
+    LaunchedEffect(isCurrent) { if (!isCurrent) needsFullSize = false }
+    var sampled by remember(key, turns, isMirrored) { mutableStateOf<Offset?>(null) }
 
-    fun zoom(size: IntSize, center: Offset, factor: Float, pan: Offset) {
-        val newScale = (scale * factor).coerceIn(1f, MAX_ZOOM)
-        val fromMiddle = center - Offset(size.width / 2f, size.height / 2f)
-        val moved = (offset - fromMiddle) * (newScale / scale) + fromMiddle + pan
-        val limitX = size.width * (newScale - 1) / 2
-        val limitY = size.height * (newScale - 1) / 2
-        scale = newScale
-        offset = Offset(moved.x.coerceIn(-limitX, limitX), moved.y.coerceIn(-limitY, limitY))
-    }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { onTap() },
-                    onDoubleTap = { zoom(size, it, if (scale > 1.01f) 1f / scale else 3f, Offset.Zero) },
-                )
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        // One finger on an unzoomed photo belongs to the pager.
-                        if (scale > 1.01f || event.changes.count { it.pressed } > 1) {
-                            val factor = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            if (factor != 1f || pan != Offset.Zero) {
-                                zoom(size, event.calculateCentroid(), factor, pan)
-                                event.changes.forEach { if (it.positionChanged()) it.consume() }
-                            }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            },
-        Alignment.Center,
-    ) {
-        when (val state = picture) {
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        when (val state = original) {
             Picture.Loading -> CircularProgressIndicator(color = Color.White)
             Picture.Unreadable -> Text(stringResource(unreadable), color = Color.White)
-            is Picture.Ready -> Image(
-                state.bitmap.asImageBitmap(), null,
-                Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
-                },
-                contentScale = ContentScale.Fit,
-            )
+            is Picture.Ready -> {
+                val shown = remember(state.bitmap, turns, isMirrored) { state.bitmap.viewed(turns, isMirrored) }
+                LaunchedEffect(shown) { if (isCurrent) zoom.pixelsAcross = shown.width.toFloat() }
+                val inspected by produceState<Inspection?>(null, shown, options) {
+                    value = if (!options.needsPixels) null else withContext(Dispatchers.Default) { inspect(shown.forInspection(), options) }
+                    onInspected(value)
+                }
+                Zoomable(shown, zoom, Modifier.fillMaxSize(), inspected?.marks) { point ->
+                    if (options.sampling) sampled = zoom.placeInPhoto(point) else onTap()
+                }
+                val place = sampled
+                if (options.sampling && place != null) Loupe(shown, place, zoom.placeOnScreen(place))
+            }
         }
     }
 }
+
+/** Large enough to find lost detail, small enough to be quick. */
+private fun Bitmap.forInspection(): Bitmap {
+    val largest = maxOf(width, height)
+    return if (largest <= INSPECTION_SIZE) this
+    else Bitmap.createScaledBitmap(this, width * INSPECTION_SIZE / largest, height * INSPECTION_SIZE / largest, true)
+}
+
+private const val INSPECTION_SIZE = 2400
 
 @Composable
 private fun VideoPage(uri: Uri) {
@@ -277,28 +352,6 @@ private fun VideoPage(uri: Uri) {
         preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         FilledIconButton({ context.play(uri) }, Modifier.size(72.dp)) {
             Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DetailsSheet(item: ViewerItem, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val details by produceState<PhotoDetails?>(null, item.uri) { value = readPhotoDetails(context, item.uri) }
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(item.saved?.name ?: stringResource(R.string.details), style = MaterialTheme.typography.titleLarge)
-            val lines = details?.let { listOfNotNull(it.exposure, it.camera, it.lens, it.takenAt) }.orEmpty()
-            if (lines.isEmpty()) Text(stringResource(R.string.no_details))
-            lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
-            if (item.saved?.name?.endsWith(".ARW", ignoreCase = true) == true) {
-                Text(stringResource(R.string.photo_raw_note), style = MaterialTheme.typography.bodySmall)
-            }
         }
     }
 }

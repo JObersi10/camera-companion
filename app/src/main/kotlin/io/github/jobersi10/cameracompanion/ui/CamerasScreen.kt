@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,9 +59,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,7 +83,7 @@ import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import io.github.jobersi10.cameracompanion.internet
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.modelPicture
-import java.io.File
+import io.github.jobersi10.cameracompanion.ownPicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,7 +95,7 @@ private fun Context.hasBluetoothPermissions() =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit) {
+fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSetup: (CameraDevice) -> Unit, onOpen: () -> Unit) {
     val context = LocalContext.current
     var isAllowed by remember { mutableStateOf(context.hasBluetoothPermissions()) }
     // The user may change the permission in system settings and come back.
@@ -108,7 +112,7 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onOpe
         },
     ) { insets ->
         if (isAllowed) {
-            CameraList(viewModel, connection, onOpen, insets)
+            CameraList(viewModel, connection, onOpen, onSetup, insets)
         } else {
             CenteredList(insets) {
                 item { PermissionCard(onChanged = { isAllowed = context.hasBluetoothPermissions() }) }
@@ -124,7 +128,7 @@ private enum class CameraPresence(val text: Int) {
 }
 
 @Composable
-private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit, insets: PaddingValues) {
+private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit, onSetup: (CameraDevice) -> Unit, insets: PaddingValues) {
     val last by viewModel.lastCamera.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val active = when (connection) {
@@ -146,22 +150,58 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
             }
             item { SectionTitle(stringResource(if (active == null) R.string.last_camera else R.string.your_camera)) }
             item(key = device.id) {
-                MainCamera(
-                    device, presence, models[device.id] ?: device.name,
-                    onConnect = { viewModel.connect(device) }, onDisconnect = viewModel::disconnect, onOpen = onOpen,
-                )
+                CameraMenu(device, onSetup, viewModel::forget) {
+                    MainCamera(
+                        device, presence, models[device.id] ?: device.name,
+                        onConnect = { viewModel.connect(device) }, onDisconnect = viewModel::disconnect, onOpen = onOpen,
+                    )
+                }
             }
         }
         item { SectionTitle(stringResource(if (main == null) R.string.nearby else R.string.other_cameras)) }
         // One camera at a time, so the others wait until this one is disconnected.
         items(nearby, key = { it.id }) { device ->
-            CameraCard(device, canConnect = active == null && (device.isPaired || device.isReadyToPair)) { viewModel.connect(device) }
+            val card = @Composable {
+                CameraCard(device, canConnect = active == null && (device.isPaired || device.isReadyToPair)) { viewModel.connect(device) }
+            }
+            if (device.isPaired) CameraMenu(device, onSetup, viewModel::forget, card) else card()
         }
         item {
             val failure = search.failure
             if (failure == null) SearchingRow() else SearchFailure(failure, viewModel::searchAgain)
         }
     }
+}
+
+/** Holding a finger on a camera shows what can be done with it. */
+@Composable
+private fun CameraMenu(device: CameraDevice, onSetup: (CameraDevice) -> Unit, onForget: (CameraDevice) -> Unit, content: @Composable () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    var asksToForget by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val label = stringResource(R.string.camera_menu)
+    Box(
+        cardModifier.combinedClickable(
+            interactionSource = null, indication = null, onLongClickLabel = label,
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                isOpen = true
+            },
+        ) { },
+    ) {
+        content()
+        DropdownMenu(isOpen, { isOpen = false }) {
+            DropdownMenuItem({ Text(setupTitle(null)) }, { isOpen = false; onSetup(device) })
+            DropdownMenuItem({ Text(stringResource(R.string.camera_forget)) }, { isOpen = false; asksToForget = true })
+        }
+    }
+    if (asksToForget) AlertDialog(
+        onDismissRequest = { asksToForget = false },
+        title = { Text(stringResource(R.string.camera_forget_title, device.name)) },
+        text = { Text(stringResource(R.string.camera_forget_body)) },
+        confirmButton = { Button({ asksToForget = false; onForget(device) }) { Text(stringResource(R.string.camera_forget)) } },
+        dismissButton = { QuietButton({ asksToForget = false }) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable
@@ -242,7 +282,7 @@ private fun LocationLine(cameraId: String) {
 private fun CameraPicture(device: CameraDevice, model: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val file = remember(device.id) { File(context.filesDir, "camera-${device.id.filter(Char::isLetterOrDigit)}.png") }
+    val file = remember(device.id) { ownPicture(context, device) }
     var changes by remember { mutableIntStateOf(0) }
     var isMenuOpen by remember { mutableStateOf(false) }
     // Asked again whenever the internet comes back, for example after leaving the camera's Wi-Fi.

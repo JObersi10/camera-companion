@@ -45,8 +45,8 @@ question unanswered:
 | `/gp/gpControl` | Describes every setting with names, values and impossible combinations |
 | `/gp/gpControl/status` | The state: numbered facts and numbered settings |
 | `/gp/gpControl/setting/ID/VALUE` | Changes a setting |
-| `/gp/gpControl/command/mode?p=0` | 0 video, 1 photo, 2 burst and time lapse |
-| `/gp/gpControl/command/sub_mode?mode=0&sub_mode=4` | The kind of a mode, such as TimeWarp |
+| `/gp/gpControl/command/sub_mode?mode=0&sub_mode=4` | Mode (0 video, 1 photo, 2 burst and time lapse) and its kind, such as TimeWarp |
+| `/gp/gpControl/command/mode?p=0` | Only the mode. **Avoid it:** a HERO7 answers mode 2 with a TimeWarp video |
 | `/gp/gpControl/command/shutter?p=1` | 1 presses, 0 stops |
 | `/gp/gpControl/command/setup/date_time?p=%1a%0c%17%01%0e%24` | Clock: year, month, day, hour, minute, second, each as one byte |
 | `/gp/gpMediaList` | Everything on the card |

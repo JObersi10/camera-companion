@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion.core
 
+import io.github.jobersi10.cameracompanion.core.takes.ClipDetails
 import kotlinx.coroutines.flow.Flow
 
 enum class MediaKind(val mimeType: String) {
@@ -9,7 +10,8 @@ enum class MediaKind(val mimeType: String) {
     Video("video/mp4"),
 }
 
-data class CameraFile(val id: Long, val name: String, val kind: MediaKind, val size: Long)
+/** [clip] is only known for videos of cameras that write a timecode. */
+data class CameraFile(val id: Long, val name: String, val kind: MediaKind, val size: Long, val clip: ClipDetails? = null)
 
 /** One press of the shutter, which can produce several files such as RAW and JPEG. */
 data class CameraShot(val id: Long, val takenAtMillis: Long, val files: List<CameraFile>, val series: ShotSeries? = null)

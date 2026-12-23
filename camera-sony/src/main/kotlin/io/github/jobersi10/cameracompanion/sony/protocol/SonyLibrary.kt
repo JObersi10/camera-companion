@@ -6,6 +6,9 @@ import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.SeriesKind
 import io.github.jobersi10.cameracompanion.core.ShotSeries
+import io.github.jobersi10.cameracompanion.core.takes.ClipDetails
+import io.github.jobersi10.cameracompanion.core.takes.FrameRate
+import io.github.jobersi10.cameracompanion.core.takes.Timecode
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -137,7 +140,7 @@ private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFi
     val size = getLong()
     skip(32)
     if (getInt() != 0) skip(2 * 4)
-    if (getInt() != 0) skip(19 * 4)
+    val clip = if (getInt() != 0) clipDetails() else null
     if (getInt() != 0) skip(4 * 4)
 
     val kind = when {
@@ -150,5 +153,14 @@ private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFi
     val name = path.substringAfterLast('/').substringAfterLast('\\')
     if (size <= 0 || name.isEmpty() || name.startsWith('.') || name.any { it.isISOControl() }) return null
     val id = (slot.toLong() shl 56) or (fileId.toLong() shl 32) or (contentId.toLong() and 0xffffffffL)
-    return CameraFile(id, name, kind, size)
+    return CameraFile(id, name, kind, size, clip)
+}
+
+/** What the camera notes about a video: 19 numbers, of which the app needs the timecodes and the frame rate. */
+private fun java.nio.ByteBuffer.clipDetails(): ClipDetails? {
+    val numbers = IntArray(19) { getInt() }
+    val start = Timecode.ofSony(numbers[0]) ?: return null
+    val end = Timecode.ofSony(numbers[1]) ?: return null
+    val rate = numbers[10].takeIf { it in 1_000..1_000_000 } ?: return null
+    return ClipDetails(start, end, FrameRate(rate))
 }

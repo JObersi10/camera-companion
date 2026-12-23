@@ -30,5 +30,6 @@ kotlin {
 dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.metadata.extractor)
     testImplementation(libs.junit)
 }

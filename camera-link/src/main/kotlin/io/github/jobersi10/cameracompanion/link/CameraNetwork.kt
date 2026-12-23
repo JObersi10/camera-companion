@@ -25,8 +25,12 @@ class CameraNetwork private constructor(
     val network: Network,
     val cameraHost: String,
     val lost: CompletableDeferred<Unit>,
+    private val fastWifi: WifiManager.WifiLock,
 ) : AutoCloseable {
-    override fun close() = connectivity.unregisterNetworkCallback(callback)
+    override fun close() {
+        if (fastWifi.isHeld) fastWifi.release()
+        connectivity.unregisterNetworkCallback(callback)
+    }
 
     companion object {
         suspend fun join(context: Context, credentials: WifiCredentials): CameraNetwork {
@@ -65,7 +69,11 @@ class CameraNetwork private constructor(
             try {
                 val (network, host) = withTimeoutOrNull(JOIN_TIMEOUT_MILLIS + 5_000L) { ready.await() }
                     ?: throw CameraException(CameraFailure.WifiJoinRejected, "Phone did not join the camera's Wi-Fi")
-                return CameraNetwork(connectivity, callback, network, host, lost).also { joined = it }
+                // Otherwise the phone sleeps between packets to save power, and live view arrives in jerks.
+                val fastWifi = context.getSystemService(WifiManager::class.java)
+                    .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "CameraCompanion:LiveView")
+                fastWifi.acquire()
+                return CameraNetwork(connectivity, callback, network, host, lost, fastWifi).also { joined = it }
             } finally {
                 if (joined == null) connectivity.unregisterNetworkCallback(callback)
             }

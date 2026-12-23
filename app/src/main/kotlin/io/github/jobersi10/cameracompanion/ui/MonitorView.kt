@@ -271,7 +271,7 @@ private fun DrawScope.drawFocusPoint(point: Offset, focus: FocusState, area: Siz
 
 /** White for brightness, with the three colours behind it. */
 @Composable
-private fun Histogram(bars: FloatArray, colors: List<FloatArray>?, modifier: Modifier) {
+fun Histogram(bars: FloatArray, colors: List<FloatArray>?, modifier: Modifier) {
     val description = stringResource(R.string.monitor_histogram)
     Canvas(modifier.semantics { contentDescription = description }.padding(4.dp)) {
         val width = size.width / bars.size

@@ -28,6 +28,7 @@ import io.github.jobersi10.cameracompanion.sony.SonyCameraSetup
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
 import io.github.jobersi10.cameracompanion.tracking.SubjectFinder
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,9 @@ internal fun knownCameras(entries: Set<String>, lastId: String?, lastName: Strin
         .filter { it.id != lastId }.sortedBy { it.name }
     return listOfNotNull(lastId?.let { CameraDevice(it, lastName ?: it, isPaired = true) }) + others
 }
+
+/** Where the picture lies that the user picked for this camera. */
+fun ownPicture(context: Context, camera: CameraDevice) = File(context.filesDir, "camera-${camera.id.filter(Char::isLetterOrDigit)}.png")
 
 /** Owns the camera connection for the whole process, so it outlives any screen. */
 class CameraRepository(
@@ -155,6 +159,40 @@ class CameraRepository(
         client.connect(device)
         ContextCompat.startForegroundService(context, Intent(context, ConnectionService::class.java))
     }
+
+    /** Removes everything that this app keeps about a camera. Android itself stays paired until told otherwise in its settings. */
+    fun forget(camera: CameraDevice) {
+        if (client.state.value.deviceId == camera.id) disconnect()
+        scope.launch {
+            preferences.setLocation(camera.id, false)
+            context.dataStore.edit {
+                fun others(entries: Set<String>?) = entries.orEmpty().filterNot { entry -> entry.substringBefore('|') == camera.id }.toSet()
+                it[KNOWN] = others(it[KNOWN])
+                it[MODELS] = others(it[MODELS])
+                if (it[LAST_ID] == camera.id) {
+                    // The next one takes its place, so that the page does not look as if nothing was ever connected.
+                    val next = it[KNOWN].orEmpty().firstOrNull()
+                    if (next == null) {
+                        it.remove(LAST_ID)
+                        if (it.contains(LAST_NAME)) it.remove(LAST_NAME)
+                    } else {
+                        it[LAST_ID] = next.substringBefore('|')
+                        it[LAST_NAME] = next.substringAfter('|')
+                    }
+                }
+            }
+            withContext(Dispatchers.IO) { ownPicture(context, camera).delete() }
+        }
+    }
+
+    private val ConnectionState.deviceId
+        get() = when (this) {
+            ConnectionState.Disconnected -> null
+            is ConnectionState.Connecting -> device.id
+            is ConnectionState.Connected -> device.id
+            is ConnectionState.Reconnecting -> device.id
+            is ConnectionState.Failed -> device.id
+        }
 
     fun disconnect() {
         importer.cancel()

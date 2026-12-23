@@ -102,6 +102,9 @@ class ClassicGoPro(description: String) : GoProLanguage {
     private val everywhere: List<Offer>
     private val subModes: Map<GoProMode, GoProSetting>
     override val model: String?
+
+    /** The kind that a mode starts with. Some that the camera describes can only be read. */
+    private val firstKinds: Map<GoProMode, Long>
     private val exclusions: List<Exclusion>
 
     init {
@@ -112,6 +115,10 @@ class ClassicGoPro(description: String) : GoProLanguage {
             fun offers(segment: String, kinds: Map<String, Use>) = described[segment].orEmpty().mapNotNull { setting ->
                 kinds[setting.getString("path_segment")]?.let { Offer(read(setting, it.kind), it.subModes) }
             }
+            firstKinds = root.optJSONArray("camera_mode_map")?.objects().orEmpty()
+                .filter { it.optString("mapping_type") == "read_write" }
+                .mapNotNull { entry -> GoProMode.entries.getOrNull(entry.optInt("mode_value", -1))?.let { it to entry.optLong("sub_mode_value") } }
+                .groupBy({ it.first }, { it.second }).mapValues { (_, kinds) -> kinds.min() }
             settings = kindsOf.mapValues { (mode, kinds) -> offers(mode.segment, kinds) }
             everywhere = offers("audio", audioKinds) + offers("setup", deviceKinds)
             subModes = kindsOf.keys.mapNotNull { mode ->
@@ -134,7 +141,10 @@ class ClassicGoPro(description: String) : GoProLanguage {
     override val statePath = "/gp/gpControl/status"
     override val mediaPath = "/gp/gpMediaList"
     override fun shutterPath(isOn: Boolean) = "/gp/gpControl/command/shutter?p=" + if (isOn) 1 else 0
-    override fun modePath(mode: GoProMode) = "/gp/gpControl/command/mode?p=${mode.ordinal}"
+    /**
+     * Always names the kind as well. Asked only for its burst mode, a HERO7 switches to a TimeWarp video.
+     */
+    override fun modePath(mode: GoProMode) = subModePath(mode, firstKinds[mode] ?: 0)
     override fun subModePath(mode: GoProMode, value: Long) = "/gp/gpControl/command/sub_mode?mode=${mode.ordinal}&sub_mode=$value"
     override fun clockPath(now: LocalDateTime) = "/gp/gpControl/command/setup/date_time?p=" +
         now.run { listOf(year % 100, monthValue, dayOfMonth, hour, minute, second) }.joinToString("") { "%%%02x".format(it) }

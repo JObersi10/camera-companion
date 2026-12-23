@@ -88,6 +88,8 @@ fun SettingsPanel(
     selected: SettingKind,
     onSelect: (SettingKind) -> Unit,
     onChange: (SettingKind, SettingOption) -> Unit,
+    onOpenTimeLapse: () -> Unit,
+    onOpenPanorama: () -> Unit,
 ) {
     val quick = status.settings.filter { status.quickKinds?.contains(it.kind) ?: it.kind.isQuick }
     if (quick.isEmpty()) return
@@ -113,7 +115,7 @@ fun SettingsPanel(
         }
     }
     val mode = quick.firstOrNull { it.kind == SettingKind.ExposureMode }
-    if (isModeOpen && mode != null) ModeSheet(mode, modeControl, status.settings.firstOrNull { it.kind == SettingKind.SubMode }, onChange) { isModeOpen = false }
+    if (isModeOpen && mode != null) ModeSheet(mode, modeControl, status.settings.firstOrNull { it.kind == SettingKind.SubMode }, onChange, onOpenTimeLapse, onOpenPanorama) { isModeOpen = false }
 }
 
 @Composable
@@ -181,6 +183,8 @@ private fun ModeSheet(
     control: CameraSetting?,
     subMode: CameraSetting?,
     onChange: (SettingKind, SettingOption) -> Unit,
+    onOpenTimeLapse: () -> Unit,
+    onOpenPanorama: () -> Unit,
     onClose: () -> Unit,
 ) = ModalBottomSheet(onDismissRequest = onClose) {
     Column(
@@ -208,7 +212,19 @@ private fun ModeSheet(
             if (mode.options.isEmpty()) Button(change) { Text(stringResource(R.string.mode_dial_take)) }
             else QuietButton(change) { Text(stringResource(R.string.mode_dial_give_back)) }
         }
+        // Ways of taking photos that this phone runs, whatever the camera itself can do.
+        Text(stringResource(R.string.mode_from_phone), style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PhoneMode(R.drawable.ic_interval, R.string.time_lapse) { onClose(); onOpenTimeLapse() }
+            PhoneMode(R.drawable.ic_panorama, R.string.panorama) { onClose(); onOpenPanorama() }
+        }
     }
+}
+
+@Composable
+private fun PhoneMode(icon: Int, title: Int, onClick: () -> Unit) = FilledTonalButton(onClick) {
+    Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
+    Text(stringResource(title))
 }
 
 /** All choices at once, with their symbols and full names. */

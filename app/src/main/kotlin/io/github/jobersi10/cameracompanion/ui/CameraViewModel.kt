@@ -167,6 +167,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun searchAgain() = searchRequests.update { it + 1 }
     fun connect(device: CameraDevice) = repository.connect(device)
     fun disconnect() = repository.disconnect()
+    fun forget(camera: CameraDevice) = repository.forget(camera)
 
     private val shutterMode = repository.preferences.shutterMode.stateIn(viewModelScope, SharingStarted.Eagerly, ShutterMode.Click)
     private var shutterRelease: CompletableDeferred<Boolean>? = null
