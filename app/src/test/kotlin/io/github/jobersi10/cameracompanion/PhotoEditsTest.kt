@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import io.github.jobersi10.cameracompanion.media.DeepPhoto
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,5 +111,40 @@ class PhotoEditsTest {
         val random = java.util.Random(4)
         assertEquals(null, levelAngle(FloatArray(480 * 320) { random.nextInt(256).toFloat() }, 480, 320))
         assertEquals(null, levelAngle(FloatArray(480 * 320) { 100f }, 480, 320))
+    }
+
+    /** The same photo twice: as a normal picture, and with 16 bits per colour. */
+    private fun deep(width: Int, height: Int, value: (x: Int, y: Int, color: Int) -> Int): DeepPhoto {
+        val memory = ByteBuffer.allocateDirect(width * height * 6).order(ByteOrder.nativeOrder())
+        for (y in 0 until height) for (x in 0 until width) for (color in 0..2) memory.putShort(value(x, y, color).toShort())
+        memory.rewind()
+        return DeepPhoto(width, height, memory)
+    }
+
+    @Test
+    fun `RAW files are turned, cropped and developed like normal pictures`() {
+        val level = { x: Int, y: Int, color: Int -> (20 + x * 5 + y * 3 + color * 10) }
+        val normal = Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 20) for (x in 0 until 30) normal.setPixel(x, y, Color.rgb(level(x, y, 0), level(x, y, 1), level(x, y, 2)))
+        val raw = deep(30, 20) { x, y, color -> level(x, y, color) * 257 }
+        val edits = listOf(PhotoEdits(), PhotoEdits(exposure = 0.3f, sharpness = 0.5f)) +
+            (0..3).flatMap { listOf(PhotoEdits(turns = it, crop = CropShape.Square, warmth = 0.2f), PhotoEdits(turns = it, angle = 4f, shadows = 0.4f)) }
+        edits.forEach { edit ->
+            val expected = edit.applyTo(normal)
+            val actual = edit.applyTo(raw)
+            assertEquals(edit.toString(), expected.width to expected.height, actual.width to actual.height)
+            // At the very edge, Android mixes in the empty space around a turned picture.
+            for (y in 2 until expected.height - 2) for (x in 2 until expected.width - 2) {
+                assertEquals("$edit at $x, $y", Color.green(expected.getPixel(x, y)).toFloat(), Color.green(actual.getPixel(x, y)).toFloat(), 3f)
+            }
+        }
+    }
+
+    @Test
+    fun `brightened shadows keep shades that a normal picture has lost`() {
+        // All of these are the same dark grey in a normal picture.
+        val raw = deep(16, 1) { x, _, _ -> 10 * 257 + x * 15 }
+        val shades = PhotoEdits(exposure = 1f, shadows = 1f).applyTo(raw).let { picture -> (0 until 16).map { picture.getPixel(it, 0) }.distinct() }
+        assertTrue("${shades.size} shades", shades.size >= 4)
     }
 }

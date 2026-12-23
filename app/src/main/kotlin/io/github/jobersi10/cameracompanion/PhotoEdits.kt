@@ -4,11 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
+import io.github.jobersi10.cameracompanion.media.DeepPhoto
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -16,6 +12,11 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 
 enum class CropShape(val label: String, val ratio: Float) {
     Square("1:1", 1f), Portrait("4:5", 4f / 5), Classic("3:2", 3f / 2), ClassicUpright("2:3", 2f / 3),
@@ -50,14 +51,19 @@ data class PhotoEdits(
 
     fun applyTo(source: Bitmap): Bitmap {
         val shaped = if (hasShape) shape(source) else source
-        return if (hasLook) develop(shaped) else shaped
+        return if (hasLook) develop(BitmapRows(shaped)) else shaped
     }
 
-    /** Turns, straightens and crops. */
-    fun shape(source: Bitmap): Bitmap {
+    /** Works with all shades that the photo holds. Only the result is a normal picture. */
+    fun applyTo(photo: DeepPhoto): Bitmap = develop(DeepRows(photo, placement(photo.width, photo.height)))
+
+    /** How large the result is, and how much the original is enlarged for that. */
+    private class Placement(val width: Int, val height: Int, val scale: Float)
+
+    private fun placement(sourceWidth: Int, sourceHeight: Int): Placement {
         val isSideways = turns % 2 != 0
-        val uprightWidth = if (isSideways) source.height else source.width
-        val uprightHeight = if (isSideways) source.width else source.height
+        val uprightWidth = if (isSideways) sourceHeight else sourceWidth
+        val uprightHeight = if (isSideways) sourceWidth else sourceHeight
         var width = uprightWidth
         var height = uprightHeight
         crop?.let {
@@ -70,19 +76,88 @@ data class PhotoEdits(
             (width * cos(radians) + height * sin(radians)) / uprightWidth,
             (width * sin(radians) + height * cos(radians)) / uprightHeight,
         ).toFloat().coerceAtLeast(1f)
-        val result = Bitmap.createBitmap(max(width, 1), max(height, 1), Bitmap.Config.ARGB_8888)
-        val placement = Matrix().apply {
+        return Placement(max(width, 1), max(height, 1), if (angle == 0f) 1f else scale)
+    }
+
+    /** Turns, straightens and crops. */
+    fun shape(source: Bitmap): Bitmap {
+        val place = placement(source.width, source.height)
+        val result = Bitmap.createBitmap(place.width, place.height, Bitmap.Config.ARGB_8888)
+        val matrix = Matrix().apply {
             postTranslate(-source.width / 2f, -source.height / 2f)
             postRotate(turns * 90f + angle)
-            if (angle != 0f) postScale(scale, scale)
-            postTranslate(width / 2f, height / 2f)
+            postScale(place.scale, place.scale)
+            postTranslate(place.width / 2f, place.height / 2f)
         }
-        Canvas(result).drawBitmap(source, placement, Paint(if (angle != 0f) Paint.FILTER_BITMAP_FLAG else 0))
+        Canvas(result).drawBitmap(source, matrix, Paint(if (angle != 0f) Paint.FILTER_BITMAP_FLAG else 0))
         return result
     }
 
+    /** Where the pixels come from: red, green and blue in turn, from 0 to 255 with everything in between. */
+    private interface Rows {
+        val width: Int
+        val height: Int
+        fun read(top: Int, count: Int): FloatArray
+    }
+
+    private class BitmapRows(private val source: Bitmap) : Rows {
+        override val width = source.width
+        override val height = source.height
+        override fun read(top: Int, count: Int): FloatArray {
+            val colors = IntArray(width * count)
+            source.getPixels(colors, 0, width, 0, top, width, count)
+            val result = FloatArray(colors.size * 3)
+            for (index in colors.indices) {
+                result[index * 3] = (colors[index] shr 16 and 0xff).toFloat()
+                result[index * 3 + 1] = (colors[index] shr 8 and 0xff).toFloat()
+                result[index * 3 + 2] = (colors[index] and 0xff).toFloat()
+            }
+            return result
+        }
+    }
+
+    /** Turns and crops while reading, because a second copy of so large a photo would not fit into memory. */
+    private inner class DeepRows(private val source: DeepPhoto, place: Placement) : Rows {
+        override val width = place.width
+        override val height = place.height
+        private val radians = Math.toRadians((turns * 90 + angle).toDouble())
+        private val across = (cos(radians) / place.scale).toFloat()
+        private val down = (sin(radians) / place.scale).toFloat()
+
+        override fun read(top: Int, count: Int): FloatArray {
+            val result = FloatArray(width * count * 3)
+            var out = 0
+            for (row in top until top + count) for (column in 0 until width) {
+                val x = column + 0.5f - width / 2f
+                val y = row + 0.5f - height / 2f
+                val sourceX = (x * across + y * down + source.width / 2f - 0.5f).coerceIn(0f, source.width - 1f)
+                val sourceY = (y * across - x * down + source.height / 2f - 0.5f).coerceIn(0f, source.height - 1f)
+                if (angle == 0f) {
+                    val index = (sourceY.roundToInt() * source.width + sourceX.roundToInt()) * 3
+                    for (color in 0..2) result[out++] = at(index + color)
+                    continue
+                }
+                val left = sourceX.toInt().coerceAtMost(max(source.width - 2, 0))
+                val above = sourceY.toInt().coerceAtMost(max(source.height - 2, 0))
+                val u = sourceX - left
+                val v = sourceY - above
+                val index = (above * source.width + left) * 3
+                val right = if (source.width > 1) 3 else 0
+                val below = if (source.height > 1) source.width * 3 else 0
+                for (color in 0..2) {
+                    val first = at(index + color) * (1 - u) + at(index + right + color) * u
+                    val second = at(index + below + color) * (1 - u) + at(index + below + right + color) * u
+                    result[out++] = first * (1 - v) + second * v
+                }
+            }
+            return result
+        }
+
+        private fun at(index: Int) = (source.pixels.get(index).toInt() and 0xffff) * (255f / 65535f)
+    }
+
     /** Changes light, colour and detail. Works in strips, so that full-size photos fit into memory. */
-    private fun develop(source: Bitmap): Bitmap {
+    private fun develop(source: Rows): Bitmap {
         val width = source.width
         val height = source.height
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -98,8 +173,7 @@ data class PhotoEdits(
                             // One row more on each side, which sharpening looks at.
                             val above = if (top > 0) 1 else 0
                             val below = if (top + rows < height) 1 else 0
-                            val input = IntArray(width * (rows + above + below))
-                            source.getPixels(input, 0, width, 0, top - above, width, rows + above + below)
+                            val input = source.read(top - above, rows + above + below)
                             Triple(top, rows, look.develop(input, width, rows, above, below, top))
                         }
                     }.awaitAll().forEach { (top, rows, output) -> result.setPixels(output, 0, width, 0, top, width, rows) }
@@ -111,7 +185,7 @@ data class PhotoEdits(
 
     private class Look(private val edits: PhotoEdits, width: Int, height: Int) {
         /** The new brightness for every old one. Colours follow in proportion, which keeps their hue. */
-        private val tone = FloatArray(256) { edits.tone(it / 255f) * 255f }
+        private val tone = FloatArray(TONES + 1) { edits.tone(it / TONES.toFloat()) * 255f }
         private val red = 1 + edits.warmth * 0.18f + edits.tint * 0.06f
         private val green = 1 - edits.tint * 0.12f
         private val blue = 1 - edits.warmth * 0.18f + edits.tint * 0.06f
@@ -119,22 +193,22 @@ data class PhotoEdits(
         private val centerY = height / 2f
         private val reach = centerX * centerX + centerY * centerY
 
-        fun develop(input: IntArray, width: Int, rows: Int, above: Int, below: Int, top: Int): IntArray {
+        fun develop(input: FloatArray, width: Int, rows: Int, above: Int, below: Int, top: Int): IntArray {
             val output = IntArray(width * rows)
             val amount = edits.sharpness * 1.2f
+            fun lumaAt(index: Int) = luma(input[index * 3], input[index * 3 + 1], input[index * 3 + 2])
             for (row in 0 until rows) for (column in 0 until width) {
                 val index = (row + above) * width + column
-                val color = input[index]
-                var r = (color shr 16 and 0xff).toFloat()
-                var g = (color shr 8 and 0xff).toFloat()
-                var b = (color and 0xff).toFloat()
+                var r = input[index * 3]
+                var g = input[index * 3 + 1]
+                var b = input[index * 3 + 2]
                 val before = luma(r, g, b)
                 if (amount > 0) {
                     val left = if (column > 0) index - 1 else index
                     val right = if (column < width - 1) index + 1 else index
                     val up = if (row + above > 0) index - width else index
                     val down = if (row + 1 < rows + below) index + width else index
-                    val around = (luma(input[left]) + luma(input[right]) + luma(input[up]) + luma(input[down])) / 4
+                    val around = (lumaAt(left) + lumaAt(right) + lumaAt(up) + lumaAt(down)) / 4
                     // Limited, so that hard edges get no glowing outlines.
                     val detail = ((before - around) * amount).coerceIn(-24f, 24f)
                     r += detail
@@ -145,8 +219,8 @@ data class PhotoEdits(
                 g *= green
                 b *= blue
                 val light = luma(r, g, b).coerceIn(0f, 255f)
-                val gain = if (light < 1f) 1f else toneAt(light) / light
-                val lift = if (light < 1f) tone[0] else 0f
+                val gain = if (light < 0.25f) 1f else toneAt(light) / light
+                val lift = if (light < 0.25f) tone[0] else 0f
                 r = r * gain + lift
                 g = g * gain + lift
                 b = b * gain + lift
@@ -154,7 +228,7 @@ data class PhotoEdits(
                 val high = max(r, max(g, b))
                 val spread = if (high <= 0f) 0f else (high - min(r, min(g, b))) / high
                 // Vibrance helps dull colours most and leaves strong ones alone.
-                val color2 = (1 + edits.saturation) * (1 + edits.vibrance * (1 - spread.coerceIn(0f, 1f)) * 0.8f)
+                val color = (1 + edits.saturation) * (1 + edits.vibrance * (1 - spread.coerceIn(0f, 1f)) * 0.8f)
                 var shade = 1f
                 if (edits.vignette > 0) {
                     val x = column - centerX
@@ -162,22 +236,21 @@ data class PhotoEdits(
                     val distance = (x * x + y * y) / reach
                     shade = 1 - edits.vignette * 0.75f * distance * distance
                 }
-                output[row * width + column] = (color and 0xff000000.toInt()) or
-                    (byte((after + (r - after) * color2) * shade) shl 16) or
-                    (byte((after + (g - after) * color2) * shade) shl 8) or
-                    byte((after + (b - after) * color2) * shade)
+                output[row * width + column] = 0xff000000.toInt() or
+                    (byte((after + (r - after) * color) * shade) shl 16) or
+                    (byte((after + (g - after) * color) * shade) shl 8) or
+                    byte((after + (b - after) * color) * shade)
             }
             return output
         }
 
         private fun toneAt(light: Float): Float {
-            val below = light.toInt().coerceIn(0, 254)
-            return tone[below] + (tone[below + 1] - tone[below]) * (light - below)
+            val place = light * (TONES / 255f)
+            val below = place.toInt().coerceIn(0, TONES - 1)
+            return tone[below] + (tone[below + 1] - tone[below]) * (place - below)
         }
 
         private fun byte(value: Float) = value.roundToInt().coerceIn(0, 255)
-        private fun luma(color: Int) =
-            luma((color shr 16 and 0xff).toFloat(), (color shr 8 and 0xff).toFloat(), (color and 0xff).toFloat())
         private fun luma(r: Float, g: Float, b: Float) = r * 0.2126f + g * 0.7152f + b * 0.0722f
     }
 
@@ -210,6 +283,7 @@ data class PhotoEdits(
         const val MAX_STOPS = 2f
         const val MAX_ANGLE = 15f
         private const val STRIP_ROWS = 128
+        private const val TONES = 1024
         private const val SHOULDER = 0.75f
 
         /** Suggests light and colour from [pixels], ignoring the most extreme one percent. */

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.media.DeepDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.media.copyPhotoDetails
 import java.io.File
@@ -92,15 +93,17 @@ suspend fun exportJpeg(context: Context, photo: Uri, name: String?): Uri? =
 private const val TAG = "JpegExport"
 
 private suspend fun writeJpeg(context: Context, photo: Uri, name: String, edits: PhotoEdits): File? {
-    val original = PhotoDecoder.decode(context, photo, PhotoDecoder.FULL_SIZE) ?: return null
+    // An untouched copy looks best the way the camera made it. Edits start from everything the file holds.
+    val developed = if (edits.isUnchanged) null else DeepDecoder.full(context, photo) { edits.applyTo(it) }
+    val bitmap = developed ?: PhotoDecoder.decode(context, photo, PhotoDecoder.FULL_SIZE) ?: return null
     return withContext(Dispatchers.IO) {
         try {
-            val bitmap = if (edits.isUnchanged) original else edits.applyTo(original)
+            val edited = if (developed != null || edits.isUnchanged) bitmap else edits.applyTo(bitmap)
             val folder = File(context.cacheDir, "shared")
             folder.deleteRecursively()
             folder.mkdirs()
             val file = File(folder, "$name.jpg")
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            file.outputStream().use { edited.compress(Bitmap.CompressFormat.JPEG, 95, it) }
             copyPhotoDetails(context, photo, file)
             file
         } catch (error: IOException) {

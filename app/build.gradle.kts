@@ -54,6 +54,7 @@ dependencies {
     implementation(project(":camera-gopro"))
     implementation(project(":gimbal-dji"))
     implementation(project(":gestures"))
+    implementation(project(":tracking"))
     implementation(project(":media"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

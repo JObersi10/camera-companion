@@ -8,6 +8,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.net.Network
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.DatagramPacket
@@ -31,6 +32,12 @@ internal class PreviewStream(network: Network) : AutoCloseable {
     private var lastGreetingMillis = 0L
     private var silentSeconds = 0
 
+    /** Counted for the log, which then tells whether the camera, the radio or the phone is slow. */
+    private var packets = 0
+    private var pictures = 0
+    private var decoded = 0
+    private var countedSinceMillis = 0L
+
     /** Hands every decoded picture to [onJpeg] until it returns false. Throws when nothing arrives any more. */
     fun run(onJpeg: (ByteArray) -> Boolean) {
         var isWanted = true
@@ -42,6 +49,7 @@ internal class PreviewStream(network: Network) : AutoCloseable {
                 packet.length = packet.data.size
                 socket.receive(packet)
                 silentSeconds = 0
+                packets++
                 stream.add(packet.data, packet.length)
             } catch (_: SocketTimeoutException) {
                 if (++silentSeconds >= MAX_SILENT_SECONDS) throw IOException("The preview stopped")
@@ -55,11 +63,22 @@ internal class PreviewStream(network: Network) : AutoCloseable {
         val now = System.nanoTime() / 1_000_000
         if (lastGreetingMillis != 0L && now - lastGreetingMillis < GREETING_MILLIS) return
         lastGreetingMillis = now
+        if (now - countedSinceMillis >= COUNT_MILLIS) {
+            if (countedSinceMillis != 0L) {
+                val seconds = (now - countedSinceMillis) / 1000f
+                Log.i("GoPro", "Preview: %.0f packets, %.0f pictures, %.0f shown a second".format(packets / seconds, pictures / seconds, decoded / seconds))
+            }
+            countedSinceMillis = now
+            packets = 0
+            pictures = 0
+            decoded = 0
+        }
         val text = "_GPHD_:0:0:2:0.000000\n".toByteArray()
         socket.send(DatagramPacket(text, text.size, InetAddress.getByAddress(byteArrayOf(10, 5, 5, 9)), PREVIEW_PORT))
     }
 
     private fun decode(picture: ByteArray, onJpeg: (ByteArray) -> Boolean): Boolean {
+        pictures++
         val codec = decoder ?: start(picture) ?: return true
         codec.dequeueInputBuffer(WAIT_MICROS).takeIf { it >= 0 }?.let { index ->
             val buffer = codec.getInputBuffer(index)!!
@@ -79,6 +98,7 @@ internal class PreviewStream(network: Network) : AutoCloseable {
         }
         if (newest < 0) return true
         val jpeg = codec.getOutputImage(newest)?.toJpeg()
+        decoded++
         codec.releaseOutputBuffer(newest, false)
         return jpeg == null || onJpeg(jpeg)
     }
@@ -106,6 +126,7 @@ internal class PreviewStream(network: Network) : AutoCloseable {
     private companion object {
         const val GREETING_MILLIS = 2_500L
         const val WAIT_MICROS = 10_000L
+        const val COUNT_MILLIS = 10_000L
         const val MAX_SILENT_SECONDS = 8
     }
 }

@@ -41,10 +41,23 @@ FetchContent_Declare(libheif
     URL_HASH SHA256=f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475)
 FetchContent_MakeAvailable(libheif)
 
-add_library(companion_media SHARED heif_jni.cpp)
+# LibRaw has no build files for CMake. The files ending in _ph only exist for smaller builds.
+FetchContent_Declare(libraw
+    URL https://github.com/LibRaw/LibRaw/archive/refs/tags/0.22.3.tar.gz
+    URL_HASH SHA256=7edf96c5b70cff88980a02ab0fc8af125cb6a4a377985573c654439d9d02355c)
+FetchContent_MakeAvailable(libraw)
+file(GLOB libraw_sources "${libraw_SOURCE_DIR}/src/*/*.cpp" "${libraw_SOURCE_DIR}/src/libraw_*.cpp")
+list(FILTER libraw_sources EXCLUDE REGEX "_ph\\.cpp$")
+add_library(raw STATIC ${libraw_sources})
+target_include_directories(raw PUBLIC "${libraw_SOURCE_DIR}")
+target_compile_definitions(raw PUBLIC NO_JASPER NO_LCMS NO_JPEG LIBRAW_NODLL)
+target_compile_options(raw PRIVATE -w -O2 -fexceptions -frtti)
+set_target_properties(raw PROPERTIES CXX_STANDARD 17)
+
+add_library(companion_media SHARED media_jni.cpp raw_photo.cpp)
 target_include_directories(companion_media PRIVATE
     "${libheif_SOURCE_DIR}/libheif/api" "${libheif_BINARY_DIR}")
 target_compile_definitions(companion_media PRIVATE LIBHEIF_STATIC_BUILD)
-target_link_libraries(companion_media PRIVATE heif de265 jnigraphics log)
+target_link_libraries(companion_media PRIVATE heif de265 raw jnigraphics log)
 target_link_options(companion_media PRIVATE
     "LINKER:--gc-sections" "LINKER:--exclude-libs,ALL" "LINKER:-z,max-page-size=16384")

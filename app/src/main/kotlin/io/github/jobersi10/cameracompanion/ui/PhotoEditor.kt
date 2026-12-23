@@ -67,6 +67,8 @@ import io.github.jobersi10.cameracompanion.CropShape
 import io.github.jobersi10.cameracompanion.PhotoEdits
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.levelAngle
+import io.github.jobersi10.cameracompanion.media.DeepDecoder
+import io.github.jobersi10.cameracompanion.media.DeepPhoto
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.saveEditedCopy
 import io.github.jobersi10.cameracompanion.saveJpegTo
@@ -79,6 +81,11 @@ import kotlinx.coroutines.withContext
 
 private const val PREVIEW_SIZE = 1200
 
+/** A photo in the size of the screen. [deep] holds more shades than [picture], if its file does. */
+private class Editable(val picture: Bitmap, val deep: DeepPhoto?) {
+    fun with(edits: PhotoEdits): Bitmap = if (deep != null) edits.applyTo(deep) else edits.applyTo(picture)
+}
+
 /** Changes are previewed instantly and only applied to the full-size photo when saving a copy. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +94,12 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var edits by remember { mutableStateOf(PhotoEdits()) }
     var isSaving by remember { mutableStateOf(false) }
-    val photo by produceState<Bitmap?>(null, uri) { value = PhotoDecoder.decode(context, uri, PREVIEW_SIZE) }
+    val photo by produceState<Editable?>(null, uri) {
+        value = PhotoDecoder.decode(context, uri, PREVIEW_SIZE)?.let { Editable(it, null) }
+        // Developing a RAW file takes a second, so the camera's own picture is shown until then.
+        val deep = DeepDecoder.preview(context, uri, PREVIEW_SIZE) ?: return@produceState
+        value = withContext(Dispatchers.Default) { Editable(PhotoEdits().applyTo(deep), deep) }
+    }
     BackHandler(enabled = !isSaving, onBack = onClose)
 
     val save = {
@@ -116,7 +128,12 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.edit)) },
+                title = {
+                    Column {
+                        Text(stringResource(R.string.edit))
+                        if (photo?.deep != null) Text(stringResource(R.string.edit_deep), style = MaterialTheme.typography.labelMedium)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClose, enabled = !isSaving) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
                 },
@@ -139,12 +156,12 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
             } else if (maxWidth > maxHeight) {
                 Row {
                     Preview(current, edits, Modifier.weight(1f).fillMaxHeight())
-                    EditControls(current, edits, { edits = it }, Modifier.width(320.dp).fillMaxHeight())
+                    EditControls(current.picture, edits, { edits = it }, Modifier.width(320.dp).fillMaxHeight())
                 }
             } else {
                 Column {
                     Preview(current, edits, Modifier.weight(1f).fillMaxWidth())
-                    EditControls(current, edits, { edits = it }, Modifier.fillMaxWidth())
+                    EditControls(current.picture, edits, { edits = it }, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -153,16 +170,17 @@ fun PhotoEditor(uri: Uri, name: String?, onClose: () -> Unit) {
 
 /** Shows the edited picture. Holding a finger on it shows the original for comparison. */
 @Composable
-private fun Preview(photo: Bitmap, edits: PhotoEdits, modifier: Modifier) {
+private fun Preview(photo: Editable, edits: PhotoEdits, modifier: Modifier) {
     var isComparing by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(edits)
-    var shown by remember(photo) { mutableStateOf(photo) }
+    // Keeps the edited picture while the developed RAW file replaces the first preview.
+    var shown by remember { mutableStateOf(photo.picture) }
     LaunchedEffect(photo) {
         // Only the newest slider position is worth drawing, so positions in between are skipped.
-        snapshotFlow { latest }.conflate().collect { wanted -> shown = withContext(Dispatchers.Default) { wanted.applyTo(photo) } }
+        snapshotFlow { latest }.conflate().collect { wanted -> shown = withContext(Dispatchers.Default) { photo.with(wanted) } }
     }
     val before = remember(photo, edits.turns, edits.angle, edits.crop) {
-        PhotoEdits(turns = edits.turns, angle = edits.angle, crop = edits.crop).applyTo(photo).asImageBitmap()
+        PhotoEdits(turns = edits.turns, angle = edits.angle, crop = edits.crop).applyTo(photo.picture).asImageBitmap()
     }
     val after = remember(shown) { shown.asImageBitmap() }
     Box(

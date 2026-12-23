@@ -44,6 +44,9 @@ fun colorGroup(red: Int, green: Int, blue: Int): Byte {
     return ((sixth * 2 + 12).toInt() % 12).toByte()
 }
 
+/** What a neural network took for the subject. [certainty] runs from 0 to 1. */
+data class SeenSubject(val box: FocusBox, val certainty: Float)
+
 /**
  * Follows whatever the user chose by how it looks, without help from the camera's autofocus.
  *
@@ -124,6 +127,24 @@ class VisualTracker {
 
     private var face: Face? = null
 
+    private fun believe(picture: TrackingPicture, current: Target, seen: SeenSubject?): Match? {
+        if (seen == null || seen.certainty < BELIEVABLE) return null
+        val place = Target(
+            seen.box.centerX * picture.width, seen.box.centerY * picture.height,
+            (seen.box.width * picture.width).coerceAtLeast(MIN_SIZE), (seen.box.height * picture.height).coerceAtLeast(MIN_SIZE),
+        )
+        if (visibleShare(picture, place) < 0.3f) return null
+        // While the subject is hidden, the network tends to settle for whatever stands in front of it.
+        val needed = if (isLost) 0.6f else if (seen.certainty > CERTAIN) 0.2f else 0.45f
+        if (colorMatch(picture, place) < usualColorMatch * needed) return null
+        // Its shape may change too, for example when somebody sits down.
+        val width = current.width + (place.width - current.width) * 0.3f
+        val scale = place.height / current.height
+        current.width = width / (1 + (scale - 1) * 0.5f)
+        blurredFrames = 0
+        return Match(place.x, place.y, scale, if (seen.certainty > CERTAIN) VERY_SURE + 1 else SURE)
+    }
+
     private fun learnFace(picture: TrackingPicture, current: Target, faces: List<FocusBox>) {
         val inside = faces.singleOrNull {
             abs(it.centerX * picture.width - current.x) < current.width / 2 && abs(it.centerY * picture.height - current.y) < current.height / 2
@@ -165,11 +186,12 @@ class VisualTracker {
 
     /**
      * Null while the subject cannot be recognised. It is found again wherever it reappears. [faces] are
-     * those the camera reports, and help with people.
+     * those the camera reports, and help with people. [seen] comes from a neural network, which copes better
+     * with turning and shapes that change. It wins unless it is unsure or the colours speak against it.
      */
-    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList()): FocusBox? {
+    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList(), seen: SeenSubject? = null): FocusBox? {
         val current = target ?: return null
-        val found = if (isLost) returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)
+        val found = believe(picture, current, seen) ?: if (isLost) returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)
         else follow(picture, current) ?: returnByFace(picture, current, faces)
         val wasLost = isLost
         isLost = found == null
@@ -451,6 +473,9 @@ class VisualTracker {
     }
 
     private companion object {
+        /** Below this, the network looks at nothing in particular. */
+        const val BELIEVABLE = 0.3f
+        const val CERTAIN = 0.6f
         const val SIDE = 64
         const val AREA = SIDE * SIDE
         const val GOAL_WIDTH = 2f

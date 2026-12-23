@@ -51,7 +51,7 @@ object PhotoDecoder {
         return decodeEncoded(channel.readRange(0, size.toInt()), maxSize)
     }
 
-    private fun decodeArw(channel: FileChannel, previews: ArwPreviews, maxSize: Int): Bitmap? {
+    internal fun decodeArw(channel: FileChannel, previews: ArwPreviews, maxSize: Int): Bitmap? {
         var data = ByteArray(0)
         for (jpeg in previews.jpegs) {
             data = channel.readRange(jpeg.offset, jpeg.length)
@@ -93,14 +93,15 @@ object PhotoDecoder {
         return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
     }
 
-    private fun FileChannel.readRange(offset: Long, length: Int): ByteArray {
-        val buffer = ByteBuffer.allocate(length)
-        while (buffer.hasRemaining()) {
-            if (read(buffer, offset + buffer.position()) < 0) throw EOFException()
-        }
-        return buffer.array()
-    }
-
     private const val MAX_FILE_BYTES = 256L * 1024 * 1024
     private const val MAX_DRAWABLE_BYTES = 100 * 1024 * 1024
+}
+
+/** Reads exactly this part of the file. */
+internal fun FileChannel.readRange(offset: Long, length: Int): ByteArray {
+    val buffer = ByteBuffer.allocate(length)
+    while (buffer.hasRemaining()) {
+        if (read(buffer, offset + buffer.position()) < 0) throw EOFException()
+    }
+    return buffer.array()
 }

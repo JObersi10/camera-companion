@@ -96,6 +96,9 @@ data class CameraSetting(val kind: SettingKind, val current: SettingOption, val 
 
 enum class FocusState { Idle, Searching, Focused, Failed }
 
+/** Cameras warn about heat, but do not tell degrees. When they are too hot, they switch off. */
+enum class Heat { Fine, Warm, TooHot }
+
 data class CameraStatus(
     val settings: List<CameraSetting> = emptyList(),
     val batteryPercent: Int? = null,
@@ -105,6 +108,8 @@ data class CameraStatus(
     val isRecording: Boolean = false,
     /** How long the recording has been going on, if the camera says so. */
     val recordingSeconds: Int? = null,
+    /** Null when the camera does not say. */
+    val heat: Heat? = null,
     val canTouchFocus: Boolean = false,
     /** Null when the camera does not say. */
     val isCardReady: Boolean? = null,

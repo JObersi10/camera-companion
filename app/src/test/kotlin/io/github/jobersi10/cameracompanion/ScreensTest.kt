@@ -52,6 +52,7 @@ import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
+import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.LutSlot
@@ -824,7 +825,7 @@ private class ScriptedClient : CameraClient {
                 setting(SettingKind.FocusMode, 2L to "AF-S"),
                 CameraSetting(SettingKind.DriveMode, drives[1], drives),
             ),
-            batteryPercent = 64, photosLeft = 812, focus = FocusState.Focused, canTouchFocus = true, isCardReady = true,
+            batteryPercent = 64, photosLeft = 812, focus = FocusState.Focused, canTouchFocus = true, isCardReady = true, heat = Heat.Warm,
             luts = LutStatus(
                 listOf(LutSlot(1, false, "s709", 1), LutSlot(1, true, "My look", 0x101), LutSlot(2, true, null, null)),
                 current = 1, canImport = true, canSelect = true,

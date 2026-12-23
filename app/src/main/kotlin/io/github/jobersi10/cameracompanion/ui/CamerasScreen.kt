@@ -265,7 +265,7 @@ private fun CameraPicture(device: CameraDevice, model: String) {
         Box(
             Modifier.size(104.dp)
                 // A cut-out picture stands on its own, everything else gets the shape.
-                .then(if (photo?.isCutOut == true) Modifier else Modifier.clip(picture).background(MaterialTheme.colorScheme.primary))
+                .then(if (photo?.isCutOut == true || (photo == null && device.isGoPro)) Modifier else Modifier.clip(picture).background(MaterialTheme.colorScheme.primary))
                 .clickable(onClickLabel = stringResource(R.string.camera_picture_change), role = Role.Button) {
                     if (file.exists()) isMenuOpen = true else pick()
                 },
@@ -274,6 +274,9 @@ private fun CameraPicture(device: CameraDevice, model: String) {
             val own = photo
             if (own != null) {
                 Image(own.asImageBitmap(), stringResource(R.string.camera_picture), Modifier.fillMaxSize(), contentScale = if (own.isCutOut) ContentScale.Fit else ContentScale.Crop)
+            } else if (device.isGoPro) {
+                // GoPro has no open catalogue of pictures like Sony does.
+                Image(painterResource(R.drawable.action_camera), stringResource(R.string.camera_picture), Modifier.fillMaxSize())
             } else {
                 Icon(
                     painterResource(R.drawable.ic_camera_drawing), stringResource(R.string.camera_picture),

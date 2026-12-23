@@ -515,4 +515,8 @@
     <string name="setup_gopro_body">These settings are changed in %1$s straight away.</string>
     <string name="setup_gopro_connect">Connect to %1$s first. A GoPro is set up over its own Wi-Fi.</string>
     <string name="focus_hint_only">Tap to focus.</string>
+    <string name="edit_deep">With all shades of the RAW or HIF file</string>
+    <string name="heat_fine">Temperature is fine</string>
+    <string name="heat_warm">Getting hot</string>
+    <string name="heat_too_hot">Too hot</string>
 </resources>

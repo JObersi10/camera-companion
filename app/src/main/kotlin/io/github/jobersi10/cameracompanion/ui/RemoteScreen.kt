@@ -103,6 +103,7 @@ import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
 import io.github.jobersi10.cameracompanion.core.SettingKind
@@ -193,11 +194,22 @@ private fun StatusText(status: CameraStatus) = Row(
             StatusItem(R.drawable.ic_card, it.toString(), stringResource(R.string.photos_left, it))
         }
     }
+    status.heat?.let { heat ->
+        val (color, text) = when (heat) {
+            Heat.Fine -> LocalContentColor.current to R.string.heat_fine
+            Heat.Warm -> HeatOrange to R.string.heat_warm
+            Heat.TooHot -> MaterialTheme.colorScheme.error to R.string.heat_too_hot
+        }
+        // While all is well, the picture alone is enough.
+        StatusItem(R.drawable.ic_heat, if (heat == Heat.Fine) "" else stringResource(text), stringResource(text), color)
+    }
     status.batteryPercent?.let {
         val color = if (it <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
         StatusItem(R.drawable.ic_battery, stringResource(R.string.battery, it), stringResource(R.string.battery_description, it), color)
     }
 }
+
+private val HeatOrange = Color(0xffffa726)
 
 private val CameraStatus.isMovie
     get() = settings.firstOrNull { it.kind == SettingKind.ExposureMode }?.current?.symbol in
@@ -210,7 +222,7 @@ private fun StatusItem(icon: Int, text: String, description: String = text, colo
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(painterResource(icon), null, Modifier.size(18.dp), tint = color)
-    Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+    if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelLarge, color = color)
 }
 
 @Composable

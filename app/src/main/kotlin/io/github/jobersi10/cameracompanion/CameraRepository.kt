@@ -26,6 +26,7 @@ import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
 import io.github.jobersi10.cameracompanion.sony.SonyCameraSetup
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
+import io.github.jobersi10.cameracompanion.tracking.SubjectFinder
 import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
@@ -80,6 +81,7 @@ class CameraRepository(
     }
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
     fun createHandFinder(): (Bitmap) -> List<OpenHand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
+    fun createSubjectFinder() = SubjectFinder(context)
     val gimbal: Gimbal = testGimbal ?: DjiGimbal(context, scope)
     val gpsLink = SonyLocationLink(context)
     private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice, preferences.importSize) {

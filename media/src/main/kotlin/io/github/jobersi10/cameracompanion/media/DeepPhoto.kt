@@ -1,0 +1,94 @@
+package io.github.jobersi10.cameracompanion.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import java.io.FileInputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.ShortBuffer
+import java.nio.channels.FileChannel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * An upright photo with 16 bits per colour, where a normal picture has 8. Shadows and skies hold many more
+ * shades that way, which show up when they are brightened. [memory] holds red, green and blue in turn.
+ */
+class DeepPhoto(val width: Int, val height: Int, private val memory: ByteBuffer) {
+    val pixels: ShortBuffer = memory.order(ByteOrder.nativeOrder()).asShortBuffer()
+
+    /** Only for memory that the decoder took. The photo must not be used any more. */
+    internal fun release() = DeepNative.free(memory)
+
+    /** In memory that Java cleans up by itself. */
+    internal fun detached(): DeepPhoto {
+        val copy = ByteBuffer.allocateDirect(memory.capacity()).order(ByteOrder.nativeOrder())
+        copy.put(memory.duplicate().apply { rewind() }).rewind()
+        return DeepPhoto(width, height, copy)
+    }
+}
+
+/** Opens Sony's RAW and HIF files with everything that is in them. */
+object DeepDecoder {
+    /** Null for files that hold no more than a normal picture, and for those that cannot be read. */
+    suspend fun preview(context: Context, uri: Uri, maxSize: Int): DeepPhoto? = decode(context, uri, maxSize) { it.detached() }
+
+    /** Lends the photo in full size to [use]. It takes 160 MB, which are given back straight afterwards. */
+    suspend fun <T> full(context: Context, uri: Uri, use: (DeepPhoto) -> T): T? = decode(context, uri, PhotoDecoder.FULL_SIZE, use)
+
+    private suspend fun <T> decode(context: Context, uri: Uri, maxSize: Int, use: (DeepPhoto) -> T): T? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { file ->
+                FileInputStream(file.fileDescriptor).channel.use { open(file, it, maxSize) }
+            }?.let { photo ->
+                try {
+                    use(photo)
+                } finally {
+                    photo.release()
+                }
+            }
+        } catch (error: IOException) {
+            Log.w(TAG, "Not readable", error)
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+    }
+
+    private fun open(file: ParcelFileDescriptor, channel: FileChannel, maxSize: Int): DeepPhoto? {
+        val previews = findArwPreviews(channel.size()) { offset, length -> channel.readRange(offset, length) }
+        if (previews != null && previews.jpegs.isNotEmpty()) {
+            val faults = findLensFaults(channel.size()) { offset, length -> channel.readRange(offset, length) }
+            // Middle size, which says enough about brightness and colour.
+            val look = PhotoDecoder.decodeArw(channel, previews, LOOK_SIZE)
+            return DeepNative.raw(file.fd, maxSize, faults.distortion, faults.red, faults.blue, look)
+        }
+        if (channel.size() !in 12..MAX_HEIF_BYTES) return null
+        val start = channel.readRange(4, 4)
+        if (String(start, Charsets.US_ASCII) != "ftyp") return null
+        return DeepNative.heif(channel.readRange(0, channel.size().toInt()), maxSize)
+    }
+
+    private const val TAG = "DeepDecoder"
+    private const val LOOK_SIZE = 1000
+    private const val MAX_HEIF_BYTES = 256L * 1024 * 1024
+}
+
+/** The parts in C++. Loaded only once such a file is opened. */
+internal object DeepNative {
+    init {
+        System.loadLibrary("companion_media")
+    }
+
+    external fun heif(data: ByteArray, maxSize: Int): DeepPhoto?
+
+    /** [look] is the camera's own picture, whose brightness and colours the RAW file takes on. */
+    external fun raw(file: Int, maxSize: Int, distortion: IntArray, red: IntArray, blue: IntArray, look: Bitmap?): DeepPhoto?
+    external fun free(memory: ByteBuffer)
+}

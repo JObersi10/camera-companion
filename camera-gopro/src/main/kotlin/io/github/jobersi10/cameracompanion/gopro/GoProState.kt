@@ -2,12 +2,13 @@ package io.github.jobersi10.cameracompanion.gopro
 
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
+import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import java.io.IOException
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
 
 /** What the camera answers when asked for its state: numbered facts, and numbered settings. */
 class GoProState(private val facts: Map<Int, Long>, val settings: Map<Int, Long>) {
@@ -27,6 +28,7 @@ class GoProState(private val facts: Map<Int, Long>, val settings: Map<Int, Long>
         batteryPercent = facts[70]?.toInt()?.takeIf { it in 0..100 && facts[1] != 0L },
         photosLeft = facts[34]?.toInt()?.takeIf { it >= 0 },
         videoSecondsLeft = facts[35]?.toInt()?.takeIf { it >= 0 },
+        heat = facts[6]?.let { if (it == 0L) Heat.Fine else Heat.TooHot },
         isRecording = isRecording,
         recordingSeconds = facts[13]?.toInt()?.takeIf { isRecording },
         isCardReady = facts[33]?.let { it == 0L },

@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion.sony.protocol
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.FocusState
+import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.lookNumbers
@@ -20,6 +21,8 @@ internal object Property {
     const val FOCUS_INDICATION = 0xd213
     const val BATTERY_PERCENT = 0xd218
     const val RECORDING_STATE = 0xd21d
+    const val HEAT = 0xd251
+    const val RECORDING_SECONDS = 0xd261
     const val ISO = 0xd21e
     const val PHOTOS_LEFT = 0xd249
     const val VIDEO_SECONDS_LEFT = 0xd24a
@@ -115,7 +118,9 @@ internal fun Map<Int, SonyProperty>.toStatus(lookNames: Map<Long, String> = empt
         5 -> FocusState.Searching
         else -> FocusState.Idle
     },
+    heat = number(Property.HEAT)?.let { Heat.entries.getOrNull((it and 0xff).toInt()) },
     isRecording = number(Property.RECORDING_STATE) == 1L,
+    recordingSeconds = number(Property.RECORDING_SECONDS)?.takeIf { number(Property.RECORDING_STATE) == 1L && it in 0 until NO_LIMIT }?.toInt(),
     canTouchFocus = isAvailable(Property.TOUCH_FOCUS_AVAILABLE) == true,
     isCardReady = isAvailable(Property.CARD_LIST_AVAILABLE),
 )

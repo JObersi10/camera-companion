@@ -437,6 +437,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     @Volatile
     private var mustStopLooking = false
     private val visualTracker = VisualTracker()
+    private val subjectFinder by lazy { repository.createSubjectFinder() }
 
     private fun forgetSubject() {
         newChoice = null
@@ -550,7 +551,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (choice == null && !visualTracker.isActive) return null
         val small = picture.forTracking()
         val faces = boxes.filter { it.kind == BoxKind.Face }
-        if (choice == null) return visualTracker.update(small, faces)
+        if (choice == null) {
+            val seen = subjectFinder.find(picture)
+            val found = visualTracker.update(small, faces, seen)
+            // The two keep each other on course: the network searches on where the other one found the subject.
+            if (found != null && (seen == null || !found.isNear(seen.box))) subjectFinder.moveTo(picture, found)
+            return found
+        }
         newChoice = null
         // A face or subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
@@ -561,8 +568,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         } else {
             visualTracker.start(small, choice.x, choice.y, DEFAULT_SUBJECT * small.height / small.width, DEFAULT_SUBJECT)
         }
-        return visualTracker.update(small, faces)
+        return visualTracker.update(small, faces)?.also { subjectFinder.start(picture, it) }
     }
+
+    private fun FocusBox.isNear(other: FocusBox) =
+        abs(centerX - other.centerX) < width / 4 && abs(centerY - other.centerY) < height / 4
 
     /** Small enough to track within a few milliseconds. */
     private fun Bitmap.forTracking(): TrackingPicture {
