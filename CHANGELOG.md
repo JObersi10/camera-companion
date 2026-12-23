@@ -21,7 +21,15 @@ What changed for people who use the app. Technical details are in the
 - Somebody who left the picture is searched, somebody lost in the middle is waited for
 - Following measures by the background how late the picture is and how far the gimbal turns, and then centres faster
 - While following, the camera focuses on the subject again when it focused on something else
-- Slow, normal and fast differ in how eagerly the gimbal follows, not only in the highest speed
+- Somebody on a poster no longer passes for the one who was lost, because nobody alive stands that still. It also learns from a tap on the right person
+- The gimbal no longer swings after the picture stuttered
+- A raised hand works at the first try, also when the face alone is hard to make out
+- While following, the camera is only told to focus once everybody is still, so that it no longer focuses on the wall beside them
+- A tap to focus is no longer overruled at once, and is tried once more if the camera could not focus
+- The gimbal leaves somebody alone who only talks or sways, with more room the larger the head is in the picture
+- Whoever keeps turning round is no longer passed, and somebody who ducks and comes up again no longer rocks the picture
+- Following notices when the lens is zoomed, from the picture, the size of the head, and the focal length if the camera says it
+- Slow follows smoothly with soft starts and stops, fast reacts at once, normal is in between
 - Following stays precise on a phone that was not restarted for days, uses less memory, and does less when the phone gets hot
 - With "Keep following without a picture", the gimbal also follows while another menu of the app is open
 - Somebody who is followed is centred and focused on by the eyes. Head and shoulders only help to hold on to them

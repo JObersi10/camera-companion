@@ -173,6 +173,33 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `a poster that was taken for them gives itself away by never moving, and is remembered`() {
+        val tracker = startedOnSomebody(80f)
+        val noise = Random(5)
+        // The poster is never seen together with them, and has a bit of the colour of their clothes.
+        fun poster(x: Float) = Scene().put(other, x, 100f).put(subject, x - 13f, 100f, size = 14f)
+        fun shaky(x: Float) = body(x + noise.nextFloat() - 0.5f, 100f + noise.nextFloat() - 0.5f)
+        repeat(30) { tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(shaky(80f))) }
+        repeat(20) { tracker.update(Scene().picture(), people = people()) }
+        val seconds = (0 until 400).map { tracker.update(poster(220f).picture(), people = people(shaky(220f))) }
+        // Otherwise this would prove nothing.
+        assertNotNull(seconds.firstNotNullOfOrNull { it })
+        assertNull("still on the poster", seconds.last())
+        // Also not after the camera turned, so that it hangs somewhere else.
+        repeat(100) { assertNull(tracker.update(poster(120f).picture(), people = people(shaky(120f)))) }
+        assertNotNull((1..15).firstNotNullOfOrNull { tracker.update(poster(240f).put(subject, 90f, 100f).picture(), people = people(shaky(90f), shaky(240f))) })
+    }
+
+    @Test
+    fun `whoever stands still after coming back is not taken for a picture`() {
+        val tracker = startedOnSomebody(80f)
+        repeat(30) { tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f))) }
+        repeat(20) { tracker.update(Scene().picture(), people = people()) }
+        (1..15).firstNotNullOfOrNull { tracker.update(Scene().put(subject, 150f, 100f).picture(), people = people(body(150f, 100f))) }
+        repeat(300) { assertNear(150f, 100f, tracker.update(Scene().put(subject, 150f, 100f).picture(), people = people(body(150f, 100f)))) }
+    }
+
+    @Test
     fun `whoever was chosen may come back to where they were before`() {
         val tracker = startedOnSomebody(80f)
         // Back and forth, so that they were seen at every place many times.

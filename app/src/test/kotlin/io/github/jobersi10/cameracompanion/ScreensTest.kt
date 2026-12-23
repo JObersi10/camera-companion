@@ -192,6 +192,24 @@ class ScreensTest {
     }
 
     @Test
+    fun `a tap to focus is tried once more when the camera could not focus`() {
+        connect()
+        show()
+        waitForPicture()
+        client.status.value = client.status.value.copy(focus = FocusState.Failed)
+        compose.onNodeWithContentDescription("Live view from the camera").performTouchInput { click(center) }
+        // The time that the camera gets for it only passes when it is told to.
+        var looks = 0
+        while (client.focused.size < 2 && looks++ < 100) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+            Thread.sleep(20)
+            compose.waitForIdle()
+        }
+        assertEquals(2, client.focused.size)
+        assertEquals(client.focused[0], client.focused[1])
+    }
+
+    @Test
     fun `remote screen shows settings and sends taps to the camera`() {
         connect()
         show()

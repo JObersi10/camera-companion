@@ -33,6 +33,7 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FieldOfView
 import io.github.jobersi10.cameracompanion.core.FocusBox
+import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
@@ -48,6 +49,7 @@ import io.github.jobersi10.cameracompanion.core.SeriesRunner
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.BackgroundShift
+import io.github.jobersi10.cameracompanion.core.ZoomWatch
 import io.github.jobersi10.cameracompanion.core.Body
 import io.github.jobersi10.cameracompanion.core.People
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
@@ -95,6 +97,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 data class SearchState(val cameras: List<CameraDevice> = emptyList(), val failure: CameraFailure? = null)
@@ -117,7 +121,8 @@ data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val 
 /** Who finds the subject: the camera with its autofocus, this phone by its looks, or a neural network on this phone, which is an experiment. */
 enum class TrackingSource { Camera, Phone, Network }
 
-enum class TrackingSpeed(val limit: Float, val vigour: Float) { Slow(0.3f, 0.35f), Normal(0.7f, 0.7f), Fast(1f, 1f) }
+/** Slow is for smooth pictures, fast for a subject that moves a lot. */
+enum class TrackingSpeed(val limit: Float, val vigour: Float) { Slow(0.35f, 0.3f), Normal(0.5f, 0.5f), Fast(1f, 1f) }
 
 /** [subject] is given the way the picture is shown. */
 data class TrackingState(
@@ -403,8 +408,35 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
             newChoice = Offset(x, y)
         }
-        command { client.focusAt(x, y) }
+        // Whatever the app would focus on by itself must not take this away again at once. But a tap into a picture that
+        // moves lands beside them, because the picture is late, so then it focuses again as soon as they are still.
+        mustFocus = state.isOn && !isSettled
+        focusTries = 0
+        lastFocusMillis = SystemClock.elapsedRealtime()
+        focusing?.cancel()
+        focusing = viewModelScope.launch {
+            if (!client.focusAt(x, y)) return@launch messageQueue.send(R.string.command_refused)
+            val result = focusResult()
+            Log.i("Follow", "Tapped to focus at ${(x * 100).toInt()} ${(y * 100).toInt()} %, the camera says $result, mode ${focusModeName()}")
+            if (result != FocusState.Failed) return@launch
+            // Once more, where they are by now. Whoever is followed may have moved, and the gimbal too.
+            val turn = mutableTracking.value.turn
+            val place = if (!state.isOn) Offset(x, y) else synchronized(tracker) { tracker.placeNow }?.let { turn.toPicture(Offset(it.x, it.y)) } ?: return@launch
+            lastFocusMillis = SystemClock.elapsedRealtime()
+            client.focusAt(place.x.coerceIn(0f, 1f), place.y.coerceIn(0f, 1f))
+            Log.i("Follow", "Focused once more, the camera says ${focusResult()}")
+        }
     }
+
+    private var focusing: Job? = null
+
+    /** What the camera says after it was told to focus. It takes a moment to begin, and until then it tells the result from before. */
+    private suspend fun focusResult(): FocusState? {
+        delay(FOCUS_BEGIN_MILLIS)
+        return withTimeoutOrNull(FOCUS_RESULT_MILLIS) { status.first { it.focus == FocusState.Focused || it.focus == FocusState.Failed }.focus }
+    }
+
+    private fun focusModeName() = status.value.settings.firstOrNull { it.kind == SettingKind.FocusMode }?.current?.label
     fun setRecording(isRecording: Boolean) = command { client.setRecording(isRecording) }
     fun clearFocus() {
         viewModelScope.launch { client.cancelFocus() }
@@ -623,8 +655,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             // Hands and faces are only recognised the right way up.
             val upright = handContrast.of(picture.upright(turn))
             val cameraFaces = boxes.filter { it.kind == BoxKind.Face && it.height > 0 }.map(turn::toShown)
+            // Whoever is seen from head to shoulders is found much more reliably than a face alone.
+            val heads = if (cameraFaces.isNotEmpty()) emptyList() else if (mutableTracking.value.isOn) freshBodies()?.map { turn.toShown(it.head) }.orEmpty() else findBodies(upright)?.map { it.head }.orEmpty()
             // The phone misses a face now and then, although nobody moved.
-            val faces = cameraFaces.ifEmpty { faceFinder.find(upright) }.also { if (it.isNotEmpty()) lastFaces = now to it }
+            val faces = cameraFaces.ifEmpty { heads }.ifEmpty { faceFinder.find(upright) }.also { if (it.isNotEmpty()) lastFaces = now to it }
                 .ifEmpty { lastFaces?.takeIf { now - it.first < FACE_MEMORY_MILLIS }?.second.orEmpty() }
             val hands = if (faces.isEmpty()) handFinder(upright) else handsNear(faces, upright, handFinder)
             if (hands == null) {
@@ -632,11 +666,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 messageQueue.send(R.string.hand_unavailable)
                 return@launch
             }
-            val seen = "${faces.size} faces from the ${if (cameraFaces.isEmpty()) "phone" else "camera"}, ${hands.size} open hands"
+            val seen = "${faces.size} faces from the ${if (cameraFaces.isNotEmpty()) "camera" else if (heads.isNotEmpty()) "phone, by the shoulders" else "phone"}, ${hands.size} open hands"
             if (seen != lastHandsSeen) Log.i("Hands", seen)
             lastHandsSeen = seen
             // Without a face there is nobody to follow. Saying so beats doing nothing.
-            if (faces.isEmpty() && hands.isNotEmpty() && now - lastHandHintMillis > HAND_HINT_MILLIS) {
+            if (hands.isNotEmpty()) handsAlone = if (faces.isEmpty()) handsAlone + 1 else 0
+            if (handsAlone >= HANDS_ALONE && now - lastHandHintMillis > HAND_HINT_MILLIS) {
                 lastHandHintMillis = now
                 messageQueue.send(R.string.hand_no_face)
             }
@@ -648,6 +683,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val faceFinder = FaceFinder()
     private val handContrast = Contrast()
     private var lastHandsSeen = ""
+
+    /** How often in a row a hand was seen, but nobody it could belong to. */
+    private var handsAlone = 0
     private var lastFaces: Pair<Long, List<FocusBox>>? = null
     private var lastHandHintMillis = -HAND_HINT_MILLIS
 
@@ -668,6 +706,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val withFaces = if (faces.isEmpty() || boxes.any { it.kind == BoxKind.Face }) boxes else boxes + faces.map { it.inPicture(state.turn) }
         val small = picture.forTracking()
         val isMeasured = backgroundShift.update(small, lastInPicture)
+        val measuredZoom = backgroundShift.zoom.takeIf { isMeasured }
+        if (measuredZoom != null && measuredZoom != 1f) visualTracker.zoomed(measuredZoom, small)
+        val zoomed = zoomWatch.next(measuredZoom, synchronized(tracker) { tracker.headHeight }, status.value.focalLength, now)
+        if (zoomed != 1f) synchronized(tracker) { tracker.onZoom(zoomed) }
+        zoomedSinceLog *= zoomed
         val inPicture = if (state.source == TrackingSource.Camera) null else look(withFaces, picture, small, state.source == TrackingSource.Network)
         lastInPicture = inPicture ?: lastInPicture
         watchPeople(picture, state.turn, inPicture, now)
@@ -703,7 +746,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount}, ${if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${boxes.filter { it.isFocused }.take(3).joinToString { "${it.kind} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}")
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}, ${if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
+            zoomedSinceLog = 1f
             lastFollowLogMillis = now
             followedFrames = 0
         }
@@ -711,6 +755,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** Shows how late the picture is, and how far the gimbal really turns. */
     private val backgroundShift = BackgroundShift()
+    private val zoomWatch = ZoomWatch()
+    private var zoomedSinceLog = 1f
     private var lastInPicture: FocusBox? = null
 
     private var followedFrames = 0
@@ -750,13 +796,24 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val roomY = backgroundShift.y
         lookingForFaces = viewModelScope.launch(Dispatchers.Default) {
             val upright = faceContrast.of(picture.upright(turn))
-            val bodies = bodyFinder.find(upright)
+            val bodies = findBodies(upright)?.ifEmpty { facesCloseUp(upright, subject?.let(turn::toShown)) }
             peopleMillis = SystemClock.elapsedRealtime() - now
             if (bodies != null) foundPeople = FoundPeople(now, bodies.map { Body(it.head.inPicture(turn), it.chest.inPicture(turn)) }, subject, roomX, roomY)
             // Phones that cannot find people may still find faces.
             val faces = bodies?.map { it.head } ?: followedFaces.find(upright)
             if (faces.isNotEmpty()) foundFaces = now to faces
         }
+    }
+
+    /** Following and watching for a hand both look for people, but the network does one picture at a time. */
+    private fun findBodies(upright: Bitmap) = synchronized(lazyBodyFinder) { bodyFinder.find(upright) }
+
+    /** Very close, nobody can tell a body, but the face is plain to see. Small ones could be on a poster. */
+    private fun facesCloseUp(upright: Bitmap, subject: FocusBox?): List<Body> {
+        if (!visualTracker.isPerson) return emptyList()
+        return followedFaces.find(upright).filter {
+            it.height > CLOSE_UP && (subject == null || abs(it.centerX - subject.centerX) < subject.width / 2 && abs(it.centerY - subject.centerY) < subject.height * 0.7f)
+        }.map(Body::ofFace)
     }
 
     /** Where everybody is by now, because the gimbal turned while they were looked for. Null if nobody looked. */
@@ -777,6 +834,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private var lastSubjectMillis = 0L
     private var mustFocus = false
+
+    /** Whether the picture shows the subject where it really is, see [SubjectTracker.isSettled]. */
+    @Volatile
+    private var isSettled = false
     private var lastFocusMillis = 0L
     private var focusedElsewhereSince = 0L
 
@@ -790,6 +851,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
      * they move quickly. [boxes] are what the camera reports.
      */
     private fun keepFocus(boxes: List<FocusBox>, subject: FocusBox?, now: Long) {
+        isSettled = synchronized(tracker) { tracker.isSettled(now) }
         if (subject == null) {
             focusedElsewhereSince = 0L
             return
@@ -803,21 +865,21 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val turn = mutableTracking.value.turn
         val eyes = if (visualTracker.isPerson) synchronized(tracker) { tracker.aimedAt }?.let { turn.toPicture(Offset(it.x, it.y)) } else null
         // On somebody, the edge of a sleeve is not good enough. It has to be about the face.
-        val isElsewhere = focused.isNotEmpty() && focused.none {
+        val isElsewhere = status.value.focus == FocusState.Failed || focused.isNotEmpty() && focused.none {
             if (eyes != null) abs(it.centerX - eyes.x) < it.width / 2 + subject.width * 0.2f && abs(it.centerY - eyes.y) < it.height / 2 + subject.height * 0.25f
             else abs(it.centerX - subject.centerX) < (it.width + subject.width) * 0.6f && abs(it.centerY - subject.centerY) < (it.height + subject.height) * 0.6f
         }
         if (!isElsewhere) focusTries = 0
         if (!isElsewhere) focusedElsewhereSince = 0L else if (focusedElsewhereSince == 0L) focusedElsewhereSince = now
         val isWrong = isElsewhere && now - focusedElsewhereSince > ELSEWHERE_MILLIS
-        if (!mustFocus && !isWrong || now - seenSince < SEEN_MILLIS || now - lastFocusMillis < (if (focusTries < 3) FOCUS_PAUSE_MILLIS else FOCUS_GIVEN_UP_MILLIS) || !status.value.canTouchFocus) return
+        if (!mustFocus && !isWrong || !isSettled || now - seenSince < SEEN_MILLIS || now - lastFocusMillis < (if (focusTries < 3) FOCUS_PAUSE_MILLIS else FOCUS_GIVEN_UP_MILLIS) || !status.value.canTouchFocus) return
         val place = synchronized(tracker) { tracker.placeNow } ?: return
         mustFocus = false
         if (isWrong) focusTries++
         focusedElsewhereSince = 0L
         lastFocusMillis = now
         val inPicture = mutableTracking.value.turn.toPicture(Offset(place.x, place.y))
-        Log.i("Follow", "Focus again at ${(inPicture.x * 100).toInt()} ${(inPicture.y * 100).toInt()} %, ${if (isWrong) "the camera focused at ${focused.joinToString { "${it.kind} ${(it.centerX * 100).toInt()} ${(it.centerY * 100).toInt()}" }.take(90)}" else "they were gone"}")
+        Log.i("Follow", "Focus again at ${(inPicture.x * 100).toInt()} ${(inPicture.y * 100).toInt()} %, ${if (isWrong) "the camera says ${status.value.focus} and focused at ${focused.joinToString { "${it.kind} ${(it.centerX * 100).toInt()} ${(it.centerY * 100).toInt()}" }.take(90)}" else "they were gone"}")
         viewModelScope.launch { client.focusAt(inPicture.x.coerceIn(0f, 1f), inPicture.y.coerceIn(0f, 1f)) }
     }
 
@@ -842,7 +904,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val people = bodies?.let { found -> People(found.map { it.head }, foundPeople !== usedPeople) }
         usedPeople = foundPeople
         if (choice == null) return visualTracker.update(small, faces, room, people).also {
-            visualTracker.note?.let { Log.i("Follow", "Found again $it") }
+            visualTracker.note?.let { Log.i("Follow", it) }
             visualTracker.note = null
             // Whoever raised a hand was chosen before anybody was looked for.
             val target = it
@@ -1017,12 +1079,17 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val NETWORK_LOCKED = 0.55f
         /** Gone for longer than this, the camera has probably focused on something else. */
         const val REFOCUS_MILLIS = 700L
+        const val FOCUS_BEGIN_MILLIS = 300L
+        const val FOCUS_RESULT_MILLIS = 2_500L
         const val ELSEWHERE_MILLIS = 1_000L
         const val SEEN_MILLIS = 300L
         const val FOCUS_PAUSE_MILLIS = 2_000L
         const val FOCUS_GIVEN_UP_MILLIS = 10_000L
         const val PEOPLE_INTERVAL_MILLIS = 80L
         const val PEOPLE_CALM_MILLIS = 200L
+
+        /** Part of the height of the picture that a face fills when somebody is too close for the rest of them. */
+        const val CLOSE_UP = 0.18f
         const val PEOPLE_HOT_MILLIS = 300L
         const val PEOPLE_FRESH_MILLIS = 500L
         const val LATE_PERSON_MILLIS = 1_500L
@@ -1034,6 +1101,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** About ten pictures a second. */
         const val SAVING_MILLIS = 95L
         const val HAND_INTERVAL_MILLIS = 250L
+        const val HANDS_ALONE = 4
         const val HAND_HINT_MILLIS = 10_000L
         const val FACE_MEMORY_MILLIS = 1_000L
     }

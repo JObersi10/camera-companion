@@ -118,4 +118,6 @@ data class CameraStatus(
     val quickKinds: Set<SettingKind>? = null,
     /** From 0 for wide to 1 for tele. Null while the camera cannot zoom from here, for example with most lenses in optical only. */
     val zoom: Float? = null,
+    /** In millimetres, as written on the lens. Null when the camera does not say. */
+    val focalLength: Float? = null,
 )

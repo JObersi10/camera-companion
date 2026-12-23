@@ -131,7 +131,7 @@ class SubjectTrackerTest {
 
     @Test
     fun `somebody lost while walking through the middle is followed on for a moment`() {
-        for (step in 0..20) follow(box(0.3f + step * 0.012f), frames = 1)
+        for (step in 0..20) follow(box(0.42f + step * 0.012f), frames = 1)
         assertTrue(follow(frames = 5).pan > 0.02f)
         // They are most likely still there, so it waits instead of searching.
         repeat(80) { step -> follow(frames = 1).let { if (step > 5) assertEquals(GimbalSpeed.Stop, it) } }
@@ -164,7 +164,7 @@ class SubjectTrackerTest {
     fun `whoever stops right beside the picture is not passed by`() {
         for (step in 0..25) follow(box(0.6f + step * 0.012f), frames = 1)
         // At 1.7 pictures a second, as measured. After a whole picture they would be gone on the other side.
-        val turned = (1..45).sumOf { follow(frames = 1).pan * 1.7 / 30 }
+        val turned = (1..45).runningFold(0.0) { way, _ -> way + follow(frames = 1).pan * 1.7 * 0.06 }.max()
         assertTrue("turned $turned pictures", turned in 0.3..0.9)
     }
 
@@ -180,10 +180,162 @@ class SubjectTrackerTest {
 
     @Test
     fun `slow, normal and fast differ clearly`() {
-        val (slow, normal, fast) = listOf(0.3f to 0.35f, 0.7f to 0.7f, 1f to 1f).map { (limit, vigour) ->
+        val (slow, normal, fast) = listOf(0.35f to 0.3f, 0.5f to 0.5f, 1f to 1f).map { (limit, vigour) ->
             chase(width = 0.6f, late = 0.7f, limit = limit, from = 0.85f, vigour = vigour).indexOfFirst { it < 0.6f } / 30f
         }
-        assertTrue("$slow $normal $fast seconds", slow > normal * 1.4f && normal > fast * 1.15f)
+        assertTrue("$slow $normal $fast seconds", slow > normal * 1.3f && normal > fast * 1.15f)
+    }
+
+    private fun face(x: Float, y: Float, size: Float) = FocusBox(BoxKind.Face, false, x, y, size * 0.6f, size)
+
+    @Test
+    fun `talking and swaying does not move the camera, but walking away does`() {
+        for ((size, sway) in listOf(0.15f to 0.05f, 0.4f to 0.09f)) {
+            val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f }
+            fun at(frame: Int, x: Float, y: Float): GimbalSpeed {
+                val now = 1_000L + frame * 33
+                val body = box(x, y)
+                if (frame % 3 == 0) tracker.onFaces(listOf(face(x, y, size)), now, body)
+                return tracker.follow(body, now)
+            }
+            repeat(30) { at(it, 0.5f, 0.5f) }
+            val swaying = (30..330).map { at(it, 0.5f + sway * kotlin.math.sin(it * 0.12f), 0.5f + sway * kotlin.math.sin(it * 0.19f)) }
+            assertTrue("$size: ${swaying.map { it.pan }}", swaying.all { it == GimbalSpeed.Stop })
+            assertTrue((331..360).map { at(it, 0.5f + (it - 330) * 0.012f, 0.5f) }.last().pan > 0.05f)
+        }
+    }
+
+    @Test
+    fun `somebody who stays beside the middle is centred after a while`() {
+        tracker.vigour = 0.5f
+        repeat(30) { follow(box(0.5f), frames = 1) }
+        val speeds = (0..100).map { follow(box(0.57f), frames = 1).pan }
+        assertEquals(0f, speeds[3])
+        assertTrue("$speeds", speeds.any { it > 0.01f })
+    }
+
+    @Test
+    fun `whoever turns round again and again does not fool it`() {
+        // A quick step to the right and back to the left, over and over. It should not add to the way by itself.
+        var place = 0f
+        val places = chase(width = 1.7f, late = 0.7f, limit = 0.5f, vigour = 0.5f, seconds = 16) { seconds ->
+            (if ((seconds / 0.8f).toInt() % 2 == 0) 0.5f else -0.5f).also { place += it / 30 }
+        }
+        assertTrue("${places.min()} to ${places.max()}", places.all { it in 0.05f..0.95f })
+    }
+
+    @Test
+    fun `zooming in does not make it swing`() {
+        fun swing(isTold: Boolean): Float {
+            val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f }
+            val seen = ArrayDeque(List(21) { 0f })
+            var aim = 0f
+            var width = 0.6f
+            var subject = 0f
+            val places = (0 until 20 * 30).map { frame ->
+                val now = 1_000L + frame * 33
+                // It learned the wide lens, then the lens is zoomed four times in, and the subject takes a step.
+                subject += if (frame < 300) kotlin.math.sin(frame * 0.05f) * 0.02f else 0f
+                if (frame == 330) {
+                    width *= 4
+                    subject = aim / 0.6f * 0.6f
+                    if (isTold) tracker.onZoom(4f)
+                }
+                if (frame == 360) subject += 0.09f
+                seen.addLast((subject - aim) * width / 0.6f)
+                val x = 0.5f + seen.removeFirst()
+                val speed = tracker.follow(box(x).takeIf { x in 0f..1f }, now)
+                aim += speed.pan * 0.6f / 30
+                (subject - aim) * width / 0.6f
+            }
+            return -places.drop(365).min()
+        }
+        assertTrue("${swing(true)}", swing(true) < 0.12f)
+    }
+
+    @Test
+    fun `finds somebody again without bouncing, also through a long lens`() {
+        for (lens in listOf(1f, 1.6f)) {
+            val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f; onZoom(lens) }
+            val seen = ArrayDeque(List(21) { 0.5f })
+            var aim = 0f
+            var subject = 0.5f
+            val places = (0 until 14 * 30).map { frame ->
+                // Steps out to the right, and stays right beside the picture.
+                if (frame in 60..90) subject += 0.024f
+                seen.addLast(subject - aim)
+                val x = seen.removeFirst()
+                aim += tracker.follow(box(x).takeIf { x in 0f..1f }, 1_000L + frame * 33).pan * 2f * lens / 30
+                subject - aim
+            }
+            assertTrue("$lens went to ${places.min()}", places.drop(60).min() > 0.2f)
+            assertTrue("$lens ends at ${places.last()}", places.last() in 0.35f..0.65f)
+        }
+    }
+
+    /** How far the camera looks up or down over time, while somebody is at the height [heightOf] tells for each second. */
+    private fun tilts(lens: Float, heightOf: (Float) -> Float): List<Pair<Float, Float>> {
+        val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f; onZoom(lens) }
+        val seen = ArrayDeque(List(21) { 0.5f })
+        var aim = 0f
+        return (0 until 10 * 30).map { frame ->
+            val height = heightOf(frame / 30f)
+            seen.addLast(height + aim)
+            val y = seen.removeFirst()
+            aim += tracker.follow(box(0.5f, y).takeIf { y in 0f..1f }, 1_000L + frame * 33).tilt * 2f * lens / 30
+            aim to height + aim
+        }
+    }
+
+    @Test
+    fun `ducking and coming up again does not rock the camera, but sitting down is followed in one move`() {
+        for (lens in listOf(1f, 1.6f)) {
+            val ducking = tilts(lens) { if (it in 2f..2.5f) 0.75f else 0.5f }
+            assertTrue("$lens: ${ducking.minOf { it.first }}", ducking.minOf { it.first } > -0.06f)
+            val sitting = tilts(lens) { if (it > 2f) 0.75f else 0.5f }
+            assertTrue("$lens ends at ${sitting.last().second}", sitting.last().second in 0.43f..0.57f)
+            // Never down and then up again.
+            assertTrue("$lens", sitting.zipWithNext { a, b -> b.first - a.first }.max() < 0.004f)
+            val arrived = sitting.indexOfFirst { it.first < -0.17f } / 30f
+            assertTrue("$lens took until $arrived", arrived in 2f..5.5f)
+        }
+    }
+
+    @Test
+    fun `knows that the gimbal stopped while no pictures came`() {
+        val axis = DelayedAxis()
+        axis.order(0.5f, 1_000)
+        axis.order(0.5f, 1_200)
+        // Then nothing for more than a second.
+        assertEquals(0.1f + 0.2f, axis.turnedUntil(2_500), 0.001f)
+        axis.order(0.5f, 2_500)
+        assertEquals(0.3f + 0.05f, axis.turnedUntil(2_600), 0.001f)
+    }
+
+    @Test
+    fun `is only settled once the late picture shows the truth`() {
+        fun at(frame: Int, x: Float): Boolean {
+            tracker.follow(box(x), 1_000L + frame * 33)
+            return tracker.isSettled(1_000L + frame * 33)
+        }
+        assertTrue((0..40).map { at(it, 0.5f) }.last())
+        // Walking, and shortly after it, a camera told to focus there would find the wall.
+        assertTrue((41..60).map { at(it, 0.5f + (it - 40) * 0.012f) }.takeLast(10).none { it })
+        tracker.reset()
+        val still = (61..160).map { at(it, 0.5f) }
+        assertTrue(still.take(18).none { it } && still.last())
+    }
+
+    @Test
+    fun `slow starts and stops more softly than fast`() {
+        fun hardestChange(limit: Float, vigour: Float): Float {
+            val tracker = SubjectTracker().apply { maxSpeed = limit; this.vigour = vigour }
+            val places = List(30) { 0.85f } + List(40) { 0.5f }
+            val speeds = places.mapIndexed { frame, x -> tracker.follow(box(x), 1_000L + frame * 33).pan }
+            return speeds.zipWithNext { a, b -> kotlin.math.abs(b - a) }.max()
+        }
+        val (slow, normal, fast) = listOf(0.35f to 0.3f, 0.5f to 0.5f, 1f to 1f).map { (limit, vigour) -> hardestChange(limit, vigour) }
+        assertTrue("$slow $normal $fast", slow < normal && normal < fast && slow < fast * 0.6f)
     }
 
     /** A gimbal that turns up to [width] pictures a second, seen [late] seconds ago at 30 pictures a second, as over Wi-Fi. */

@@ -141,6 +141,9 @@ internal class SonySession private constructor(
 
     val offered get() = (extended.properties + extended.controls).sorted().joinToString(" ") { it.toString(16) }
 
+    /** What the camera says about its lens and the zoom, for finding out which models tell the focal length. */
+    val lens get() = Property.ABOUT_LENS.mapNotNull { code -> properties[code]?.number?.let { "${code.toString(16)}=$it" } }.joinToString(" ")
+
     private fun supportsControl(code: Int) = Operation.CONTROL_DEVICE in operations && code in extended.controls
     private fun supportsProperty(code: Int) = Operation.GET_ALL_PROPERTIES in operations && code in extended.properties
 

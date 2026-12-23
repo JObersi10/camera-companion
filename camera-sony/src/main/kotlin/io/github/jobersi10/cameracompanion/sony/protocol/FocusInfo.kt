@@ -43,7 +43,7 @@ private fun ByteBuffer.boxes(kind: BoxKind): List<FocusBox> {
         val y = getInt()
         val height = getInt()
         val width = getInt()
-        FocusBox(kind, status == FOCUSED, x / columns, y / rows, width / columns, height / rows)
+        FocusBox(kind, status == FOCUSED, x / columns, y / rows, width / columns, height / rows, status)
     }.filter { it.width in 0.001f..1f && it.height in 0.001f..1f && it.centerX in 0f..1f && it.centerY in 0f..1f }
 }
 

@@ -128,12 +128,28 @@ class VisualTracker {
         target = null
     }
 
+    /** The lens was zoomed since the picture before, so that everything is [factor] times as large and further from the middle. */
+    fun zoomed(factor: Float, picture: TrackingPicture) {
+        val current = target ?: return
+        current.x = picture.width / 2f + (current.x - picture.width / 2f) * factor
+        current.y = picture.height / 2f + (current.y - picture.height / 2f) * factor
+        current.width = (current.width * factor).coerceAtLeast(MIN_SIZE)
+        current.height = (current.height * factor).coerceAtLeast(MIN_SIZE)
+        chosenHeight *= factor
+        // They are remembered by their place in the room, which is somewhere else now.
+        doubles.clear()
+    }
+
     /** Position and size run from 0 to 1 across the picture. */
     fun start(picture: TrackingPicture, x: Float, y: Float, width: Float, height: Float, person: Body? = null) {
         val chosen = Target(
             x * picture.width, y * picture.height,
             (width * picture.width).coerceAtLeast(MIN_SIZE), (height * picture.height).coerceAtLeast(MIN_SIZE),
         )
+        // It was on somebody else, or the user would not point at another place.
+        target?.let { before -> if (isPerson && !isLost && wasFoundAgain && distance(before, chosen) > maxOf(before.width, before.height) * 0.6f) rememberStranger(picture, before) }
+        wasFoundAgain = false
+        proof = null
         target = chosen
         chosenHeight = chosen.height
         face = null
@@ -155,6 +171,70 @@ class VisualTracker {
         teach(picture, chosen, recent, memory)
         chosenColors = colorsOf(picture, chosen)
         usualColorMatch = 1f
+        // Whoever the user points at is no stranger, whatever was believed before.
+        strangers.removeAll { alike(it, chosenColors) > 0.9f }
+    }
+
+    /** The colours of people who are not the subject, such as somebody on a poster. Unlike a place, they stay the same when the camera turns or zooms. */
+    private val strangers = mutableListOf<FloatArray>()
+
+    /** For the log. */
+    val strangerCount get() = strangers.size
+
+    private fun rememberStranger(picture: TrackingPicture, place: Target) {
+        if (visibleShare(picture, place) < 0.6f) return
+        val colors = colorsOf(picture, place)
+        // In the same clothes, nobody could tell them apart by this.
+        if (alike(colors, chosenColors) > 0.9f) return
+        strangers.removeAll { alike(it, colors) > 0.95f }
+        strangers += colors
+        if (strangers.size > MOST_STRANGERS) strangers.removeAt(0)
+    }
+
+    private fun isStranger(picture: TrackingPicture, place: Target): Boolean {
+        if (strangers.isEmpty()) return false
+        val colors = colorsOf(picture, place)
+        val own = alike(colors, chosenColors)
+        return strangers.any { alike(it, colors) > own + 0.05f }
+    }
+
+    /** 1 for the same mix of colours, 0 for nothing in common. */
+    private fun alike(a: FloatArray, b: FloatArray): Float {
+        var match = 0f
+        for (i in a.indices) match += sqrt(a[i] * b[i])
+        return match
+    }
+
+    /**
+     * Whoever was found again has to prove that they are alive. Nobody stands as still as a picture on the wall for
+     * seconds, which can only be told while the camera stands still.
+     */
+    private class Proof(var x: Float, var y: Float, var sinceFrame: Int, var room: Float)
+
+    private var proof: Proof? = null
+    private var wasFoundAgain = false
+
+    /** Whether the [head] of somebody who was found again turns out to be only a picture. */
+    private fun isOnlyPicture(head: FocusBox, place: Target, picture: TrackingPicture): Boolean {
+        val open = proof ?: return false
+        val x = head.centerX * picture.width
+        val y = head.centerY * picture.height
+        val height = head.height * picture.height
+        if (abs(roomX + roomY - open.room) > height * STILL) {
+            // The camera turned, so it begins anew.
+            open.x = x
+            open.y = y
+            open.room = roomX + roomY
+            open.sinceFrame = frame
+            return false
+        }
+        if (hypot(x - open.x, y - open.y) > height * ALIVE) {
+            proof = null
+            return false
+        }
+        // Somebody in the clothes that were chosen may stand as still as they like.
+        if (frame - open.sinceFrame <= PROOF_FRAMES) return false
+        return (colorMatch(picture, place) < usualColorMatch * 0.85f).also { if (!it) proof = null }
     }
 
     private fun teach(picture: TrackingPicture, place: Target, vararg filters: Filter) {
@@ -209,8 +289,23 @@ class VisualTracker {
             return found.takeIf { strangePictures < STRANGE_PICTURES }
         }
         strangePictures = 0
+        val head = people.heads[places.indexOf(mine)]
+        // Two heads beside each other are two people, however close they are.
+        for ((i, place) in places.withIndex()) if (place !== mine && abs(people.heads[i].centerX - head.centerX) > (people.heads[i].width + head.width) / 2) rememberStranger(picture, place)
+        if (isOnlyPicture(head, mine, picture)) {
+            note = "It was only a picture, for it never moved, colours ${(colorMatch(picture, mine) / usualColorMatch * 100).toInt()} %"
+            rememberStranger(picture, mine)
+            repeat(DOUBLE_SIGHTINGS) {
+                noteDouble(mine, PERSON, current)
+                doubles.last().seen = maxOf(doubles.last().seen, DOUBLE_SIGHTINGS)
+            }
+            proof = null
+            return null
+        }
         val share = if (hypot(mine.x - found.x, mine.y - found.y) > size * 0.15f) 0.25f else 0f
-        val change = 1 + (mine.height / current.height - 1) * 0.1f
+        val difference = mine.height / current.height
+        // Far off means that the lens was zoomed or that they came close, not that they turned the head.
+        val change = 1 + (difference - 1) * if (difference in 0.7f..1.4f) 0.1f else 0.4f
         current.width *= change
         current.height *= change
         return Match(found.x + (mine.x - found.x) * share, found.y + (mine.y - found.y) * share, found.scale, found.certainty, found.isBlurred)
@@ -239,7 +334,7 @@ class VisualTracker {
         val candidates = faces.map { found ->
             val place = placeUnder(found, known, picture, current)
             Triple(place, place.height / current.height, colorMatch(picture, place))
-        }.filterNot { (place) -> isPerson && isDouble(Match(place.x, place.y, 1f, SURE), current, ofPeople = true) }
+        }.filterNot { (place) -> isPerson && (isDouble(Match(place.x, place.y, 1f, SURE), current, ofPeople = true) || isStranger(picture, place)) }
         val (place, scale, colors) = candidates.maxByOrNull { it.third } ?: return null
         // A lone face right where somebody was lost, who did not leave, is most likely theirs.
         val isSamePlace = candidates.size == 1 && !hasLeft && scale in 0.7f..1.4f && distance(place, current) < minOf(current.width, current.height) * 1.5f
@@ -253,7 +348,9 @@ class VisualTracker {
         // Their looks may have changed with the light or the angle, so they are learned afresh.
         recent.clear()
         teach(picture, place, recent)
-        return Match(place.x, place.y, 1f, if (isSamePlace || isPerson && isAlike) BEYOND_DOUBT else if (isPerson) SURE_WITHOUT_COLOR else GOOD_MATCH)
+        // Hardly the same colours could be anybody, so then it takes longer to believe.
+        val isTrue = isSamePlace || isPerson && isAlike && colors > usualColorMatch * 0.75f
+        return Match(place.x, place.y, 1f, if (isTrue) BEYOND_DOUBT else if (isPerson) SURE_WITHOUT_COLOR else GOOD_MATCH)
     }
 
     /**
@@ -281,6 +378,11 @@ class VisualTracker {
             surelyFollowed = 0
             return null
         }
+        if (wasLost && isPerson) {
+            wasFoundAgain = true
+            proof = Proof(-1e6f, -1e6f, frame, Float.MAX_VALUE)
+            note = note?.plus(", colours ${(colorMatch(picture, Target(found.x, found.y, current.width, current.height)) / usualColorMatch * 100).toInt()} %")
+        }
         surelyFollowed = if (found.certainty > VERY_SURE && !found.isBlurred) surelyFollowed + 1 else 0
         if (surelyFollowed > SETTLED_FRAMES && frame % 3 == 0) noticeDoubles(picture, current)
 
@@ -305,7 +407,8 @@ class VisualTracker {
         if (visibleShare(picture, current) > 0.85f && !found.isBlurred) {
             val view = look(picture, current, 1f, 0f)
             learn(recent, view, LEARNING, keep = 1 - LEARNING)
-            if (found.certainty > VERY_SURE) {
+            // Not before it is sure to be them. Otherwise a poster would soon count as what they usually look like.
+            if (found.certainty > VERY_SURE && proof == null) {
                 learn(memory, view, SLOW_LEARNING, keep = 1 - SLOW_LEARNING)
                 usualColorMatch = usualColorMatch * 0.95f + colorMatch(picture, current) * 0.05f
             }
@@ -487,7 +590,7 @@ class VisualTracker {
         suspect = found
         if (sightings == 1) isSuspectOdd = isOdd
         if (sightings < if (isSuspectOdd && found.certainty < BEYOND_DOUBT) ODD_CONFIRMATIONS else CONFIRMATIONS) return null
-        note = "after $lostFrames pictures, ${if (hasLeft) "left" else "hidden"}, certainty ${found.certainty.toInt()}, seen $sightings times, odd $isSuspectOdd"
+        note = "Found again after $lostFrames pictures, ${if (hasLeft) "left" else "hidden"}, certainty ${found.certainty.toInt()}, seen $sightings times, odd $isSuspectOdd"
         suspect = null
         sightings = 0
         return found
@@ -677,6 +780,14 @@ class VisualTracker {
         /** Moving people are never seen this often at the same place in the room. */
         const val DOUBLE_SIGHTINGS = 3
         const val DOUBLE_PLACES = 24
+        const val MOST_STRANGERS = 8
+
+        /** Parts of the height of the head. A picture seems to move by a twentieth, because finding it is not exact. */
+        const val ALIVE = 0.1f
+        const val STILL = 0.15f
+
+        /** Four seconds. */
+        const val PROOF_FRAMES = 120
         const val DOUBLE_FRAMES = 900
         const val FLEETING_FRAMES = 40
 

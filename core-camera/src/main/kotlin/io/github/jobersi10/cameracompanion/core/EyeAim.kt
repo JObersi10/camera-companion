@@ -12,10 +12,26 @@ class EyeAim {
     private var isKnown = false
     private var seenMillis = 0L
 
+    /** How large the face is in the picture, from 0 to 1. 0 if none was seen. */
+    var faceWidth = 0f
+        private set
+    var faceHeight = 0f
+        private set
+
     fun forget() {
         x = 0f
         y = 0f
         isKnown = false
+        faceWidth = 0f
+        faceHeight = 0f
+    }
+
+    /** The lens was zoomed. */
+    fun zoomed(factor: Float) {
+        x *= factor
+        y *= factor
+        faceWidth *= factor
+        faceHeight *= factor
     }
 
     /** [isExact] says that [faces] and [subject] come from the same picture. Otherwise [faces] may be a bit older than [subject]. The tap may have hit a shirt, so the face can also lie above the box. */
@@ -28,6 +44,8 @@ class EyeAim {
         val share = if (!isKnown) 1f else if (isExact) 0.7f else 0.3f
         x += (newX - x) * share
         y += (newY - y) * share
+        faceWidth += (face.width - faceWidth) * share
+        faceHeight += (face.height - faceHeight) * share
         isKnown = true
         seenMillis = nowMillis
     }

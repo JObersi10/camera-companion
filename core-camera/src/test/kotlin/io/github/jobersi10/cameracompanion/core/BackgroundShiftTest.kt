@@ -39,6 +39,34 @@ class BackgroundShiftTest {
         }
     }
 
+    /** The same room, [factor] times as large around the middle of the picture. */
+    private fun TrackingPicture.zoomed(factor: Float) = TrackingPicture(width, height, FloatArray(pixels.size) { index ->
+        at(width / 2f + (index % width - width / 2f) / factor, height / 2f + (index / width - height / 2f) / factor)
+    }, colors)
+
+    @Test
+    fun `tells zooming from turning`() {
+        for ((step, factor) in listOf(1.01f to 1.35f, 1.03f to 2.4f, 0.98f to 0.55f)) {
+            val shift = BackgroundShift()
+            var total = 1f
+            var real = if (step > 1) 1f else 1 / factor
+            val end = real * factor
+            val start = real
+            while (if (step > 1) real < end else real > end) {
+                // Turning a little at the same time.
+                shift.update(picture(real * 5, 0f).zoomed(real), null)
+                total *= shift.zoom
+                real *= step
+            }
+            val truth = real / step / start
+            assertEquals("$step", truth, total, truth * 0.12f)
+        }
+        val still = BackgroundShift()
+        var total = 1f
+        for (i in 0..60) total *= still.apply { update(picture(i * 3f, 0f, who = 80f + i * 2, size = 90, noise = Random(i)), null) }.zoom
+        assertEquals(1f, total, 0.03f)
+    }
+
     @Test
     fun `says nothing about a plain wall or a cut to something else`() {
         val plain = TrackingPicture(320, 213, FloatArray(320 * 213) { 90f }, ByteArray(320 * 213))

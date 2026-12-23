@@ -137,7 +137,7 @@ class FormatsTest {
                 FocusBox(BoxKind.FocusPoint, true, 0.5f, 0.5f, 0.1f, 0.1f),
                 FocusBox(BoxKind.Face, false, 0.1f, 0.1f, 0.2f, 0.2f),
             ),
-            info.boxes,
+            info.boxes.map { it.copy(state = 0) },
         )
     }
 

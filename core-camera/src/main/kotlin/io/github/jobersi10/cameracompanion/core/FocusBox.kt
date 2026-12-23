@@ -10,6 +10,8 @@ data class FocusBox(
     val centerY: Float,
     val width: Float,
     val height: Float,
+    /** The camera's own number for how it is doing there, only for the log. */
+    val state: Int = 0,
 )
 
 /** The camera's own tilt reading in degrees. */

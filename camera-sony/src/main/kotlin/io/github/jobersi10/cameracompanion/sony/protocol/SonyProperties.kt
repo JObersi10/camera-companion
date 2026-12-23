@@ -26,6 +26,8 @@ internal object Property {
     const val ISO = 0xd21e
     const val ZOOM_AVAILABLE = 0xd25b
     const val ZOOM_PLACE = 0xd25d
+    const val FOCAL_LENGTH = 0xd00b
+    val ABOUT_LENS = listOf(FOCAL_LENGTH, 0xd029, 0xd193, 0xd214, ZOOM_AVAILABLE, 0xd25c, ZOOM_PLACE, 0xd25f, 0xd260, 0xe040, 0xe041)
     const val PHOTOS_LEFT = 0xd249
     const val VIDEO_SECONDS_LEFT = 0xd24a
     const val LIVE_VIEW_URL = 0xd278
@@ -128,6 +130,8 @@ internal fun Map<Int, SonyProperty>.toStatus(lookNames: Map<Long, String> = empt
     canTouchFocus = isAvailable(Property.TOUCH_FOCUS_AVAILABLE) == true,
     isCardReady = isAvailable(Property.CARD_LIST_AVAILABLE),
     zoom = if (isAvailable(Property.ZOOM_AVAILABLE) == true) number(Property.ZOOM_PLACE)?.let(::zoomPlace) else null,
+    // In thousandths of a millimetre. Small numbers are percent, which some lenses are set to.
+    focalLength = number(Property.FOCAL_LENGTH)?.takeIf { it in 3_000..2_000_000 }?.let { it / 1000f },
 )
 
 /**

@@ -9,6 +9,13 @@ class Body(val head: FocusBox, val chest: FocusBox) {
     fun isAt(x: Float, y: Float) = abs(x - chest.centerX) < chest.width * 0.6f && y - chest.centerY in -chest.height * 0.6f..chest.height * 1.5f
 
     companion object {
+        /** Very close, the shoulders are outside, and only the [face] is found. It is given the size that [of] gives a head. */
+        fun ofFace(face: FocusBox): Body {
+            val height = face.height * 1.28f
+            val head = face.copy(centerY = face.centerY + (height - face.height) * 0.125f, width = face.width * 1.28f, height = height)
+            return Body(head, FocusBox(BoxKind.Tracking, false, head.centerX, head.centerY + height * 0.6f, head.width * 2.7f, height * 2.4f))
+        }
+
         /** Made of the places of the eyes and the shoulders, from 0 to 1. [shape] is the width of the picture divided by its height. */
         fun of(eyes: Framing, nose: Framing, left: Framing, right: Framing, shape: Float): Body? {
             val middle = Framing((left.x + right.x) / 2, (left.y + right.y) / 2)

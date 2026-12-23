@@ -193,7 +193,14 @@ class SonyCameraClient(
             // Only numbers of settings, not their values. They tell what other models could support.
             Log.i(TAG, "Offers: ${opened.offered}")
             coroutineScope {
-                val updates = launch { opened.status.collect { mutableStatus.value = it } }
+                val updates = launch {
+                    var lens = ""
+                    opened.status.collect {
+                        mutableStatus.value = it
+                        if (opened.lens != lens) Log.i(TAG, "Lens: ${opened.lens}")
+                        lens = opened.lens
+                    }
+                }
                 val cardUpdates = launch { opened.cardChanges.collect { mutableCardChanges.emit(Unit) } }
                 val watcher = launch {
                     try {

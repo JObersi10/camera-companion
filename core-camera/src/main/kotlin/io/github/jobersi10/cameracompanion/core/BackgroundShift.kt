@@ -17,6 +17,10 @@ class BackgroundShift {
         private set
     var y = 0f
         private set
+
+    /** How much larger everything became since the picture before, because somebody zoomed. 1 if nobody did. */
+    var zoom = 1f
+        private set
     private var before: Profiles? = null
 
     private class Profiles(val width: Int, val height: Int, val across: List<FloatArray>, val down: List<FloatArray>)
@@ -29,10 +33,16 @@ class BackgroundShift {
             fields { row, column -> sums(picture, row, column, isAcross = true) }, fields { row, column -> sums(picture, row, column, isAcross = false) },
         )
         before = now
+        zoom = 1f
         if (last == null || last.width != now.width || last.height != now.height) return false
         val isFree = fields { row, column -> !isCovered(row, column, subject) }
-        val movedX = agreed(last.across, now.across, isFree) ?: return false
-        val movedY = agreed(last.down, now.down, isFree) ?: return false
+        val across = last.across.indices.map { if (isFree[it]) moved(last.across[it], now.across[it]) else null }
+        val down = last.down.indices.map { if (isFree[it]) moved(last.down[it], now.down[it]) else null }
+        val growth = growth(across, down, now)
+        // What is left without the zoom is the turning.
+        val movedX = agreed(across.mapIndexed { i, move -> move?.minus(growth * fromMiddle(i % FIELDS) * now.width) }) ?: return false
+        val movedY = agreed(down.mapIndexed { i, move -> move?.minus(growth * fromMiddle(i / FIELDS) * now.height) }) ?: return false
+        zoom = 1 + growth
         x += movedX / now.width
         y += movedY / now.height
         return true
@@ -63,8 +73,30 @@ class BackgroundShift {
         return FloatArray(sums.size - 1) { (sums[it + 1] - sums[it]) / count }
     }
 
-    private fun agreed(last: List<FloatArray>, now: List<FloatArray>, isFree: List<Boolean>): Float? {
-        val moves = last.indices.filter { isFree[it] }.mapNotNull { moved(last[it], now[it]) }.sorted()
+    private fun fromMiddle(field: Int) = (field + 0.5f) / FIELDS - 0.5f
+
+    /** When somebody zooms in, everything moves away from the middle, and the more so the further out it is. */
+    private fun growth(across: List<Float?>, down: List<Float?>, size: Profiles): Float {
+        fun of(moves: List<Float?>, pixels: Int, field: (Int) -> Int): Float? {
+            val slopes = ArrayList<Float>()
+            for (i in moves.indices) for (j in 0 until i) {
+                val a = moves[i] ?: continue
+                val b = moves[j] ?: continue
+                if (field(i) != field(j)) slopes += (a - b) / ((field(i) - field(j)) * pixels / FIELDS)
+            }
+            if (slopes.size < ENOUGH_PAIRS) return null
+            slopes.sort()
+            return slopes[slopes.size / 2]
+        }
+        val wide = of(across, size.width) { it % FIELDS } ?: return 0f
+        val high = of(down, size.height) { it / FIELDS } ?: return 0f
+        // Somebody walking by looks like it in one direction only.
+        if (wide * high <= 0f || abs(wide - high) > max(LEAST_GROWTH, max(abs(wide), abs(high)) * 0.4f)) return 0f
+        return ((wide + high) / 2).takeIf { abs(it) > LEAST_GROWTH } ?: 0f
+    }
+
+    private fun agreed(found: List<Float?>): Float? {
+        val moves = found.filterNotNull().sorted()
         if (moves.size < ENOUGH) return null
         val middle = moves[moves.size / 2]
         val alike = moves.filter { abs(it - middle) < 1.5f }
@@ -97,5 +129,7 @@ class BackgroundShift {
     private companion object {
         const val FIELDS = 4
         const val ENOUGH = 3
+        const val ENOUGH_PAIRS = 12
+        const val LEAST_GROWTH = 0.0025f
     }
 }
