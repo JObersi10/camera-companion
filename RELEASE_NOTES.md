@@ -12,6 +12,9 @@ location. Half an hour after the camera is gone, everything sleeps again. Prefer
 **A calmer editor.** Tap what you want to change, use one large slider at a time, and find everything where you left it.
 Automatic changes are much better, and you choose how strong they are.
 
+**Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
+[Help us to make it work](https://github.com/JObersi10/sony-creators#help-wanted). You do not have to program.
+
 **Good to know:** waking up with the camera has not been tried on a real camera yet.
 
 ## 0.19.0

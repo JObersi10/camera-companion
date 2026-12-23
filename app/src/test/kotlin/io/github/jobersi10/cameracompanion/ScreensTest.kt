@@ -9,6 +9,9 @@ import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -90,6 +93,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -120,13 +124,14 @@ class ScreensTest {
     private var raised: List<OpenHand>? = emptyList()
     private val hands = { _: Bitmap -> raised }
 
-    private fun show() {
+    private fun show(): CameraRepository {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
         val repository = CameraRepository(application, client, gimbal, setup, hands)
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
         compose.setContent { CompanionApp(camera, import, library, SetupViewModel(repository), emptyList()) { } }
+        return repository
     }
 
     /** Sets the text without focusing the field, whose blinking cursor would keep the test waiting forever. */
@@ -148,8 +153,13 @@ class ScreensTest {
         client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true))
     }
 
-    private fun waitFor(text: String) =
+    private fun waitFor(text: String) = try {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    } catch (error: ComposeTimeoutException) {
+        // Says what was there instead, because that cannot be looked up after a run on GitHub.
+        val shown = compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+        throw AssertionError("“$text” did not appear. On the screen: ${shown.joinToString(" | ")}", error)
+    }
 
     private fun openTab(name: String) = compose.onAllNodes(hasText(name) and isSelectable()).onFirst().performClick()
 
@@ -824,7 +834,9 @@ class ScreensTest {
             quickKinds = setOf(SettingKind.ExposureMode, SettingKind.Resolution, SettingKind.Iso),
         )
         client.state.value = ConnectionState.Connected(goPro, CameraCapabilities(true, true, true, true, model = "HERO7 Black"))
-        show()
+        val repository = show()
+        // The settings list one row per camera, so it changes when this one is remembered. That happens in the background.
+        finish { repository.lastCamera.first { it?.id == goPro.id } }
         compose.onNodeWithContentDescription("ISO").performClick()
         compose.onNodeWithText("Turn on Protune").performClick()
         compose.waitForIdle()

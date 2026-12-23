@@ -10,7 +10,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 ![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
 
-[Features](#features) · [Screens](#screens) · [Get it](#get-it) · [What works](docs/camera-compatibility.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md) · [Privacy](docs/privacy.md)
+[Features](#features) · [Screens](#screens) · [Get it](#get-it) · [**Help wanted**](#help-wanted) · [What works](docs/camera-compatibility.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md) · [Privacy](docs/privacy.md)
 
 <br>
 
@@ -19,6 +19,8 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 </div>
 
 > **No account, no cloud, no tracking.** Everything runs on your phone, also the neural networks.
+> **Canon, Nikon, Fujifilm, Panasonic, or another camera?** [We are looking for you](#help-wanted).
+>
 > This is a community project, [not made by or connected to](#not-affiliated) Sony, GoPro, Blackmagic Design or DJI.
 
 ## Screens
@@ -77,14 +79,27 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | **Blackmagic** with Bluetooth | 🔄 Built from the [published manual](https://documents.blackmagicdesign.com/DeveloperManuals/BlackmagicCameraControl.pdf), without a picture. Nobody could try it yet |
 
 Many of the newest features have only run on a computer so far. **[The full list](docs/camera-compatibility.md)** says exactly what was tried.
-Own one of the untested ones? [Tell us how it went](https://github.com/JObersi10/sony-creators/issues/new?template=camera_report.yml).
+
+<a id="help-wanted"></a>
+## 🙌 Your camera is missing? Help us add it
+
+Only a few cameras could be tried so far, because nobody here owns the others. **If you own one, you have what this project
+needs most.** You do not have to program.
+
+| You have | What you can do |
+|---|---|
+| **Another Sony, GoPro, Blackmagic or DJI RS** | [Install the test build](#get-it), try it for ten minutes, and [tell us what works](https://github.com/JObersi10/sony-creators/issues/new?template=camera_report.yml). "Nothing works" helps too |
+| **Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360 or anything else** | [Say that you are in](https://github.com/JObersi10/sony-creators/issues/new?template=new_brand.yml). Try test builds, or help to [find out how it talks](docs/protocols/README.md) |
+| **Kotlin and a camera** | [Open a pull request](CONTRIBUTING.md#add-a-camera-brand). A brand is one module behind one interface. Live view tools, takes, the editor and gimbal tracking are there already |
+
+Everyone who helps to make a camera work is named in the release notes, if they like.
 
 ## Get it
 
-There is no release yet. You need **Android 10 or newer** with a 64-bit processor.
+Version 1.0 is [being prepared](ROADMAP.md#before-10). Until then there is a test build, replaced after every change. You need **Android 10 or newer** with a 64-bit processor.
 
-1. Open the latest successful [build](https://github.com/JObersi10/sony-creators/actions/workflows/build.yml?query=is%3Asuccess), signed in to GitHub, and download `camera-companion-apk`.
-2. Unzip it and open the APK on your phone. Android asks once whether you trust the source.
+1. Download **[cc-debug.apk](https://github.com/JObersi10/sony-creators/releases/download/dev/cc-debug.apk)** from the [dev release](https://github.com/JObersi10/sony-creators/releases/tag/dev).
+2. Open it on your phone. Android asks once whether you trust the source. If it refuses to update an older test build, uninstall that one first.
 3. On the camera, start pairing with a smartphone in its network or connections menu. Then pick the camera in the app.
 
 <details>
@@ -108,7 +123,7 @@ The APK is then in `app/build/outputs/apk/release/`. [AGENTS.md](AGENTS.md) expl
 |---|---|
 | [Protocols](docs/protocols/README.md) | How [Sony](docs/protocols/sony-wifi.md), [GoPro](docs/protocols/gopro.md), [Blackmagic](docs/protocols/blackmagic.md) and [DJI](docs/protocols/dji-ronin.md) devices talk, and what is inside [Sony's files](docs/protocols/sony-files.md) |
 | [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) | What is new, what changed, what comes next |
-| [Contributing](CONTRIBUTING.md) · [Translating](docs/translating.md) | How to help, with and without programming |
+| [Contributing](CONTRIBUTING.md) · [Translating](docs/translating.md) · [Releasing](docs/releasing.md) | How to help, with and without programming |
 | [Privacy](docs/privacy.md) · [Security](docs/security.md) | What leaves the phone (almost nothing), and how to report a problem |
 
 ## Thanks

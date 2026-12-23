@@ -4,6 +4,14 @@
 
 What was tried with which camera is in [docs/camera-compatibility.md](docs/camera-compatibility.md).
 
+## Before 1.0
+
+- ⬜ Dynamic mode, background import, editor and takes tried on a phone with a real camera, for a few days
+- ⬜ An export opened in DaVinci Resolve
+- ⬜ Reports from at least one other Sony and one other GoPro
+- ⬜ A final name, checked against existing apps and trademarks
+- ⬜ A private signing key, kept by the owner. The workflow for it is ready: [how to release](docs/releasing.md)
+
 ## Connecting
 
 - ✅ Sony over Bluetooth and Wi-Fi, GoPro HERO5 to HERO8
@@ -13,6 +21,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Waking up when a Sony camera is switched on nearby, and importing in the background
 - ⬜ The same for GoPro and Blackmagic
 - ⬜ Sony over a USB cable
+- ⬜ Canon, Nikon, Fujifilm, Panasonic and others. [Owners wanted](README.md#help-wanted)
 - ⬜ Live view in a small window over other apps
 
 ## Shooting
@@ -56,4 +65,4 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Android 10 and 11
 - 🔄 Ready for translations. See [how to translate](docs/translating.md)
 - ⬜ Tablets
-- ⬜ A name, a signed release and a page in an app store
+- ⬜ A page in an app store

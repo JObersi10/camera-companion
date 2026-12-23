@@ -9,6 +9,7 @@ What changed for people who use the app. Technical details are in the
 - A choice of what happens while the app is closed: Dynamic, Always on, or Not in the background
 - In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
 - Importing new photos without opening the app, by a button in the notification or by itself
+- The newest test build as `cc-debug.apk`, to download without a GitHub account
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
@@ -19,6 +20,7 @@ What changed for people who use the app. Technical details are in the
 ### Fixed
 - Sending locations kept the phone awake all day, also while the camera was off
 - Touching the navigation bar threw edits away
+- Leaving the editor while it was still looking for the subject could crash the app
 
 ## 0.19.0 – not released
 

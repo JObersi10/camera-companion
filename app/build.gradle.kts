@@ -15,13 +15,21 @@ android {
         versionCode = 27
         versionName = "0.20.0"
     }
+    // Only the release workflow knows the private key. See docs/releasing.md.
+    val keyFile = providers.environmentVariable("SIGNING_KEY_FILE").orNull
+    if (keyFile != null) signingConfigs.create("private") {
+        storeFile = file(keyFile)
+        storePassword = providers.environmentVariable("SIGNING_PASSWORD").get()
+        keyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").get()
+        keyPassword = storePassword
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Test builds only. A published release needs its own private key.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the private key, it becomes a test build.
+            signingConfig = signingConfigs.findByName("private") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

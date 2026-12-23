@@ -11,4 +11,4 @@ Good to know:
 
 - Cameras offer their Wi-Fi without encrypting what they send over it. That is how they are built. Anyone who
   knows the camera's Wi-Fi password can listen in.
-- Test versions are signed with a public test key. Only install them from this repository.
+- Test versions are not signed with a private key, so Android cannot tell who made them. Only install them from this repository.

@@ -9,7 +9,9 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,12 +43,21 @@ class MaskFinder(context: Context) : PartFinder {
         things.at(photo.forNetwork(), x, y)?.let { refine(photo, it.values, it.width, it.height) }?.takeIf { it.coverage > LEAST / 20 }
     }
 
-    private suspend fun <T> work(block: () -> T?): T? = withContext(Dispatchers.Default) { oneAtATime.withLock { block() } }
+    @Volatile
+    private var isClosed = false
 
+    private suspend fun <T> work(block: () -> T?): T? = withContext(Dispatchers.Default) { oneAtATime.withLock { if (isClosed) null else block() } }
+
+    /** A network that is still at work cannot be interrupted. Taking it away from under itself would crash the app, so this waits for it. */
     override fun close() {
-        things.close()
-        subjects.close()
-        skies.close()
+        isClosed = true
+        CoroutineScope(Dispatchers.Default).launch {
+            oneAtATime.withLock {
+                things.close()
+                subjects.close()
+                skies.close()
+            }
+        }
     }
 
     private companion object {
