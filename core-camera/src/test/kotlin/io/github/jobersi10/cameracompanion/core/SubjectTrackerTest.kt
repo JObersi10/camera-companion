@@ -160,6 +160,14 @@ class SubjectTrackerTest {
         assertTrue(follow(frames = 3).pan > 0.3f)
     }
 
+    @Test
+    fun `whoever stops right beside the picture is not passed by`() {
+        for (step in 0..25) follow(box(0.6f + step * 0.012f), frames = 1)
+        // At 1.7 pictures a second, as measured. After a whole picture they would be gone on the other side.
+        val turned = (1..45).sumOf { follow(frames = 1).pan * 1.7 / 30 }
+        assertTrue("turned $turned pictures", turned in 0.3..0.9)
+    }
+
     /** A gimbal that turns up to [width] pictures a second, seen [late] seconds ago at 30 pictures a second, as over Wi-Fi. */
     private fun chase(width: Float = 2.5f, late: Float = 0.5f, limit: Float = 0.28f, from: Float = 0.5f, seconds: Int = 12, speedOf: (Float) -> Float = { 0f }): List<Float> {
         val tracker = SubjectTracker().apply { maxSpeed = limit }

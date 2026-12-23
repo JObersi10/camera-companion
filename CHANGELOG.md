@@ -19,6 +19,7 @@ What changed for people who use the app. Technical details are in the
 - The camera only focuses on the followed subject when it is chosen, or stands still again after it was gone
 - Following tells somebody who runs off from a jump to something that looks alike
 - Somebody who left the picture is searched, somebody lost in the middle is waited for
+- The gimbal no longer turns past somebody who stopped right beside the picture, and recognises them anywhere in it
 - A setting that keeps following locked on its subject, on by default
 - Importing new photos without opening the app, by a button in the notification or by itself
 - The newest test build as `cc-debug.apk`, to download without a GitHub account

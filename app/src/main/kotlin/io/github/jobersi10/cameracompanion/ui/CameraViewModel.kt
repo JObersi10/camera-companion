@@ -732,7 +732,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         visualTracker.isLocked = isSubjectLocked.value
         val small = picture.forTracking()
         val faces = boxes.filter { it.kind == BoxKind.Face }
-        if (choice == null) return visualTracker.update(small, faces)
+        if (choice == null) return visualTracker.update(small, faces).also {
+            visualTracker.note?.let { Log.i("Follow", "Found again $it") }
+            visualTracker.note = null
+        }
         newChoice = null
         // A face or subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }

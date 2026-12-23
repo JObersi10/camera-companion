@@ -180,7 +180,8 @@ class SubjectTracker {
         // A subject that fills the picture touches the edge without leaving.
         if (last.width > 0.7f || last.height > 0.8f && pan == 0f || pan == 0f && tilt == 0f) return null
         // Nobody sees where it goes meanwhile. Up and down it could turn the camera over.
-        val pace = min(maxSpeed, PURSUIT_SPEED)
+        // Whoever just stepped out stands right beside the picture, and turning quickly would pass them by.
+        val pace = min(maxSpeed, min(PURSUIT_SPEED, max(abs(panAxis.walkSpeed), abs(velocityX) / panAxis.reach) + STEP_OUT_SPEED))
         return GimbalSpeed(pan * pace, if (last.height > 0.8f) 0f else tilt * pace * 0.4f)
     }
 
@@ -246,6 +247,7 @@ class SubjectTracker {
         const val SEARCH_MILLIS = 6_000L
         const val SEARCH_SPEED = 0.2f
         const val PURSUIT_SPEED = 0.5f
+        const val STEP_OUT_SPEED = 0.2f
         const val GLIDE_MILLIS = 500L
         const val MAX_JUMP = 0.25f
         const val LOST_MILLIS = 500L

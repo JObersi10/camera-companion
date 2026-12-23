@@ -80,6 +80,10 @@ class VisualTracker {
     /** Where something like the lost subject was seen, and how often in a row. */
     private var suspect: Match? = null
     private var sightings = 0
+    private var isSuspectOdd = false
+
+    /** Why the subject was believed to be back, for the log. */
+    var note: String? = null
     private var lostFrames = 0
     private var hasLeft = false
     private var chosenHeight = 0f
@@ -171,13 +175,15 @@ class VisualTracker {
             Triple(place, scale, colorMatch(picture, place))
         }
         val (place, scale, colors) = candidates.maxByOrNull { it.third } ?: return null
-        if (colors < usualColorMatch * if (isLocked) 0.75f else if (candidates.size == 1) 0.35f else 0.7f) return null
+        // A lone face right where somebody was lost, who did not leave, is most likely theirs.
+        val isSamePlace = candidates.size == 1 && !hasLeft && scale in 0.7f..1.4f && distance(place, current) < minOf(current.width, current.height) * 1.5f
+        if (colors < usualColorMatch * if (isLocked && !isSamePlace) 0.75f else if (candidates.size == 1) 0.35f else 0.7f) return null
         current.width *= scale
         current.height *= scale
         // Their looks may have changed with the light or the angle, so they are learned afresh.
         recent.clear()
         teach(picture, place, recent)
-        return Match(place.x, place.y, 1f, SURE_WITHOUT_COLOR)
+        return Match(place.x, place.y, 1f, BEYOND_DOUBT)
     }
 
     /**
@@ -254,7 +260,8 @@ class VisualTracker {
                 ?.takeIf { it.certainty > maxOf(best.certainty, needed) }?.let { best = it }
         }
         if (best.certainty < SURE) return followBlur(picture, expected)
-        if (isLocked && isSnap(best, current)) return null
+        // It may only be hidden behind a blur, and its colours still show where it is.
+        if (isLocked && isSnap(best, current)) return followBlur(picture, expected)
         blurredFrames = 0
         val place = Target(best.x, best.y, current.width, current.height)
         if (visibleShare(picture, place) < 0.5f) return null
@@ -338,13 +345,17 @@ class VisualTracker {
         // Whoever left over the edge comes back over an edge. What stands in the middle was there all the time.
         val isAtEdge = minOf(found.x, picture.width - found.x) < picture.width * 0.3f || minOf(found.y, picture.height - found.y) < picture.height * 0.15f
         val isFollowingUp = suspect.let { it != null && hypot(found.x - it.x, found.y - it.y) < minOf(current.width, current.height) }
-        if (hasLeft && lostFrames < EDGE_FRAMES && !isAtEdge && !isFollowingUp && found.certainty < BEYOND_DOUBT) return null
-        val needed = if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN
+        val isOdd = if (hasLeft) lostFrames < EDGE_FRAMES && !isAtEdge && !isFollowingUp
+        // Nobody gets that far in so short a time, so it stood there before.
+        else distance(Target(found.x, found.y, 0f, 0f), current) > minOf(current.width, current.height) * (1 + lostFrames * WALK_PER_FRAME)
+        val needed = (if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN) + if (hasLeft && isOdd) 1 else 0
         if (hypot(found.x - current.x, found.y - current.y) > reach || found.certainty < needed) return null
         val before = suspect
         sightings = if (before != null && hypot(found.x - before.x, found.y - before.y) < minOf(current.width, current.height)) sightings + 1 else 1
         suspect = found
-        if (sightings < CONFIRMATIONS) return null
+        if (sightings == 1) isSuspectOdd = isOdd
+        if (sightings < if (isSuspectOdd && found.certainty < BEYOND_DOUBT) ODD_CONFIRMATIONS else CONFIRMATIONS) return null
+        note = "after $lostFrames pictures, ${if (hasLeft) "left" else "hidden"}, certainty ${found.certainty.toInt()}, seen $sightings times, odd $isSuspectOdd"
         suspect = null
         sightings = 0
         return found
@@ -535,6 +546,7 @@ class VisualTracker {
         const val SURE_AGAIN = 8f
         const val SURE_WITHOUT_COLOR = 9f
         const val CONFIRMATIONS = 2
+        const val ODD_CONFIRMATIONS = 6
         const val BEYOND_DOUBT = 12f
 
         /** Of the size of the subject, between two pictures. */
@@ -543,6 +555,9 @@ class VisualTracker {
         /** Four seconds of live view. */
         const val EDGE_FRAMES = 120
         const val REACH_PER_FRAME = 0.3f
+
+        /** How many of its own sizes a subject walks from one picture to the next, at most. */
+        const val WALK_PER_FRAME = 0.1f
         val SCALES = floatArrayOf(0.95f, 1.05f)
         val FADE = FloatArray(SIDE) { (0.5 - 0.5 * cos(2 * PI * it / (SIDE - 1))).toFloat() }
         val COSINES = FloatArray(SIDE / 2) { cos(2 * PI * it / SIDE).toFloat() }

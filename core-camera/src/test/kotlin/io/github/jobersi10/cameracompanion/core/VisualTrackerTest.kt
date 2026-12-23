@@ -119,6 +119,25 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `after a snap, the same thing far away is not taken for the subject two pictures later`() {
+        val tracker = started(x = 60f).apply { isLocked = true }
+        repeat(5) { tracker.update(Scene().put(subject, 60f, 100f).picture()) }
+        // Hidden for a moment while something alike stands elsewhere, then visible again.
+        repeat(6) { tracker.update(Scene().put(subject, 200f, 100f).picture())?.let { box -> assertNear(60f, 100f, box, tolerance = 30f) } }
+        val back = (1..6).firstNotNullOfOrNull { tracker.update(Scene().put(subject, 60f, 100f).put(subject, 200f, 100f).picture()) }
+        assertNear(60f, 100f, back)
+    }
+
+    @Test
+    fun `whoever stepped out is recognised while the camera turns to them, wherever they are`() {
+        val tracker = started(x = 250f).apply { isLocked = true }
+        for (step in 1..12) tracker.update(Scene().put(subject, 250f + step * 8, 100f).picture())
+        repeat(10) { tracker.update(Scene(shift = it * 9f).picture()) }
+        // Seen for the first time in the middle, because the picture was blurred before.
+        assertNotNull((1..8).firstNotNullOfOrNull { step -> tracker.update(Scene(shift = 90f + step * 6).put(subject, 180f - step * 6, 100f).picture()) })
+    }
+
+    @Test
     fun `after the subject left, something alike in the middle is not taken for it, but the subject itself is`() {
         val tracker = started(x = 250f).apply { isLocked = true }
         for (step in 1..14) tracker.update(Scene(shift = step * 4f).put(subject, 250f + step * 8, 100f).picture())
