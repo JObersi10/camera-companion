@@ -633,8 +633,8 @@ responding, and it never searches for a lost subject.
 
 ## 13. GoPro
 
-Built from the published Open GoPro description (`gopro/OpenGoPro`, MIT) for HERO9
-and newer. **Never tried with a camera.** Only facts were used, no code.
+HERO9 and newer are built from the published Open GoPro description
+(`gopro/OpenGoPro`, MIT). **Never tried with a camera.** Only facts were used, no code.
 
 - Bluetooth service `FEA6`. Messages are cut into packets of 20 bytes, see
   `GoProMessages.kt`. `17 01 01` starts the camera's Wi-Fi, whose name and password
@@ -644,4 +644,9 @@ and newer. **Never tried with a camera.** Only facts were used, no code.
   list, thumbnails and files.
 - The preview is H.264 in an MPEG transport stream over UDP port 8554. The app
   cannot show that yet. It would need a small stream reader and `MediaCodec`.
-- HERO8 and older use another interface and are not supported.
+- **HERO5 to HERO8** use the older `gpControl` interface. The Bluetooth part is the
+  same. `/gp/gpControl` returns a description of every setting with names, values and
+  impossible combinations, so `ClassicGoPro` only maps their names to places in the
+  app. The number `5B`, which keeps new cameras awake, is the status light there and
+  must not be sent. Facts from `KonradIT/goprowifihack` (Apache-2.0).
+- The project owner has a **HERO7**, so this side can be tested.

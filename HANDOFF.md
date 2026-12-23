@@ -11,7 +11,7 @@ files it points to.
 | `core-camera` | Camera-neutral interfaces, reconnection, resuming downloads, subject tracking. Plain Kotlin. |
 | `camera-link` | Bluetooth and Wi-Fi access shared by all camera brands |
 | `camera-sony` | PTP/IP, live view, settings, card access, GPS link |
-| `camera-gopro` | GoPro HERO9 and newer, never tried with a real one |
+| `camera-gopro` | GoPro HERO5 and newer, never tried with a real one. The owner has a HERO7 |
 | `gimbal-dji` | DJI Ronin gimbals over Bluetooth, tested with the RS 4 Mini |
 | `media` | HIF decoding (libheif, C++), ARW previews, photo details |
 | `app` | Interface, services, import queue, photo storage, editor |
@@ -34,7 +34,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.14.0, newest first:
+Version 0.15.0, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.

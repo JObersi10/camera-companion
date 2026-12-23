@@ -10,11 +10,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Every GoPro has this address on its own Wi-Fi. */
-private const val CAMERA = "http://10.5.5.9:8080"
+private const val CAMERA = "http://10.5.5.9"
 
 internal class GoProWifi(private val network: Network) : GoProHttp {
     override suspend fun get(path: String): ByteArray = withContext(Dispatchers.IO) {
         request(path, 0) { it.inputStream.use(InputStream::readBytes) }
+    }
+
+    override suspend fun size(path: String): Long? = withContext(Dispatchers.IO) {
+        try {
+            request(path, 0, method = "HEAD") { it.contentLengthLong.takeIf { size -> size > 0 } }
+        } catch (_: GoProRefusal) {
+            null
+        }
     }
 
     override suspend fun download(path: String, offset: Long, write: suspend (ByteArray) -> Unit) = withContext(Dispatchers.IO) {
@@ -33,8 +41,9 @@ internal class GoProWifi(private val network: Network) : GoProHttp {
         }
     }
 
-    private inline fun <T> request(path: String, offset: Long, read: (HttpURLConnection) -> T): T {
+    private inline fun <T> request(path: String, offset: Long, method: String = "GET", read: (HttpURLConnection) -> T): T {
         val http = network.openConnection(URL(CAMERA + path)) as HttpURLConnection
+        http.requestMethod = method
         http.connectTimeout = 8_000
         http.readTimeout = 15_000
         http.instanceFollowRedirects = false

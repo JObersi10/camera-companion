@@ -13,35 +13,27 @@ import java.io.IOException
 class GoProState(private val facts: Map<Int, Long>, val settings: Map<Int, Long>) {
     fun fact(id: Int): Long? = facts[id]
 
-    val mode get() = GoProMode.entries.firstOrNull { it.group == facts[96] }
-    val isRecording get() = facts[10] == 1L && mode != GoProMode.Photo
     val isBusy get() = facts[8] == 1L || facts[10] == 1L
+    val isEncoding get() = facts[10] == 1L
+    val hasCardProblem get() = facts[33].let { it != null && it != 0L }
 
     /** Changes when something was added to or removed from the card. */
     val cardCount get() = (facts[38] ?: 0) to (facts[39] ?: 0)
 
-    fun toStatus(capabilities: Map<Int, List<Long>>): CameraStatus {
-        val offered = mode?.settings.orEmpty().mapNotNull { setting ->
-            val value = settings[setting.id] ?: return@mapNotNull null
-            val label = setting.labels[value] ?: return@mapNotNull null
-            CameraSetting(
-                setting.kind, SettingOption(value, label),
-                capabilities[setting.id].orEmpty().mapNotNull { option -> setting.labels[option]?.let { SettingOption(option, it) } },
-            )
-        }.distinctBy { it.kind }
-        return CameraStatus(
-            settings = listOfNotNull(mode?.let { CameraSetting(SettingKind.ExposureMode, it.option, GoProMode.entries.map { all -> all.option }) }) + offered,
-            batteryPercent = facts[70]?.toInt()?.takeIf { it in 0..100 },
-            photosLeft = facts[34]?.toInt()?.takeIf { it >= 0 },
-            videoSecondsLeft = facts[35]?.toInt()?.takeIf { it >= 0 },
-            isRecording = isRecording,
-            isCardReady = facts[33]?.let { it == 0L },
-            quickKinds = setOf(
-                SettingKind.ExposureMode, SettingKind.Resolution, SettingKind.VideoFrameRate, SettingKind.FieldOfView,
-                SettingKind.Stabilization, SettingKind.PhotoFormat,
-            ),
-        )
-    }
+    /** The numbers of these facts have been the same since HERO5. */
+    fun toStatus(settings: List<CameraSetting>, isRecording: Boolean) = CameraStatus(
+        settings = settings,
+        batteryPercent = facts[70]?.toInt()?.takeIf { it in 0..100 },
+        photosLeft = facts[34]?.toInt()?.takeIf { it >= 0 },
+        videoSecondsLeft = facts[35]?.toInt()?.takeIf { it >= 0 },
+        isRecording = isRecording,
+        isCardReady = facts[33]?.let { it == 0L },
+        quickKinds = setOf(
+            SettingKind.ExposureMode, SettingKind.Resolution, SettingKind.VideoFrameRate, SettingKind.FieldOfView,
+            SettingKind.Stabilization, SettingKind.PhotoFormat, SettingKind.ShutterSpeed, SettingKind.Iso,
+            SettingKind.ExposureCompensation, SettingKind.DriveMode,
+        ),
+    )
 }
 
 fun parseGoProState(json: String): GoProState = try {
@@ -59,7 +51,14 @@ fun parseGoProState(json: String): GoProState = try {
 }
 
 /** A setting by GoPro's number, and what its values are called. */
-class GoProSetting(val id: Int, val kind: SettingKind, val labels: Map<Long, String>)
+class GoProSetting(val id: Int, val kind: SettingKind, val labels: Map<Long, String>) {
+    /** Null when the camera does not report it, or something this app cannot name. */
+    fun toCameraSetting(state: GoProState, accepted: List<Long>): CameraSetting? {
+        val value = state.settings[id] ?: return null
+        val label = labels[value] ?: return null
+        return CameraSetting(kind, SettingOption(value, label), accepted.mapNotNull { option -> labels[option]?.let { SettingOption(option, it) } })
+    }
+}
 
 private val videoSettings = listOf(
     GoProSetting(2, SettingKind.Resolution, mapOf(
@@ -96,10 +95,17 @@ private val photoSettings = listOf(
     GoProSetting(125, SettingKind.PhotoFormat, mapOf(0L to "Standard", 1L to "RAW", 2L to "HDR", 3L to "SuperPhoto")),
 )
 
-enum class GoProMode(val group: Long, val option: SettingOption, val settings: List<GoProSetting>) {
-    Video(1000, SettingOption(1000, "Video", symbol = OptionSymbol.Movie), videoSettings),
-    Photo(1001, SettingOption(1001, "Photo", symbol = OptionSymbol.Single), photoSettings),
-    TimeLapse(1002, SettingOption(1002, "Time lapse", "Lapse", OptionSymbol.Interval), emptyList()),
+enum class GoProMode(val option: SettingOption) {
+    Video(SettingOption(0, "Video", symbol = OptionSymbol.Movie)),
+    Photo(SettingOption(1, "Photo", symbol = OptionSymbol.Single)),
+    Series(SettingOption(2, "Time lapse", "Lapse", OptionSymbol.Interval)),
+}
+
+/** The settings of HERO9 and newer that belong to a mode. */
+internal fun GoProMode?.modernSettings() = when (this) {
+    GoProMode.Video -> videoSettings
+    GoProMode.Photo -> photoSettings
+    else -> emptyList()
 }
 
 /** Every setting this app can name, for asking what they accept. */

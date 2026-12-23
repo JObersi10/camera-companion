@@ -98,7 +98,7 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
                 step(ConnectionStep.JoiningWifi)
                 CameraNetwork.join(context, credentials).use { network ->
                     step(ConnectionStep.OpeningSession)
-                    remoteControl(gatt, network, onConnected)
+                    remoteControl(gatt, network, isNew, onConnected)
                 }
             }
         } catch (error: SecurityException) {
@@ -106,11 +106,17 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    private suspend fun remoteControl(gatt: GattClient, network: CameraNetwork, onConnected: (CameraCapabilities) -> Unit) = coroutineScope {
+    private suspend fun remoteControl(gatt: GattClient, network: CameraNetwork, isNew: Boolean, onConnected: (CameraCapabilities) -> Unit) = coroutineScope {
         gatt.listen(Characteristic.QUERY_ANSWER, isOn = true)
-        val opened = GoProSession(GoProWifi(network.network)) { gatt.askCapabilities() }
+        val http = GoProWifi(network.network)
+        val language: GoProLanguage
+        val opened: GoProSession
         try {
-            opened.refreshPatiently()
+            language = patiently { detectGoPro(http) { gatt.askCapabilities() } }
+            Log.i(TAG, "Language: ${language.javaClass.simpleName}")
+            opened = GoProSession(http, language)
+            if (isNew && language is ClassicGoPro) http.finishPairing()
+            patiently { opened.refresh() }
         } catch (error: IOException) {
             throw CameraException(CameraFailure.CameraRefused, "Camera does not answer", error)
         }
@@ -120,7 +126,8 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
             launch { opened.cardChanges.collect { mutableCardChanges.emit(Unit) } },
             // Without this, the camera switches itself off after a few minutes.
             launch {
-                while (true) {
+                // For older ones, this number means the status light. Being asked for their state is enough for them.
+                while (language is ModernGoPro) {
                     gatt.send(Characteristic.SETTING, GoProCommand.KEEP_ALIVE)
                     delay(KEEP_ALIVE_MILLIS)
                 }
@@ -155,15 +162,24 @@ class GoProClient(private val context: Context, private val scope: CoroutineScop
     }
 
     /** The camera's server can start a moment after its Wi-Fi does. */
-    private suspend fun GoProSession.refreshPatiently() {
+    private suspend fun <T> patiently(block: suspend () -> T): T {
         repeat(OPEN_ATTEMPTS - 1) {
             try {
-                return refresh()
+                return block()
             } catch (_: IOException) {
                 delay(1_000)
             }
         }
-        refresh()
+        return block()
+    }
+
+    /** Ends the pairing screen of older cameras. If it fails, only that screen stays open. */
+    private suspend fun GoProHttp.finishPairing() {
+        try {
+            get("/gp/gpControl/command/wireless/pair/complete?success=1&deviceName=phone")
+        } catch (error: IOException) {
+            Log.w(TAG, "Pairing screen not closed: ${error.javaClass.simpleName}")
+        }
     }
 
     private suspend fun GattClient.send(shortId: Int, message: ByteArray) = goProPackets(message).all { write(shortId, it) }
