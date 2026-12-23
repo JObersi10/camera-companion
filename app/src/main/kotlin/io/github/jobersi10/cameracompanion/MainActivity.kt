@@ -1,7 +1,9 @@
 package io.github.jobersi10.cameracompanion
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -26,6 +28,9 @@ import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
 import io.github.jobersi10.cameracompanion.ui.SetupViewModel
 import kotlin.math.abs
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +45,8 @@ class MainActivity : ComponentActivity() {
     private val library: LibraryViewModel by viewModels { factory }
     private val setup: SetupViewModel by viewModels { factory }
     private var openedPhotos by mutableStateOf(emptyList<Uri>())
+    private var isSmallWindow by mutableStateOf(false)
+    private val windowButtons by lazy { WindowButtons(this, camera) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -49,6 +56,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { (application as CompanionApplication).cameras.resumeLocationTagging() }
         }
+        if (windowButtons.isPossible) {
+            windowButtons.listen()
+            lifecycleScope.launch {
+                combine(camera.wantsWindow, camera.pictureSize, camera.status.map { it.isRecording }, camera.tracking.map { it.isOn }, camera.gimbalState) { parts -> parts.toList() }
+                    .distinctUntilChanged().collect { setPictureInPictureParams(windowButtons.params()) }
+            }
+        }
+        isSmallWindow = isInPictureInPictureMode
         setContent {
             val theme by library.theme.collectAsStateWithLifecycle()
             val isDark = when (theme) {
@@ -56,12 +71,28 @@ class MainActivity : ComponentActivity() {
                 Theme.Light -> false
                 Theme.Dark -> true
             }
-            CompanionApp(camera, import, library, setup, openedPhotos, isDark) {
+            CompanionApp(camera, import, library, setup, openedPhotos, isDark, isSmallWindow) {
                 openedPhotos = emptyList()
                 // Otherwise rotating the phone would open the same photo again.
                 intent = Intent(Intent.ACTION_MAIN)
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (windowButtons.isPossible) windowButtons.stopListening()
+        super.onDestroy()
+    }
+
+    /** From Android 12 on, the system does this by itself, and smoother. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && windowButtons.isPossible && camera.wantsWindow.value) enterPictureInPictureMode(windowButtons.params())
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isSmallWindow = isInPictureInPictureMode
     }
 
     override fun onNewIntent(intent: Intent) {

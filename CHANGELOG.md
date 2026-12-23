@@ -8,6 +8,8 @@ What changed for people who use the app. Technical details are in the
 ### Added
 - A choice of what happens while the app is closed: Dynamic, Always on, or Not in the background
 - In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
+- Live view in a small window over other apps, or following without a picture, if chosen in the settings
+- The gimbal can be connected from the list of cameras, before any camera
 - Importing new photos without opening the app, by a button in the notification or by itself
 - The newest test build as `cc-debug.apk`, to download without a GitHub account
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets

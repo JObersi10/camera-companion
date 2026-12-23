@@ -61,6 +61,17 @@ data class MonitorOptions(
 /** What the volume buttons do while the live view is open. */
 enum class VolumeKeys { Shutter, Follow, Volume }
 
+/** What happens to the live view when the app is left while it shows one. */
+enum class LeaveMode {
+    Stop,
+
+    /** A small window over other apps. */
+    Window,
+
+    /** Without a picture, but only while a gimbal follows somebody or the phone records. */
+    KeepGoing,
+}
+
 enum class ImportChoice {
     All, Photos, Raw;
 
@@ -157,6 +168,14 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     suspend fun setImportSize(size: ImportSize) {
         store.edit { it[IMPORT_SIZE] = size.name }
+    }
+
+    val leaveMode: Flow<LeaveMode> = store.data.map { saved ->
+        LeaveMode.entries.firstOrNull { it.name == saved[LEAVE_MODE] } ?: LeaveMode.Stop
+    }
+
+    suspend fun setLeaveMode(mode: LeaveMode) {
+        store.edit { it[LEAVE_MODE] = mode.name }
     }
 
     val volumeKeys: Flow<VolumeKeys> = store.data.map { saved ->
@@ -260,6 +279,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val SAVING = booleanPreferencesKey("monitor_saving")
         val FAVOURITES = stringSetPreferencesKey("favourites")
         val REJECTED = stringSetPreferencesKey("rejected")
+        val LEAVE_MODE = stringPreferencesKey("leave_mode")
         val VOLUME_KEYS = stringPreferencesKey("volume_keys")
         val LUT = stringPreferencesKey("monitor_lut")
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")

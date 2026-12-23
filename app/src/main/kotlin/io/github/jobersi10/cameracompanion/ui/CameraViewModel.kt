@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jobersi10.cameracompanion.CameraRepository
+import io.github.jobersi10.cameracompanion.LeaveMode
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.ShutterMode
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,6 +77,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -162,9 +165,26 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         .flowOn(Dispatchers.Default)
         .conflate()
+        // One stream for the screen, the small window and what goes on unseen, so that changing between them does not interrupt it.
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(LEAVE_MILLIS))
 
-    /** Set by the screen that draws the live view. Only used on the main thread. */
-    var isLiveViewShown = false
+    private val mutableIsLiveViewShown = MutableStateFlow(false)
+
+    /** Set by the screen that draws the live view. */
+    var isLiveViewShown by mutableIsLiveViewShown::value
+
+    val leaveMode = repository.preferences.leaveMode.stateIn(viewModelScope, SharingStarted.Eagerly, LeaveMode.Stop)
+    fun setLeaveMode(mode: LeaveMode) {
+        viewModelScope.launch { repository.preferences.setLeaveMode(mode) }
+    }
+
+    /** Whether leaving the app now should leave a small window behind. */
+    val wantsWindow = combine(leaveMode, mutableIsLiveViewShown, client.state) { mode, isShown, state -> mode == LeaveMode.Window && isShown && state is ConnectionState.Connected }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val mutablePictureSize = MutableStateFlow(3 to 2)
+
+    /** Width and height as it is shown, after turning. */
+    val pictureSize = mutablePictureSize.asStateFlow()
 
     private val mutableIsCapturing = MutableStateFlow(false)
     val isCapturing = mutableIsCapturing.asStateFlow()
@@ -650,6 +670,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
         mutableIsPictureWide.value = (bitmap.width > bitmap.height) != mutableTracking.value.turn.isSideways
         updateTurn(frame.tilt)
+        mutablePictureSize.value = if (mutableTracking.value.turn.isSideways) bitmap.height to bitmap.width else bitmap.width to bitmap.height
         follow(frame.boxes, bitmap)
         watchForHand(frame.boxes, bitmap)
         val table = lutTable.value
@@ -678,6 +699,21 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     init {
         viewModelScope.launch { repository.overlay.load() }
+        val unseen = repository.unseenLive
+        viewModelScope.launch {
+            // Decoding pictures that nobody uses would only cost battery.
+            val isUsed = combine(tracking.map { it.isOn }, recorder.since, isRaisedHandOn, gimbalState) { follows, since, hand, gimbal -> follows || since != null || hand && gimbal == GimbalState.Ready }
+            combine(repository.isVisible, leaveMode, unseen.isAllowed, mutableIsLiveViewShown, isUsed) { isVisible, mode, isAllowed, wasShown, used ->
+                !isVisible && mode == LeaveMode.KeepGoing && isAllowed && wasShown && used
+            }.distinctUntilChanged().collectLatest { goesOn -> if (goesOn) unseen.run { onPicture -> liveView.collect { onPicture() } } }
+        }
+        viewModelScope.launch { repository.isVisible.filter { it }.collect { unseen.allow() } }
+        viewModelScope.launch {
+            unseen.isAllowed.filter { !it }.collect {
+                setTracking(false)
+                if (recorder.since.value != null) setLiveRecording(false)
+            }
+        }
         // A recording without pictures would stay open forever.
         viewModelScope.launch {
             client.state.filter { it !is ConnectionState.Connected && it !is ConnectionState.Reconnecting }
@@ -698,6 +734,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
         const val REFOCUS_MILLIS = 1_500L
+
+        /** The stream waits this long for whoever wants it next. */
+        const val LEAVE_MILLIS = 1_000L
         /** About ten pictures a second. */
         const val SAVING_MILLIS = 95L
         const val HAND_INTERVAL_MILLIS = 250L

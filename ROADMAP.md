@@ -11,7 +11,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Reports from at least one other Sony and one other GoPro
 - ✅ Logo
 - ⬜ The name checked against existing apps and trademarks
-- ⬜ Battery use of sending locations, measured over a day
+- ⬜ [Battery use](docs/battery.md) of 0.20.0, measured over a day
 - ⬜ A private signing key, kept by the owner. The workflow for it is ready: [how to release](docs/releasing.md)
 
 ## Connecting
@@ -24,13 +24,14 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ The same for GoPro and Blackmagic
 - ⬜ Sony over a USB cable
 - ⬜ Canon, Nikon, Fujifilm, Panasonic and others. [Owners wanted](README.md#help-wanted)
-- ⬜ Live view in a small window over other apps
 
 ## Shooting
 
 - ✅ Live view, touch focus, shutter, video, camera settings, thermometer
 - ✅ Zebra, histogram, frame guides, peaking, focus boxes
 - 🔄 Full screen with buttons that can be hidden, screen lock
+- 🔄 Small window over other apps, with buttons for photo, recording and following. Android passes no touches on, so no touch focus there
+- 🔄 Following goes on without a picture, also with the screen off
 - 🔄 Vectorscope, waveform, false colour, a photo laid over the live view, green screen
 - 🔄 Time lapse and panorama
 - 🔄 GoPro live view that shows every picture that arrives

@@ -53,6 +53,7 @@ import io.github.jobersi10.cameracompanion.BackgroundCameras
 import io.github.jobersi10.cameracompanion.BackgroundMode
 import io.github.jobersi10.cameracompanion.ImportChoice
 import io.github.jobersi10.cameracompanion.ImportSize
+import io.github.jobersi10.cameracompanion.LeaveMode
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.Theme
@@ -139,6 +140,16 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                         ShutterMode.Click -> R.string.shutter_click to R.string.shutter_click_body
                         ShutterMode.Focus -> R.string.shutter_focus to R.string.shutter_focus_body
                         ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
+                    }
+                }
+            }
+            Group(R.string.settings_leave) {
+                val leave by camera.leaveMode.collectAsStateWithLifecycle()
+                Choices(LeaveMode.entries, leave, camera::setLeaveMode) {
+                    when (it) {
+                        LeaveMode.Stop -> R.string.leave_stop to R.string.leave_stop_body
+                        LeaveMode.Window -> R.string.leave_window to R.string.leave_window_body
+                        LeaveMode.KeepGoing -> R.string.leave_go_on to R.string.leave_go_on_body
                     }
                 }
             }

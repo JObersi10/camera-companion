@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -927,6 +928,39 @@ class ScreensTest {
         compose.onNodeWithText("What this camera supports").performScrollTo().performClick()
         waitFor("Taking photos")
         save("support")
+    }
+
+    @Test
+    fun `the gimbal can be paired before the camera`() {
+        shadowOf(ApplicationProvider.getApplicationContext<CompanionApplication>()).grantPermissions(
+            android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT,
+        )
+        show()
+        waitFor("Accessories")
+        compose.onNodeWithText("Tap to connect it, also without a camera").performScrollTo()
+        save("cameras-accessories")
+        compose.onNodeWithText("Tap to connect it, also without a camera").performClick()
+        gimbal.state.value = GimbalState.Ready
+        waitFor("Sleep")
+        save("cameras-gimbal")
+    }
+
+    @Test
+    fun `the small window shows only the picture`() {
+        connect()
+        val repository = CameraRepository(ApplicationProvider.getApplicationContext<CompanionApplication>(), client, gimbal, setup, hands)
+        val camera = CameraViewModel(repository)
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        compose.setContent {
+            CompanionApp(camera, ImportViewModel(repository), LibraryViewModel(application), SetupViewModel(repository), emptyList(), isSmallWindow = true) { }
+        }
+        waitForPicture()
+        compose.onAllNodes(hasText("Settings")).assertCountEquals(0)
+        assertTrue(camera.isLiveViewShown)
+        assertEquals(false, camera.wantsWindow.value)
+        camera.setLeaveMode(LeaveMode.Window)
+        compose.waitUntil(10_000) { compose.waitForIdle(); camera.wantsWindow.value }
+        save("small-window")
     }
 
     @Test

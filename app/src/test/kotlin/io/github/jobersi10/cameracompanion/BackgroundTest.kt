@@ -3,11 +3,15 @@ package io.github.jobersi10.cameracompanion
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.util.Rational
 import androidx.test.core.app.ApplicationProvider
+import io.github.jobersi10.cameracompanion.core.CameraCapabilities
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.ui.CameraViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -71,6 +75,41 @@ class BackgroundTest {
         assertEquals(listOf("Connect", "Import new"), shown!!.buttons)
         notifier.clear()
         assertNull(shown)
+    }
+
+    @Test
+    fun `following goes on unseen only if wanted, and ends from the notification`() {
+        val client = ScriptedClient()
+        val repository = CameraRepository(context, client, ScriptedGimbal(), ScriptedSetup()) { emptyList() }
+        val camera = CameraViewModel(repository)
+        fun waitUntil(what: String, condition: () -> Boolean) {
+            val end = System.nanoTime() + 5_000_000_000
+            while (!condition()) {
+                assertTrue(what, System.nanoTime() < end)
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+        }
+        client.state.value = ConnectionState.Connected(CameraDevice("AA:BB", "My camera", isPaired = true), CameraCapabilities(true, true, true, true))
+        camera.isLiveViewShown = true
+        camera.setTracking(true)
+        repeat(20) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)) }
+        assertEquals(false, repository.unseenLive.isOn.value)
+        camera.setLeaveMode(LeaveMode.KeepGoing)
+        waitUntil("goes on") { repository.unseenLive.isOn.value }
+        assertTrue("nobody disconnects meanwhile", repository.isBusy)
+        repository.unseenLive.stop()
+        waitUntil("ends") { !repository.unseenLive.isOn.value && !camera.tracking.value.isOn }
+        // Following alone does not bring it back until the app was open.
+        camera.setTracking(true)
+        repeat(20) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)) }
+        assertEquals(false, repository.unseenLive.isOn.value)
+    }
+
+    @Test
+    fun `the small window has a shape that Android accepts`() {
+        assertEquals(Rational(3, 2), windowShape(1024 to 683 - 1).let { if (it.toFloat() in 1.49f..1.51f) Rational(3, 2) else it })
+        listOf(4000 to 1000, 1000 to 4000, 0 to 0, 1920 to 1080).forEach { assertTrue(windowShape(it).toFloat() in 1 / 2.39f..2.39f) }
     }
 
     @Test

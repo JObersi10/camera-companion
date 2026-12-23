@@ -81,6 +81,7 @@ import io.github.jobersi10.cameracompanion.blackmagic.isBlackmagic
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import io.github.jobersi10.cameracompanion.internet
 import io.github.jobersi10.cameracompanion.link.bluetoothPermissions
@@ -179,7 +180,29 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
             val failure = search.failure
             if (failure == null) SearchingRow() else SearchFailure(failure, viewModel::searchAgain)
         }
+        item { SectionTitle(stringResource(R.string.accessories)) }
+        item { GimbalCard(viewModel) }
     }
+}
+
+/** A gimbal can be paired before the camera, and stays connected when a camera comes or goes. */
+@Composable
+private fun GimbalCard(viewModel: CameraViewModel) {
+    val state by viewModel.gimbalState.collectAsStateWithLifecycle()
+    val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    var isOpen by remember { mutableStateOf(false) }
+    Card({ isOpen = true }, cardModifier, shape = RoundedCornerShape(24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_gimbal), null)
+            Column {
+                Text(stringResource(R.string.gimbal), style = MaterialTheme.typography.titleMedium)
+                val isReady = state == GimbalState.Ready
+                if (isReady) StatusLine(stringResource(R.string.connected), isGood = true)
+                else Text(stringResource(R.string.gimbal_pair_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (isOpen) GimbalSheet(viewModel, tracking) { isOpen = false }
 }
 
 /** Holding a finger on a camera shows what can be done with it. */

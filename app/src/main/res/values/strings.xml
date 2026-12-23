@@ -784,4 +784,15 @@
     <string name="nearby_import">Import new</string>
     <string name="nearby_location">Send location</string>
     <string name="gps_resting">Camera is off. Waiting until %1$s</string>
+    <string name="settings_leave">When you leave the app during live view</string>
+    <string name="leave_stop">Stop live view and following</string>
+    <string name="leave_stop_body">The camera stays connected. Uses the least battery.</string>
+    <string name="leave_window">Small window</string>
+    <string name="leave_window_body">Live view and following go on in a small window over other apps, with buttons for photo, recording and following. Android allows no touch focus there.</string>
+    <string name="leave_go_on">Keep following without a picture</string>
+    <string name="leave_go_on_body">The gimbal goes on following, also with the screen off. So does a recording of the live view. Uses a lot of battery.</string>
+    <string name="leave_running">Live view and following go on</string>
+    <string name="leave_stop_now">Stop following</string>
+    <string name="follow_stop">Stop following</string>
+    <string name="gimbal_pair_hint">Tap to connect it, also without a camera</string>
 </resources>

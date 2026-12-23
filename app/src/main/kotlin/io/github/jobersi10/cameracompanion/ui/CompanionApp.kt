@@ -89,6 +89,7 @@ fun CompanionApp(
     setup: SetupViewModel,
     openedPhotos: List<Uri>,
     isDark: Boolean = isSystemInDarkTheme(),
+    isSmallWindow: Boolean = false,
     onCloseOpened: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
@@ -105,7 +106,7 @@ fun CompanionApp(
     val showsDark = isDark || isShooting || areTakesOpen && connection is ConnectionState.Connected
     val activity = LocalActivity.current
     val wantsFullScreen by camera.isFullScreen.collectAsStateWithLifecycle()
-    val isFullScreen = isShooting && wantsFullScreen
+    val isFullScreen = isShooting && wantsFullScreen && !isSmallWindow
     val isWidePicture = camera.isPictureWide.collectAsStateWithLifecycle().value
     DisposableEffect(activity, isFullScreen, isWidePicture) {
         if (activity == null || !isFullScreen) return@DisposableEffect onDispose { }
@@ -128,6 +129,7 @@ fun CompanionApp(
     }
 
     CompanionTheme(showsDark) { Surface(Modifier.fillMaxSize()) {
+        if (isSmallWindow) return@Surface SmallWindow(camera)
         // Nothing runs behind the setup page, so live view stops while it is open.
         if (isSetupOpen) SetupScreen(setup) { isSetupOpen = false } else if (areTakesOpen) TakesScreen(camera) { camera.setTakesOpen(false) } else BoxWithConstraints {
             val isWide = maxWidth > maxHeight

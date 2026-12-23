@@ -50,6 +50,7 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Buttons keep their shape and size when pressed. Scopes stay below the live view, not on it.
 - Texts live in `strings.xml`, in plain English, so that the app is easy to translate.
 - Say plainly in the docs what has not been tried on a real device.
+- After a change to what runs in the background, measure it and add a row to [docs/battery.md](docs/battery.md).
 - Keep the root of the repository short. Everything that explains something belongs in `docs/`.
 
 ## Things that cost time before

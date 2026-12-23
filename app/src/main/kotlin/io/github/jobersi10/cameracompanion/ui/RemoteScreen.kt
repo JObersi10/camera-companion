@@ -433,7 +433,7 @@ fun LiveView(
 
 /** Counts on by itself. */
 @Composable
-private fun secondsSince(start: Long): Int {
+internal fun secondsSince(start: Long): Int {
     val seconds by produceState(0, start) {
         while (true) {
             value = ((SystemClock.elapsedRealtime() - start) / 1000).toInt()
@@ -444,7 +444,7 @@ private fun secondsSince(start: Long): Int {
 }
 
 @Composable
-private fun RecordingTime(title: String?, seconds: Int) = Row(
+internal fun RecordingTime(title: String?, seconds: Int) = Row(
     Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
 ) {

@@ -7,6 +7,11 @@ sleeps until your Sony camera is switched on nearby. Then a notification offers 
 location. When the camera is gone, location stops after 15 minutes and the rest after 30. Prefer it differently? Choose *Always on* or
 *Not in the background* in the settings.
 
+**Leave the app, keep the picture.** Choose in the settings what happens when you leave during live view: stop, a small window
+with buttons for photo, recording and following, or keep following without a picture.
+
+**Gimbal first.** Connect your gimbal right from the list of cameras.
+
 **Location without an empty battery.** GPS only runs while a camera is connected. When you stand still for two minutes, it switches
 off until a motion sensor notices that you walk on.
 

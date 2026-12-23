@@ -124,6 +124,7 @@ The APK is then in `app/build/outputs/apk/release/`. [AGENTS.md](AGENTS.md) expl
 | [Protocols](docs/protocols/README.md) | How [Sony](docs/protocols/sony-wifi.md), [GoPro](docs/protocols/gopro.md), [Blackmagic](docs/protocols/blackmagic.md) and [DJI](docs/protocols/dji-ronin.md) devices talk, and what is inside [Sony's files](docs/protocols/sony-files.md) |
 | [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) | What is new, what changed, what comes next |
 | [Contributing](CONTRIBUTING.md) · [Translating](docs/translating.md) · [Releasing](docs/releasing.md) | How to help, with and without programming |
+| [Battery](docs/battery.md) | What the app used on a real phone, version by version |
 | [Privacy](docs/privacy.md) · [Security](docs/security.md) | What leaves the phone (almost nothing), and how to report a problem |
 
 ## Thanks

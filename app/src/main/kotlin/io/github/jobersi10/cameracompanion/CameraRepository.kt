@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -153,12 +154,17 @@ class CameraRepository(
 
     val background = BackgroundCameras(context, scope, this)
 
+    val unseenLive = UnseenLive(context)
+
+    /** Whether the app is on the screen, also as a small window. */
+    val isVisible: StateFlow<Boolean> = (context.applicationContext as? CompanionApplication)?.isVisible ?: MutableStateFlow(true)
+
     /** Set while a time lapse or panorama goes on. */
     @Volatile
     var isSeriesRunning = false
 
     /** True while leaving the camera would interrupt something. */
-    val isBusy get() = importer.state.value.isRunning || isMatching.value || client.status.value.isRecording || recorder.since.value != null || isSeriesRunning || gimbal.state.value == GimbalState.Ready
+    val isBusy get() = importer.state.value.isRunning || isMatching.value || client.status.value.isRecording || recorder.since.value != null || unseenLive.isOn.value || isSeriesRunning || gimbal.state.value == GimbalState.Ready
 
     init {
         background.begin()
