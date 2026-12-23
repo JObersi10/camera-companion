@@ -43,6 +43,11 @@ The names below, such as `CC08`, are the 16-bit numbers of characteristics.
 A connected camera does not announce itself. Subscribe to `CC03` instead: four bytes, of which the last is 2 when photos were
 chosen on it to be sent, and 1 when not. It then waits until its Wi-Fi is started.
 
+## Battery 📖
+
+`CC10` can be read and subscribed to. The fourth byte is 2 when the camera knows. The lowest bit of the fifth says whether there
+is a battery, and bytes 11 to 14 hold its percentage, the highest first. A second battery in a grip has its own four bytes after it.
+
 ## Starting the camera's Wi-Fi ✅
 
 1. Subscribe to `CC09`, which reports the state. Each record has a length, a type of two

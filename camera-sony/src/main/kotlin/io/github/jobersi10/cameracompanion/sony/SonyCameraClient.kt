@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion.sony
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.net.Network
+import android.net.wifi.WifiManager
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraCapabilities
 import io.github.jobersi10.cameracompanion.core.CameraClient
@@ -60,6 +61,7 @@ class SonyCameraClient(
     private val clientName: String,
     private val clientId: suspend () -> ByteArray,
     private val shouldSetClock: suspend () -> Boolean = { false },
+    private val prefersFastWifi: suspend () -> Boolean = { false },
 ) : CameraClient {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val state = mutableState.asStateFlow()
@@ -160,6 +162,7 @@ class SonyCameraClient(
             sonyGatt(context, bluetoothDevice).use { gatt ->
                 gatt.connect()
                 step(ConnectionStep.StartingWifi)
+                if (prefersFastWifi() && context.getSystemService(WifiManager::class.java).is5GHzBandSupported) gatt.preferFastWifi()?.let { Log.i(TAG, "Changed to 5 GHz: $it") }
                 val credentials = gatt.startCameraWifi()
                 step(ConnectionStep.JoiningWifi)
                 CameraNetwork.join(context, credentials).use { first ->

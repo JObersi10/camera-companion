@@ -82,7 +82,7 @@ import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportScreen(viewModel: ImportViewModel) {
+fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
     val card by viewModel.card.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -133,7 +133,7 @@ fun ImportScreen(viewModel: ImportViewModel) {
         },
         bottomBar = {
             if (progress.total > 0) {
-                ImportProgress(progress, viewModel)
+                ImportProgress(progress, viewModel, onOpenProgress)
             } else if (selection.isNotEmpty()) {
                 val files = remember(shots, selection, imported, choice) { viewModel.filesToImport(shots, selection) }
                 ImportBar(files.size, files.sumOf { it.size }) { viewModel.import(files) }
@@ -189,9 +189,11 @@ private val SeriesKind.title
 @Composable
 private fun ImportHeader(viewModel: ImportViewModel) = Column {
     val isAutomatic by viewModel.isAutoImportOn.collectAsStateWithLifecycle()
+    val isFast by viewModel.isFastWifiPreferred.collectAsStateWithLifecycle()
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, viewModel::setAutoImport)
+            SwitchRow(R.string.fast_wifi, R.string.fast_wifi_body, isFast, viewModel::setFastWifiPreferred)
         }
     }
     Text(
@@ -418,11 +420,13 @@ private fun ImportBar(count: Int, bytes: Long, onImport: () -> Unit) = Surface(t
 }
 
 @Composable
-private fun ImportProgress(state: ImportState, viewModel: ImportViewModel) = Surface(tonalElevation = 3.dp) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ImportProgress(state: ImportState, viewModel: ImportViewModel, onOpen: () -> Unit) = Surface(tonalElevation = 3.dp) {
+    val previews by viewModel.previews.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.transfer_show), onClick = onOpen).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val current = state.current
         val finished = state.saved + state.failed.size
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TransferThumbnail(previews[(current ?: state.files.lastOrNull())?.id], isDone = false, isWaiting = false, Modifier.size(48.dp))
             Column(Modifier.weight(1f)) {
                 val title = when {
                     current != null -> stringResource(R.string.import_progress, finished + 1, state.total)

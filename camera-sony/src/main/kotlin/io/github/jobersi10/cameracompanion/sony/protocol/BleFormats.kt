@@ -82,3 +82,9 @@ internal fun parseWifiStatus(data: ByteArray): CameraWifiStatus? {
 internal fun parseWifiText(data: ByteArray): String? =
     data.takeIf { it.size > 3 }?.copyOfRange(3, data.size)
         ?.takeIf { bytes -> bytes.all { it in 32..126 } }?.decodeToString()
+
+/** The battery of a connected camera in percent. Null if it does not know. A second one can be in a grip. */
+internal fun parseBattery(data: ByteArray): Int? {
+    if (data.size < 14 || data[3].toInt() != 2 || data[4].toInt() and 1 == 0) return null
+    return data.slice(10..13).fold(0) { sum, byte -> (sum shl 8) or (byte.toInt() and 0xff) }.takeIf { it in 0..100 }
+}

@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion
 
+import android.graphics.Bitmap
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraFile
@@ -24,6 +25,11 @@ data class ImportState(
     val currentBytes: Long = 0,
     /** Files that did not arrive, kept so that the user can try them again. */
     val failed: List<CameraFile> = emptyList(),
+    /** Everything of this import, in the order it arrives. */
+    val files: List<CameraFile> = emptyList(),
+    /** Chosen on the camera, and not in this app. */
+    val isFromCamera: Boolean = false,
+    val bytesPerSecond: Long = 0,
 ) {
     val isRunning get() = current != null
 }
@@ -34,28 +40,40 @@ class Importer(
     private val scope: CoroutineScope,
     private val store: PhotoStore,
     private val importSize: Flow<ImportSize> = flowOf(ImportSize.Full),
+    private val decode: suspend (ByteArray, maxSize: Int) -> Bitmap? = { _, _ -> null },
     private val makePreview: suspend (ByteArray) -> ByteArray? = { it },
 ) {
     private val mutableState = MutableStateFlow(ImportState())
     val state = mutableState.asStateFlow()
     private val queue = ArrayDeque<CameraFile>()
     private var job: Job? = null
+    private val mutablePreviews = MutableStateFlow(emptyMap<Long, Bitmap>())
+
+    /** Small pictures of what is being imported, by the numbers of the files. */
+    val previews = mutablePreviews.asStateFlow()
+    private val mutableLargePreview = MutableStateFlow<Bitmap?>(null)
+
+    /** A larger picture of the photo that is on its way. */
+    val largePreview = mutableLargePreview.asStateFlow()
 
     /** Adds to a running import, or starts a new one. Call from the main thread. */
-    fun add(client: CameraClient, files: List<CameraFile>) {
+    fun add(client: CameraClient, files: List<CameraFile>, isFromCamera: Boolean = false) {
         val new = files.filter { it !in queue && it != state.value.current }
         if (new.isEmpty()) return
         queue += new
         if (state.value.isRunning) {
-            mutableState.update { it.copy(total = it.total + new.size) }
+            mutableState.update { it.copy(total = it.total + new.size, files = it.files + new, isFromCamera = it.isFromCamera || isFromCamera) }
             return
         }
-        mutableState.value = ImportState(total = new.size, current = queue.first())
+        mutableState.value = ImportState(total = new.size, current = queue.first(), files = new, isFromCamera = isFromCamera)
+        mutablePreviews.value = emptyMap()
         job = scope.launch {
             try {
+                queue.take(FIRST_PREVIEWS).forEach { loadPreview(client, it) }
                 while (true) copy(client, queue.removeFirstOrNull() ?: break)
             } finally {
                 queue.clear()
+                mutableLargePreview.value = null
                 mutableState.update { it.copy(current = null) }
             }
         }
@@ -63,6 +81,10 @@ class Importer(
 
     private suspend fun copy(client: CameraClient, file: CameraFile) {
         mutableState.update { it.copy(current = file, currentBytes = 0) }
+        loadPreview(client, file)
+        // Only a look at it, so the import does not depend on it.
+        mutableLargePreview.value = if (file.kind.isPhoto && state.value.isFromCamera) picture(client, file, isLarge = true, LARGE_PREVIEW) else null
+        val since = System.nanoTime()
         try {
             if (file.kind.isPhoto && importSize.first() == ImportSize.Preview) {
                 savePreview(client, file)
@@ -72,7 +94,10 @@ class Importer(
             store.save(file) { write ->
                 client.downloadResuming(file) { bytes ->
                     write(bytes)
-                    mutableState.update { it.copy(currentBytes = it.currentBytes + bytes.size) }
+                    mutableState.update {
+                        val now = it.currentBytes + bytes.size
+                        it.copy(currentBytes = now, bytesPerSecond = now * 1_000_000_000 / (System.nanoTime() - since).coerceAtLeast(1))
+                    }
                 }
             }
             mutableState.update { it.copy(saved = it.saved + 1) }
@@ -80,6 +105,19 @@ class Importer(
             Log.w("Importer", "File not imported", error)
             mutableState.update { it.copy(failed = it.failed + file) }
         }
+    }
+
+    private suspend fun loadPreview(client: CameraClient, file: CameraFile) {
+        if (file.id in previews.value) return
+        val picture = picture(client, file, isLarge = false, SMALL_PREVIEW) ?: return
+        mutablePreviews.update { it + (file.id to picture) }
+    }
+
+    private suspend fun picture(client: CameraClient, file: CameraFile, isLarge: Boolean, maxSize: Int): Bitmap? = try {
+        client.thumbnail(file, isLarge)?.let { decode(it, maxSize) }
+    } catch (error: IOException) {
+        Log.i("Importer", "No preview", error)
+        null
     }
 
     private suspend fun savePreview(client: CameraClient, file: CameraFile) {
@@ -92,7 +130,16 @@ class Importer(
     }
 
     fun dismiss() {
-        if (!state.value.isRunning) mutableState.value = ImportState()
+        if (state.value.isRunning) return
+        mutableState.value = ImportState()
+        mutablePreviews.value = emptyMap()
+    }
+
+    private companion object {
+        /** So many are shown at once, before the first photo begins. */
+        const val FIRST_PREVIEWS = 6
+        const val SMALL_PREVIEW = 240
+        const val LARGE_PREVIEW = 1080
     }
 }
 

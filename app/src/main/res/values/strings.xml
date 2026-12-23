@@ -276,6 +276,13 @@
     <string name="lut_refused">The camera did not accept this LUT.</string>
     <string name="channel_transfers">Import progress</string>
     <string name="channel_transfers_done">Finished imports</string>
+    <string name="transfer_from_camera">From your camera</string>
+    <string name="transfer_speed">%1$s/s</string>
+    <string name="transfer_hide">Hide</string>
+    <string name="transfer_show">Show the photos</string>
+    <string name="transfer_library">Open library</string>
+    <string name="fast_wifi">Prefer 5 GHz</string>
+    <string name="fast_wifi_body">Switches the camera to it before connecting. Usually faster, but it does not reach as far.</string>
     <string name="transfer_done_body">Your photos are in the Library tab.</string>
     <string name="transfer_failed_body">Open the app to try the missing ones again.</string>
     <string name="setup_summary">Date and time, Wi-Fi, LUTs, location</string>

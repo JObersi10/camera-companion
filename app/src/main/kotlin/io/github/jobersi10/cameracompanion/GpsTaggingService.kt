@@ -95,7 +95,10 @@ class GpsTaggingService : LifecycleService() {
                     }
                 }
                 ids.forEach { id ->
-                    launch { repository.gpsLink.run(id, position, awaitCamera(id, mode), onWantsToSend = { repository.background.onWantsToSend(id, it) }) { isLinked -> linked.update { if (isLinked) it + id else it - id } } }
+                    launch { repository.gpsLink.run(id, position, awaitCamera(id, mode), onWantsToSend = { repository.background.onWantsToSend(id, it) }, onBattery = { percent -> mutableBatteries.update { it + (id to percent) } }) { isLinked ->
+                        linked.update { if (isLinked) it + id else it - id }
+                        if (!isLinked) mutableBatteries.update { it - id }
+                    } }
                 }
             }
         }
@@ -191,6 +194,11 @@ class GpsTaggingService : LifecycleService() {
         /** Holds only cameras for which it is on. Empty while the service is not running. */
         private val mutableStates = MutableStateFlow(emptyMap<String, GpsState>())
         val states = mutableStates.asStateFlow()
+
+        private val mutableBatteries = MutableStateFlow(emptyMap<String, Int>())
+
+        /** In percent, of the cameras that are linked over Bluetooth, by their IDs. */
+        val batteries = mutableBatteries.asStateFlow()
 
         val permissions =
             (bluetoothPermissions + Manifest.permission.ACCESS_COARSE_LOCATION + Manifest.permission.ACCESS_FINE_LOCATION).distinct().toTypedArray()

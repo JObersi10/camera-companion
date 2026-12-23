@@ -46,6 +46,8 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     private val thumbnails = LruCache<Long, Bitmap>(300)
 
     val progress = importer.state
+    val previews = importer.previews
+    val largePreview = importer.largePreview
     val choice = repository.preferences.importChoice.stateIn(viewModelScope, SharingStarted.Eagerly, ImportChoice.All)
 
     val size = repository.preferences.importSize.stateIn(viewModelScope, SharingStarted.Eagerly, ImportSize.Full)
@@ -128,6 +130,12 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     val isAutoImportOn = repository.preferences.isAutoImportOn
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val isFastWifiPreferred = repository.preferences.isFastWifiPreferred.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setFastWifiPreferred(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setFastWifiPreferred(isOn) }
+    }
 
     fun setAutoImport(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setAutoImport(isOn) }

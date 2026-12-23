@@ -40,6 +40,13 @@ private object SetupCharacteristic {
 internal suspend fun GattClient.setClock(): SetupResult =
     set(SetupCharacteristic.CLOCK, CLOCK_SETTING, clockMessage(ZonedDateTime.now()))
 
+/** Switches the camera to 5 GHz if it can, and is not using its Wi-Fi. Null if there was nothing to do. */
+internal suspend fun GattClient.preferFastWifi(): SetupResult? {
+    val bands = read(SetupCharacteristic.BANDS)?.let(::parseBands) ?: return null
+    if (bands.current == WifiBand.Ghz5 || WifiBand.Ghz5 !in bands.available || !isWifiOff()) return null
+    return set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(WifiBand.Ghz5))
+}
+
 private suspend fun GattClient.set(characteristic: Int, setting: Int, message: ByteArray): SetupResult {
     if (!has(characteristic) || !has(SetupCharacteristic.RESULT)) return SetupResult.Unsupported
     return when (

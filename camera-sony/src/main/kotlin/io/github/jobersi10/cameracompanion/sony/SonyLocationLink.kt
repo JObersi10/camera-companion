@@ -9,6 +9,7 @@ import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.link.GattClient
 import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
 import io.github.jobersi10.cameracompanion.sony.protocol.locationPacket
+import io.github.jobersi10.cameracompanion.sony.protocol.parseBattery
 import io.github.jobersi10.cameracompanion.sony.protocol.parseWantsToSend
 import io.github.jobersi10.cameracompanion.sony.protocol.wantsTimeZone
 import java.time.Instant
@@ -35,13 +36,13 @@ class SonyLocationLink(private val context: Context) {
      * Runs until cancelled, waiting for the camera whenever it is off or out of range. With [awaitCamera], it only
      * tries once that returns. Otherwise it also links to cameras that are off, because their Bluetooth stays on.
      */
-    suspend fun run(deviceId: String, position: StateFlow<Location?>, awaitCamera: (suspend () -> Unit)? = null, onWantsToSend: (Boolean) -> Unit = {}, onLinked: (Boolean) -> Unit) {
+    suspend fun run(deviceId: String, position: StateFlow<Location?>, awaitCamera: (suspend () -> Unit)? = null, onWantsToSend: (Boolean) -> Unit = {}, onBattery: (Int) -> Unit = {}, onLinked: (Boolean) -> Unit) {
         while (true) {
             awaitCamera?.invoke()
             try {
                 context.requireBluetoothPermissions()
                 val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, isPatient = awaitCamera == null, onWantsToSend, onLinked)
+                if (adapter?.isEnabled == true) send(adapter.getRemoteDevice(deviceId), position, isPatient = awaitCamera == null, onWantsToSend, onBattery, onLinked)
             } catch (error: CameraException) {
                 Log.w(TAG, "Location link ended: ${error.failure}")
             } finally {
@@ -51,22 +52,24 @@ class SonyLocationLink(private val context: Context) {
         }
     }
 
-    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, isPatient: Boolean, onWantsToSend: (Boolean) -> Unit, onLinked: (Boolean) -> Unit) {
+    private suspend fun send(device: BluetoothDevice, position: StateFlow<Location?>, isPatient: Boolean, onWantsToSend: (Boolean) -> Unit, onBattery: (Int) -> Unit, onLinked: (Boolean) -> Unit) {
         sonyGatt(context, device).use { gatt ->
             gatt.connect(waitForDevice = isPatient)
             coroutineScope {
                 // While it is connected, the camera does not announce this to everybody.
                 val sending = launch(start = CoroutineStart.UNDISPATCHED) { gatt.messages(WANTS_TO_SEND).mapNotNull(::parseWantsToSend).distinctUntilChanged().collect { onWantsToSend(it) } }
+                val battery = launch(start = CoroutineStart.UNDISPATCHED) { gatt.messages(BATTERY).mapNotNull(::parseBattery).distinctUntilChanged().collect { onBattery(it) } }
                 try {
-                    sendPositions(gatt, position, onLinked)
+                    sendPositions(gatt, position, onBattery, onLinked)
                 } finally {
                     sending.cancel()
+                    battery.cancel()
                 }
             }
         }
     }
 
-    private suspend fun sendPositions(gatt: GattClient, position: StateFlow<Location?>, onLinked: (Boolean) -> Unit) {
+    private suspend fun sendPositions(gatt: GattClient, position: StateFlow<Location?>, onBattery: (Int) -> Unit, onLinked: (Boolean) -> Unit) {
         // From here on the phone needs to know where it is.
         onLinked(true)
         // Older cameras lack these two switches and accept positions straight away.
@@ -75,6 +78,10 @@ class SonyLocationLink(private val context: Context) {
         try {
             val includeZone = wantsTimeZone(gatt.read(FEATURES))
             if (gatt.has(WANTS_TO_SEND)) gatt.listen(WANTS_TO_SEND, true)
+            if (gatt.has(BATTERY)) {
+                gatt.read(BATTERY)?.let(::parseBattery)?.let(onBattery)
+                gatt.listen(BATTERY, true)
+            }
             gatt.saveBattery()
             var failures = 0
             while (failures < MAX_FAILURES) {
@@ -101,6 +108,7 @@ class SonyLocationLink(private val context: Context) {
     private companion object {
         const val TAG = "SonyLocation"
         const val WANTS_TO_SEND = 0xcc03
+        const val BATTERY = 0xcc10
         const val LOCATION = 0xdd11
         const val FEATURES = 0xdd21
         const val LOCK = 0xdd30

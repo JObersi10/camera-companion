@@ -53,6 +53,15 @@ class FormatsTest {
     }
 
     @Test
+    fun `reads the battery that a connected camera tells about`() {
+        fun battery(kind: Int, present: Int, percent: Int) = byteArrayOf(18, 0, 0, kind.toByte(), present.toByte(), 1, 1, 0, 3, 0, 0, 0, 0, percent.toByte(), 0, 0, 0, 0, 1)
+        assertEquals(54, parseBattery(battery(2, 1, 54)))
+        assertNull("none inside", parseBattery(battery(2, 0, 54)))
+        assertNull("not known", parseBattery(battery(0, 1, 54)))
+        assertNull(parseBattery(byteArrayOf(3, 0, 0, 2)))
+    }
+
+    @Test
     fun `finds the wifi record among other status records`() {
         val status = parseWifiStatus(byteArrayOf(3, 0, 2, 9, 4, 0, 1, 2, 0))!!
         assertEquals(CameraWifiState.On, status.state)

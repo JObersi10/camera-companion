@@ -223,6 +223,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
 
+    /** Whether the camera is switched to 5 GHz before its Wi-Fi starts. */
+    val isFastWifiPreferred: Flow<Boolean> = store.data.map { it[FAST_WIFI] == true }
+    suspend fun setFastWifiPreferred(isOn: Boolean) {
+        store.edit { it[FAST_WIFI] = isOn }
+    }
+
     suspend fun setClockSync(isOn: Boolean) {
         store.edit { it[CLOCK_SYNC] = isOn }
     }
@@ -311,6 +317,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")
         val IMPORT_SIZE = stringPreferencesKey("import_size")
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
+        val FAST_WIFI = booleanPreferencesKey("fast_wifi")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val RAISED_HAND = booleanPreferencesKey("raised_hand")

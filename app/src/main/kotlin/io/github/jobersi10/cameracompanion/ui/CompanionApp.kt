@@ -101,6 +101,10 @@ fun CompanionApp(
         camera.setOpen(true)
         onStopOrDispose { camera.setOpen(false) }
     }
+    val transfer by import.progress.collectAsStateWithLifecycle()
+    var isTransferOpen by rememberSaveable { mutableStateOf(false) }
+    // Whoever sent photos from the camera wants to see them arrive, on whatever page they are.
+    LaunchedEffect(transfer.isRunning && transfer.isFromCamera) { if (transfer.isRunning && transfer.isFromCamera) isTransferOpen = true }
     // The cameras page can be opened while a camera stays connected.
     var isListOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(connection) { if (connection is ConnectionState.Connecting) isListOpen = false }
@@ -150,7 +154,7 @@ fun CompanionApp(
                             } else {
                                 RemoteScreen(camera, connection) { isListOpen = true }
                             }
-                        Tab.Import -> ImportScreen(import)
+                        Tab.Import -> ImportScreen(import) { isTransferOpen = true }
                         Tab.Library -> LibraryScreen(library)
                         Tab.Settings -> SettingsScreen(library, camera, setup) { isSetupOpen = true }
                     }
@@ -187,6 +191,10 @@ fun CompanionApp(
                     }
                 }
             }
+        }
+        if (isTransferOpen && transfer.total > 0) TransferSheet(import, transfer, onOpenLibrary = { isTransferOpen = false; import.dismissProgress(); camera.setTakesOpen(false); isSetupOpen = false; tab = Tab.Library }) {
+            isTransferOpen = false
+            import.dismissProgress()
         }
         val isLocked by camera.isLocked.collectAsStateWithLifecycle()
         LaunchedEffect(isShooting) { if (!isShooting) camera.setLocked(false) }

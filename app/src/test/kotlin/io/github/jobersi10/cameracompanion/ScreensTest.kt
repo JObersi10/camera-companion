@@ -91,6 +91,7 @@ import io.github.jobersi10.cameracompanion.ui.ViewerItem
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -603,6 +604,34 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Import this photo").assertDoesNotExist()
+    }
+
+    @Test
+    fun `photos sent from the camera are shown while they arrive`() {
+        connect()
+        show()
+        waitForPicture()
+        client.halfWay = CompletableDeferred()
+        client.chosen = List(5) { CameraFile(300L + it * 4, "SENT$it.${if (it == 2) "HIF" else "JPG"}", if (it == 2) MediaKind.Heif else MediaKind.Jpeg, 2_000_000) }
+        client.status.value = client.status.value.copy(hasChosenPhotos = true)
+        waitFor("From your camera")
+        waitFor("Importing 1 of 5")
+        waitFor("SENT0.JPG")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("SENT4.JPG")).fetchSemanticsNodes().isNotEmpty() }
+        save("transfer")
+        // Hidden, it goes on, and the import page shows how far it is.
+        compose.onNodeWithText("Hide").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("From your camera").assertDoesNotExist()
+        openTab("Import")
+        waitFor("Importing 1 of 5")
+        save("transfer-bar")
+        compose.onNodeWithText("Importing 1 of 5").performClick()
+        waitFor("From your camera")
+        // The other one belongs to the page behind it.
+        compose.onAllNodesWithText("Cancel").onLast().performClick()
+        waitFor("Done")
+        save("transfer-end")
     }
 
     @Test
@@ -1243,7 +1272,20 @@ internal class ScriptedClient : CameraClient {
     }
 
     override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = picture(Color.HSVToColor(floatArrayOf(file.id * 15f % 360, 0.4f, 0.7f)))
-    override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) = Unit
+    /** Photos that were chosen on the camera, and a transfer that stops half way until it is let go. */
+    var chosen = emptyList<CameraFile>()
+    var halfWay: CompletableDeferred<Unit>? = null
+    override suspend fun takeChosenPhotos(receive: suspend (List<CameraFile>) -> Unit): Boolean {
+        receive(chosen)
+        return true
+    }
+
+    override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {
+        val gate = halfWay ?: return
+        write(ByteArray((file.size / 2).toInt()))
+        gate.await()
+    }
+
     override fun connect(device: CameraDevice) = Unit
     override fun disconnect() = Unit
     var result = CaptureResult.NotSaved

@@ -90,7 +90,7 @@ class CameraRepository(
     val client: CameraClient = testClient ?: run {
         val sony = SonyCameraClient(
             context, scope, clientName = "Camera Companion", clientId = ::clientId,
-            shouldSetClock = { preferences.isClockSyncOn.first() },
+            shouldSetClock = { preferences.isClockSyncOn.first() }, prefersFastWifi = { preferences.isFastWifiPreferred.first() },
         )
         val goPro = GoProClient(context, scope, shouldSetClock = { preferences.isClockSyncOn.first() })
         val blackmagic = BlackmagicClient(context, scope)
@@ -112,7 +112,7 @@ class CameraRepository(
     val overlay = OverlayStore(context)
     val recorder = LiveRecorder(context)
     val photos = PhotoStore(context)
-    val importer = Importer(scope, photos, preferences.importSize) { bytes ->
+    val importer = Importer(scope, photos, preferences.importSize, { bytes, size -> PhotoDecoder.decode(bytes, size) }) { bytes ->
         PhotoDecoder.decode(bytes, PREVIEW_SIZE)?.let { bitmap ->
             withContext(Dispatchers.Default) {
                 ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
@@ -132,7 +132,7 @@ class CameraRepository(
         importer.add(client, it)
     }
 
-    private val chosenPhotos = ChosenPhotos(client, importer.state, { importer.add(client, it) }, importer::cancel)
+    private val chosenPhotos = ChosenPhotos(client, importer.state, { importer.add(client, it, isFromCamera = true) }, importer::cancel)
 
     private val isMatching = MutableStateFlow(false)
 

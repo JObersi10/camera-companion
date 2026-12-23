@@ -43,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -279,6 +280,7 @@ private fun MainCamera(
                     Text(device.name, style = MaterialTheme.typography.headlineSmall)
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
                     device.note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) } ?: LocationLine(device.id)
+                    BatteryLine(device.id)
                 }
             }
             if (isActive) {
@@ -290,6 +292,18 @@ private fun MainCamera(
                 Button(onConnect, Modifier.fillMaxWidth()) { Text(stringResource(R.string.connect)) }
             }
         }
+    }
+}
+
+/** Known without the camera's Wi-Fi, as long as the location is sent over Bluetooth. */
+@Composable
+private fun BatteryLine(cameraId: String) {
+    val batteries by GpsTaggingService.batteries.collectAsStateWithLifecycle()
+    val percent = batteries[cameraId] ?: return
+    val color = if (percent <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_battery), null, Modifier.size(16.dp), tint = color)
+        Text(stringResource(R.string.battery_description, percent), color = color, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

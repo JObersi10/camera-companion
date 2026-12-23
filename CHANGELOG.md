@@ -30,6 +30,9 @@ What changed for people who use the app. Technical details are in the
 - A raised hand works at the first try, also when the face alone is hard to make out
 - While following, the camera is only told to focus once everybody is still, so that it no longer focuses on the wall beside them
 - Photos chosen on a Sony camera with “Send to Smartphone” arrive on the phone, and a notification offers to receive them
+- Photos sent from the camera are shown while they arrive, with the speed
+- The camera can be switched to 5 GHz by itself before connecting
+- The list of cameras shows the battery of a Sony camera while the location is sent to it
 - Connecting is tried once more by itself when the camera refuses at first
 - A tap to focus is no longer overruled at once, and is tried once more if the camera could not focus
 - The gimbal leaves somebody alone who only talks or sways, with more room the larger the head is in the picture

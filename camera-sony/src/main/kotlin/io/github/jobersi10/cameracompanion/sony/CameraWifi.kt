@@ -43,6 +43,8 @@ internal suspend fun GattClient.startCameraWifi(): WifiCredentials = withTimeout
     WifiCredentials(ssid, password, read(WifiCharacteristic.BSSID)?.decodeToString())
 } ?: throw CameraException(CameraFailure.WifiStartFailed, "Camera Wi-Fi did not start in time")
 
+internal suspend fun GattClient.isWifiOff() = wifiStatus()?.state == CameraWifiState.Off
+
 /** True once the camera's Wi-Fi is off. Cameras that do not report it are assumed to be ready. */
 internal suspend fun GattClient.awaitWifiOff(): Boolean = withTimeoutOrNull(WIFI_OFF_TIMEOUT_MILLIS) {
     while (wifiStatus().let { it != null && it.state != CameraWifiState.Off }) delay(STATUS_POLL_MILLIS)
