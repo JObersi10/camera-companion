@@ -34,7 +34,7 @@ without remote control.
 
 ## Built, but not yet confirmed on real hardware
 
-Version 0.15.3, newest first:
+Version 0.15.4, newest first:
 
 1. Gimbal: push mode, saved positions, and visiting them in order.
 2. Filling in the phone's own network name (beta), and adding a network.
@@ -132,7 +132,10 @@ this cannot be built with what is known. What follows is the plan if that change
    `alkersan/om-research` (DJI Osmo Mobile, MIT), `xaionaro-go/djictl` (DJI Osmo
    cameras, CC0), `camerahacks/canon-ccapi-node` (Canon, MIT). Nothing was found
    for the settings of DJI microphones.
-6. **Phone's own camera as the tracker.** `VisualTracker` can do the recognising;
+6. **Raise a hand to be followed:** the app notices a raised hand in the live view and
+   follows the face above it, without a tap, with a switch to turn it on or off. Asked for on 2026-12-23. Needs hand
+   recognition, for example MediaPipe; ask before adding a download.
+7. **Phone's own camera as the tracker.** `VisualTracker` can do the recognising;
    it needs pictures from the phone camera.
 7. Later: full RAW development (LibRaw), tablets, translations. The owner
    mentioned a status picture with wanted features that never arrived.

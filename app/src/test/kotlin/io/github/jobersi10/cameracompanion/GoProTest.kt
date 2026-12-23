@@ -179,6 +179,7 @@ class GoProTest {
         assertTrue(session.change(SettingKind.Resolution, setting(SettingKind.Resolution)!!.options.last()))
         assertEquals(listOf("120p", "30p"), setting(SettingKind.VideoFrameRate)!!.options.map { it.label })
         assertEquals("On", setting(SettingKind.Stabilization)!!.current.label)
+        assertEquals(listOf("On", "Off"), setting(SettingKind.Stabilization)!!.options.map { it.label })
         assertEquals(CaptureResult.Captured, session.capture())
         assertEquals("JPEG", setting(SettingKind.PhotoFormat)!!.current.label)
         assertEquals(null, setting(SettingKind.Resolution))
@@ -198,7 +199,10 @@ class GoProTest {
               {"id":17,"path_segment":"resolution","display_name":"FOV","options":[{"value":0,"display_name":"Wide"}]},
               {"id":82,"path_segment":"single_raw","display_name":"RAW","options":[{"value":1,"display_name":"ON"},{"value":0,"display_name":"OFF"}]}]},
             {"path_segment":"setup","value":5,"display_name":"Setup","settings":[]}],
-            "filters":[{"activated_by":[{"setting_id":2,"values":[1]}],"blacklist":{"setting_id":3,"values":[1]}}]}"""
+            "filters":[
+              {"activated_by":[{"setting_id":2,"setting_value":1}],"blacklist":{"setting_id":3,"values":[1]}},
+              {"activated_by":[{"setting_id":2,"values":[1]},{"status_id":43,"values":[1,2]}],"blacklist":{"setting_id":78,"values":[0]}},
+              {"activated_by":[{"unheard_of":1}],"blacklist":{"setting_id":78,"values":[0,1]}}]}"""
 
         const val MEDIA = """{"id":"1","media":[{"d":"100GOPRO","fs":[
             {"n":"GOPR0001.JPG","cre":"1700000000","mod":"1700000000","s":"4000"},

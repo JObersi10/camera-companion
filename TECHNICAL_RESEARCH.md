@@ -652,4 +652,5 @@ HERO9 and newer are built from the published Open GoPro description
 - The project owner has a **HERO7 Black**. Seen on it on 2026-12-23: pairing and joining
   its Wi-Fi work; `:8080/gopro/version` answers 404; `gpControl` lets every request
   wait without an answer until `command/wireless/pair/complete` was sent, and answers
-  at once afterwards; the media list always works.
+  at once afterwards; the media list always works. Its rules for impossible
+  combinations come in three forms, see `ClassicGoPro.condition`.

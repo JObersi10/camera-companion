@@ -73,7 +73,10 @@ class ModernGoPro(private val askCapabilities: suspend () -> Map<Int, List<Long>
  * with the combinations that are not possible, so nothing about a single model is known here.
  */
 class ClassicGoPro(description: String) : GoProLanguage {
-    private class Condition(val id: Int, val values: Set<Long>)
+    /** [isFact] tells whether [id] counts the facts of the camera or its settings. */
+    private class Condition(val id: Int, val values: Set<Long>, val isFact: Boolean) {
+        fun holds(state: GoProState) = (if (isFact) state.fact(id) else state.settings[id]) in values
+    }
     private class Exclusion(val conditions: List<Condition>, val excluded: Condition)
 
     private val settings: Map<GoProMode, List<GoProSetting>>
@@ -90,8 +93,13 @@ class ClassicGoPro(description: String) : GoProLanguage {
                 }
                 kinds.first to known
             }.toMap()
-            exclusions = root.optJSONArray("filters")?.objects().orEmpty().map { filter ->
-                Exclusion(filter.getJSONArray("activated_by").objects().map(::condition), condition(filter.getJSONObject("blacklist")))
+            exclusions = root.optJSONArray("filters")?.objects().orEmpty().mapNotNull { filter ->
+                try {
+                    Exclusion(filter.getJSONArray("activated_by").objects().map(::condition), condition(filter.getJSONObject("blacklist")))
+                } catch (_: JSONException) {
+                    // Without one rule, the app offers a choice that the camera then refuses. That is no reason to fail.
+                    null
+                }
             }
         } catch (error: JSONException) {
             throw IOException("Unreadable camera description", error)
@@ -116,16 +124,18 @@ class ClassicGoPro(description: String) : GoProLanguage {
 
     override suspend fun accepted(setting: GoProSetting, state: GoProState): List<Long> {
         val excluded = exclusions.filter { exclusion ->
-            exclusion.excluded.id == setting.id && exclusion.conditions.all { state.settings[it.id] in it.values }
+            !exclusion.excluded.isFact && exclusion.excluded.id == setting.id && exclusion.conditions.all { it.holds(state) }
         }.flatMap { it.excluded.values }.toSet()
         return setting.labels.keys.filter { it !in excluded }
     }
 
     override suspend fun sizeOf(http: GoProHttp, file: String) = http.size(FILES + file)
 
+    /** Cameras write these in three ways: many values or a single one of a setting, or the values of a fact. */
     private fun condition(json: JSONObject): Condition {
-        val values = json.getJSONArray("values")
-        return Condition(json.getInt("setting_id"), List(values.length()) { values.getLong(it) }.toSet())
+        val isFact = json.has("status_id")
+        val values = json.optJSONArray("values")?.let { list -> List(list.length()) { list.getLong(it) } } ?: listOf(json.getLong("setting_value"))
+        return Condition(json.getInt(if (isFact) "status_id" else "setting_id"), values.toSet(), isFact)
     }
 
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
