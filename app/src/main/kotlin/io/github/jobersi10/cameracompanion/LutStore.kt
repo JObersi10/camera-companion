@@ -63,6 +63,15 @@ class LutStore(private val context: Context) {
         }
     }
 
+    /** The LUT ready for the live view, or null if it cannot be used there. */
+    suspend fun table(name: String): ColorTable? = withContext(Dispatchers.IO) {
+        try {
+            File(folder, name).takeIf { it.isFile }?.useLines(block = ColorTable::parse)
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     private fun java.io.InputStream.readAtMost(limit: Int): ByteArray {
         val buffer = ByteArray(limit)
         var size = 0

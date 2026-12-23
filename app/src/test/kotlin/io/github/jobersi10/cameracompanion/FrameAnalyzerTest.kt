@@ -44,4 +44,44 @@ class FrameAnalyzerTest {
         assertEquals(listOf(raw), ImportChoice.Raw.filesOf(CameraShot(1, 0, listOf(raw, heif))))
         assertEquals(listOf(heif), ImportChoice.Raw.filesOf(CameraShot(1, 0, listOf(heif))))
     }
+
+    @Test
+    fun `waveform puts dark left and bright right, and false colour marks both`() {
+        val result = analyzeFrame(split, 32, 16, MonitorOptions(waveform = true, falseColor = true))
+        val wave = result.waveform!!
+        assertTrue(wave[(WAVE_HEIGHT - 1) * WAVE_WIDTH] != 0 && wave[0] == 0)
+        // The test picture is narrower than the waveform, so its last column lands a little earlier.
+        val last = 31 * WAVE_WIDTH / 32
+        assertTrue(wave[last] != 0 && wave[(WAVE_HEIGHT - 1) * WAVE_WIDTH + last] == 0)
+        assertTrue(result.recolored!!.first() != black && result.recolored.last() != white)
+    }
+
+    private fun cube(size: Int, change: (Float, Float, Float) -> Triple<Float, Float, Float>) = sequence {
+        yield("TITLE \"test\"")
+        yield("LUT_3D_SIZE $size")
+        for (b in 0 until size) for (g in 0 until size) for (r in 0 until size) {
+            val (x, y, z) = change(r / (size - 1f), g / (size - 1f), b / (size - 1f))
+            yield("$x $y $z")
+        }
+    }
+
+    @Test
+    fun `LUT preview keeps colours with a neutral table and swaps them with another`() {
+        val neutral = ColorTable.parse(cube(5) { r, g, b -> Triple(r, g, b) })!!
+        assertEquals(white, neutral.look(white))
+        assertEquals(0xff820000.toInt(), neutral.look(0xff800000.toInt()))
+        val swapped = ColorTable.parse(cube(3) { r, g, b -> Triple(b, g, r) })!!
+        assertEquals(0xff0000ff.toInt(), swapped.look(0xffff0000.toInt()))
+        assertNull(ColorTable.parse(sequenceOf("LUT_3D_SIZE 3", "0 0 0")))
+    }
+
+    @Test
+    fun `previews need only one file per shot`() {
+        val raw = CameraFile(1, "A.ARW", MediaKind.Raw, 1)
+        val heif = CameraFile(2, "A.HIF", MediaKind.Heif, 1)
+        val shot = CameraShot(1, 0, listOf(raw, heif))
+        assertEquals(listOf(heif), ImportSize.Preview.filesOf(shot, ImportChoice.All))
+        assertEquals(listOf(raw, heif), ImportSize.Full.filesOf(shot, ImportChoice.All))
+        assertEquals("A-preview.JPG", previewName("A.HIF"))
+    }
 }

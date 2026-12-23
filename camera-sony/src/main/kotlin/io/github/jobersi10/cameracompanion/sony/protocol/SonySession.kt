@@ -81,6 +81,7 @@ private object EventCode {
     const val SONY_CAPTURE_COMPLETE = 0xc206
     const val PROPERTIES_CHANGED = 0xc203
     const val UPLOAD_RESULT = 0xc214
+    const val NAMES_CHANGED = 0xc20f
 }
 
 /** An initialised Sony remote-shooting session on top of [connection]. */
@@ -176,9 +177,9 @@ internal class SonySession private constructor(
     /** Only decoration, so a camera that sends something unexpected must not end the connection. */
     private suspend fun refreshLutNames() {
         if (Operation.GET_DISPLAY_NAMES !in operations || Property.LOOK !in properties) return
-        val reply = connection.transact(Operation.GET_DISPLAY_NAMES, LUT_NAMES)
+        val reply = connection.transact(Operation.GET_DISPLAY_NAMES, ALL_NAMES)
         lutNames = try {
-            reply.data?.takeIf { reply.isOk }?.let(::parseDisplayNames) ?: return
+            reply.data?.takeIf { reply.isOk }?.let { parseDisplayNames(it, LUT_NAMES) } ?: return
         } catch (_: IOException) {
             return
         }
@@ -224,6 +225,7 @@ internal class SonySession private constructor(
         launch(start = CoroutineStart.UNDISPATCHED) {
             connection.events.collect { if (it.code == EventCode.PROPERTIES_CHANGED) changes.trySend(Unit) }
         }
+        launch { connection.events.filter { it.code == EventCode.NAMES_CHANGED }.collect { refreshLutNames() } }
         refreshProperties(onlyChanged = false)
         refreshLutNames()
         for (change in changes) refreshProperties(onlyChanged = true)
@@ -315,6 +317,57 @@ internal class SonySession private constructor(
                 confirmation.cancel()
                 result
             }
+        } finally {
+            captureLock.unlock()
+        }
+    }
+
+    /**
+     * Follows a finger on the shutter. [awaitRelease] returns once it lifts, and says whether to go on.
+     * A burst runs until then. Otherwise the camera only focuses, and takes the photo afterwards.
+     */
+    suspend fun captureHeld(isBurst: Boolean, awaitRelease: suspend () -> Boolean): CaptureResult {
+        if (!capabilities.canCapture || !captureLock.tryLock()) return CaptureResult.Rejected
+        var isFullyPressed = false
+        try {
+            return coroutineScope {
+                val confirmation = async(start = CoroutineStart.UNDISPATCHED) {
+                    connection.events.first {
+                        it.code == EventCode.CAPTURE_COMPLETE || it.code == EventCode.SONY_CAPTURE_COMPLETE
+                    }
+                }
+                try {
+                    if (!control(Control.HALF_PRESS, down = true, timeoutMillis = 15_000).isOk) return@coroutineScope CaptureResult.Rejected
+                    if (isBurst) {
+                        delay(halfPressMillis)
+                        if (properties.usesAutofocus()) awaitFocus()
+                    }
+                    // A finger that never lifts, such as after a crash of the screen, must not hold the shutter forever.
+                    var goesOn = if (isBurst) true else withTimeoutOrNull(HOLD_LIMIT_MILLIS) { awaitRelease() } ?: false
+                    if (goesOn) {
+                        isFullyPressed = true
+                        goesOn = control(Control.FULL_PRESS, down = true, timeoutMillis = 15_000).isOk
+                        if (isBurst && goesOn) withTimeoutOrNull(HOLD_LIMIT_MILLIS) { awaitRelease() }
+                    }
+                    if (!goesOn) {
+                        confirmation.cancel()
+                        return@coroutineScope if (isFullyPressed) CaptureResult.Rejected else CaptureResult.Cancelled
+                    }
+                } finally {
+                    withContext(NonCancellable) {
+                        if (isFullyPressed) control(Control.FULL_PRESS, down = false)
+                        control(Control.HALF_PRESS, down = false)
+                    }
+                    if (!isFullyPressed) confirmation.cancel()
+                }
+                val hasNoCard = status.value.isCardReady == false
+                val timeout = if (hasNoCard) NO_CARD_TIMEOUT_MILLIS else CAPTURE_TIMEOUT_MILLIS
+                val isConfirmed = withTimeoutOrNull(timeout) { confirmation.await() } != null
+                confirmation.cancel()
+                if (isConfirmed) CaptureResult.Captured else if (hasNoCard) CaptureResult.NotSaved else CaptureResult.Uncertain
+            }
+        } catch (_: IOException) {
+            return if (isFullyPressed) CaptureResult.Uncertain else CaptureResult.Rejected
         } finally {
             captureLock.unlock()
         }
@@ -444,6 +497,7 @@ internal class SonySession private constructor(
         private const val FOCUS_TIMEOUT_MILLIS = 1_500L
         private const val LIVE_VIEW_OPEN_ATTEMPTS = 4
         private const val DESCRIPTION_FILE = 1
+        private const val HOLD_LIMIT_MILLIS = 60_000L
         private const val MAX_UPLOAD = 4L * 1024 * 1024
         private const val UPLOAD_RESULT_MILLIS = 30_000L
         private const val DIGITAL_IMAGING_FILE = 2

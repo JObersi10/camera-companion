@@ -62,12 +62,15 @@ class MainActivity : ComponentActivity() {
     /** Volume buttons work as the shutter while the live view is on screen, and normally otherwise. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isVolumeKey(keyCode) || !camera.isLiveViewShown) return super.onKeyDown(keyCode, event)
-        if (event.repeatCount == 0) camera.capture()
+        if (event.repeatCount == 0) camera.pressShutter()
         return true
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        isVolumeKey(keyCode) && camera.isLiveViewShown || super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isVolumeKey(keyCode) || !camera.isLiveViewShown) return super.onKeyUp(keyCode, event)
+        camera.releaseShutter()
+        return true
+    }
 
     private fun isVolumeKey(keyCode: Int) =
         keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN

@@ -1,8 +1,12 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,12 +16,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,6 +49,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -56,13 +64,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -87,7 +99,7 @@ fun SettingsPanel(
     val adjustable = quick.filter { it.kind != SettingKind.ExposureMode }
     val current = adjustable.firstOrNull { it.kind == selected } ?: adjustable.firstOrNull()
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(64.dp), Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(100.dp), Alignment.Center) {
             if (current != null) Adjuster(current, onChange)
         }
         quick.chunked(COLUMNS).forEach { row ->
@@ -216,7 +228,7 @@ fun OptionGrid(setting: CameraSetting, options: List<SettingOption> = setting.op
 
 /** Turns like the dial on a camera. The value under the middle is sent once the wheel stops. */
 @Composable
-private fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val itemWidth = 88.dp
     val options = setting.options
     val currentIndex = options.indexOfFirst { it.value == setting.current.value }.coerceAtLeast(0)
@@ -245,10 +257,13 @@ private fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = Box
             if (list.isScrollInProgress) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
     }
+    val fling = rememberSnapFlingBehavior(list)
+    val side = (maxWidth - itemWidth) / 2
+    Column {
     LazyRow(
-        Modifier.fillMaxWidth().fillMaxHeight(), list,
-        contentPadding = PaddingValues(horizontal = (maxWidth - itemWidth) / 2),
-        flingBehavior = rememberSnapFlingBehavior(list),
+        Modifier.fillMaxWidth().height(62.dp), list,
+        contentPadding = PaddingValues(horizontal = side),
+        flingBehavior = fling,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(options, key = { _, option -> option.value }) { index, option ->
@@ -274,4 +289,36 @@ private fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = Box
             }
         }
     }
+    Dial(list, itemWidth, fling)
+    }
 }
+
+/** A ribbed dial like the ones on a camera. It turns the wheel above it, and the ribs turn along. */
+@Composable
+private fun Dial(list: LazyListState, itemWidth: Dp, fling: FlingBehavior) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val body = MaterialTheme.colorScheme.surfaceContainerHighest
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(
+        Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 24.dp, vertical = 3.dp).clip(MaterialTheme.shapes.small)
+            .scrollable(list, Orientation.Horizontal, reverseDirection = true, flingBehavior = fling),
+    ) {
+        drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.5f), body, Color.Black.copy(alpha = 0.5f))))
+        val turned = (list.firstVisibleItemIndex * itemWidth.toPx() + list.firstVisibleItemScrollOffset) / itemWidth.toPx()
+        val ribs = 26
+        val radius = size.width / 2
+        // Ribs sit evenly around a cylinder, so they look closer together towards its sides.
+        for (rib in 0 until ribs * 2) {
+            val angle = ((rib - turned * RIBS_PER_STEP) / ribs).mod(2f) * PI.toFloat() - PI.toFloat() / 2
+            if (angle > PI.toFloat() / 2) continue
+            val x = radius + radius * sin(angle)
+            drawLine(
+                color.copy(alpha = 0.75f * cos(angle).coerceIn(0f, 1f)), Offset(x, size.height * 0.16f), Offset(x, size.height * 0.84f),
+                2.dp.toPx(), StrokeCap.Round,
+            )
+        }
+        drawLine(accent, Offset(radius, 0f), Offset(radius, size.height * 0.3f), 3.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+private const val RIBS_PER_STEP = 3f

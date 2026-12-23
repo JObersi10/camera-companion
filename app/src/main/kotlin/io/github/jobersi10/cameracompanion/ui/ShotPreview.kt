@@ -39,6 +39,7 @@ fun ShotPreview(
     isBusy: Boolean,
     onImport: (CameraShot) -> Unit,
     onClose: () -> Unit,
+    selection: Set<Long> = emptySet(),
 ) {
     val pager = rememberPagerState(startIndex) { shots.size }
     var isZoomed by remember { mutableStateOf(false) }
@@ -57,7 +58,9 @@ fun ShotPreview(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
-            Text(shot.files.joinToString("  ") { it.name }, color = Color.White, maxLines = 1)
+            Text(shot.files.joinToString("  ") { it.name }, Modifier.weight(1f), color = Color.White, maxLines = 1)
+            if (selection.isNotEmpty()) Text(stringResource(R.string.import_selected, selection.size), color = Color.White)
+            SelectCircle(shot.id in selection, shot.files.first().name, Modifier) { viewModel.toggle(shot) }
         }
         Button(
             onClick = { onImport(shot) },

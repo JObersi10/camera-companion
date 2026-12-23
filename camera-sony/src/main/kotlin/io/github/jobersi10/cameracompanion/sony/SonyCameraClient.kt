@@ -92,6 +92,8 @@ class SonyCameraClient(
     }
 
     override suspend fun capture(): CaptureResult = session?.capture() ?: CaptureResult.Rejected
+    override suspend fun captureHeld(isBurst: Boolean, awaitRelease: suspend () -> Boolean): CaptureResult =
+        session?.captureHeld(isBurst, awaitRelease) ?: CaptureResult.Rejected
 
     override suspend fun change(kind: SettingKind, option: SettingOption) = command { it.change(kind, option) }
     override suspend fun focusAt(x: Float, y: Float) = command { it.focusAt(x, y) }

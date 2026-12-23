@@ -21,6 +21,7 @@ internal object Property {
     const val RECORDING_STATE = 0xd21d
     const val ISO = 0xd21e
     const val PHOTOS_LEFT = 0xd249
+    const val VIDEO_SECONDS_LEFT = 0xd24a
     const val LIVE_VIEW_URL = 0xd278
     const val TOUCH_FOCUS_AVAILABLE = 0xd284
     const val WIFI_POWER_OFF_AVAILABLE = 0xd296
@@ -46,6 +47,7 @@ internal val SettingKind.property
         SettingKind.DriveMode -> Property.DRIVE_MODE
         SettingKind.ModeControl -> Property.MODE_CONTROL
         SettingKind.Metering -> 0x500b
+        SettingKind.PictureProfile -> 0xd23f
         SettingKind.FlickerReduction -> 0xd133
         SettingKind.FocusArea -> 0xd22c
         SettingKind.TouchFunction -> 0xd283
@@ -91,6 +93,7 @@ internal fun Map<Int, SonyProperty>.toStatus() = CameraStatus(
     },
     batteryPercent = number(Property.BATTERY_PERCENT)?.toInt()?.takeIf { it in 0..100 },
     photosLeft = number(Property.PHOTOS_LEFT)?.takeIf { it in 0 until NO_LIMIT }?.toInt(),
+    videoSecondsLeft = number(Property.VIDEO_SECONDS_LEFT)?.takeIf { it in 0 until NO_LIMIT }?.toInt(),
     focus = when (number(Property.FOCUS_INDICATION)?.toInt()) {
         2, 6 -> FocusState.Focused
         3, 7 -> FocusState.Failed

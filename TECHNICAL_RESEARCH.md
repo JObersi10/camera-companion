@@ -569,6 +569,17 @@ focused), and its centre, height and width on that grid. Of the tilt axes,
 `x` is roll: near 0 when level, -92 held upright and 180 upside down on a real
 camera. `y` or `z` reads 32767 when it does not apply.
 
+### Setup over Bluetooth and LUTs (S)
+
+- Clock: write to `CC13`, answer on `CC0E` with setting 4. **Confirmed.**
+- Wi-Fi band: read `CCAB`, write `CCAC`, answer with setting 16. **Confirmed once;
+  refused while the camera's Wi-Fi is on or starting.**
+- Networks: name, password, security, addressing and priority to `CC73`-`CC77`,
+  start with `CC72`, answer on `CC71`. Not tested.
+- LUTs: upload with `0x921A`, store with `0x921B`, result in event `0xC214`. Slots
+  are the values of `0xD03C`. Names come from `0x9215` with 0 for all lists: an
+  offset, then at that offset the number of lists, then each list.
+
 ## 12. DJI RS 4 Mini over Bluetooth
 
 DJI does not document this. The description comes from two independent projects

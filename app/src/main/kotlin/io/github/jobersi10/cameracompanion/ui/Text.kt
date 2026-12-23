@@ -63,6 +63,7 @@ val SettingKind.title
         SettingKind.TrackingSensitivity -> R.string.setting_tracking
         SettingKind.ColorTemperature -> R.string.setting_kelvin
         SettingKind.DynamicRange -> R.string.setting_dro
+        SettingKind.PictureProfile -> R.string.setting_picture_profile
         SettingKind.PhotoFormat -> R.string.setting_photo_format
         SettingKind.PhotoQuality -> R.string.setting_photo_quality
         SettingKind.RawType -> R.string.setting_raw_type

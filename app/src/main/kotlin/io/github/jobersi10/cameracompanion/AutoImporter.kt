@@ -5,6 +5,7 @@ import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import java.io.IOException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,13 +15,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
-import java.io.IOException
+import kotlinx.coroutines.flow.flowOf
 
 /** Imports photos taken while the camera is connected. Older photos are left alone. */
 class AutoImporter(
     private val client: CameraClient,
     private val isOn: Flow<Boolean>,
     private val choice: Flow<ImportChoice>,
+    private val size: Flow<ImportSize> = flowOf(ImportSize.Full),
     private val import: (List<CameraFile>) -> Unit,
 ) {
     private val mutableIsReading = MutableStateFlow(false)
@@ -42,7 +44,8 @@ class AutoImporter(
         client.cardChanges.debounce(QUIET_MILLIS).collect {
             val fresh = newestDay().orEmpty().filter { known.add(it.id) }
             val wanted = choice.firstOrNull() ?: ImportChoice.All
-            if (fresh.isNotEmpty()) import(fresh.sortedBy { it.takenAtMillis }.flatMap(wanted::filesOf))
+            val wantedSize = size.firstOrNull() ?: ImportSize.Full
+            if (fresh.isNotEmpty()) import(fresh.sortedBy { it.takenAtMillis }.flatMap { wantedSize.filesOf(it, wanted) })
         }
     }
 

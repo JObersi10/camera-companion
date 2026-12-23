@@ -2,6 +2,7 @@ package io.github.jobersi10.cameracompanion
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
@@ -13,10 +14,12 @@ import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
+import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
 import io.github.jobersi10.cameracompanion.sony.SonyCameraSetup
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
+import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Context.dataStore by preferencesDataStore("cameras")
 
@@ -46,10 +50,16 @@ class CameraRepository(
     val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
     val luts = LutStore(context)
     val photos = PhotoStore(context)
-    val importer = Importer(scope, photos)
+    val importer = Importer(scope, photos, preferences.importSize) { bytes ->
+        PhotoDecoder.decode(bytes, PREVIEW_SIZE)?.let { bitmap ->
+            withContext(Dispatchers.Default) {
+                ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+            }
+        }
+    }
     val gimbal: Gimbal = testGimbal ?: DjiGimbal(context, scope)
     val gpsLink = SonyLocationLink(context)
-    private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice) {
+    private val autoImporter = AutoImporter(client, preferences.isAutoImportOn, preferences.importChoice, preferences.importSize) {
         importer.add(client, it)
     }
 
@@ -99,6 +109,8 @@ class CameraRepository(
     }
 
     private companion object {
+        /** Larger than any preview a camera sends. */
+        const val PREVIEW_SIZE = 4096
         val LAST_ID = stringPreferencesKey("last_id")
         val LAST_NAME = stringPreferencesKey("last_name")
         val CLIENT_ID = stringPreferencesKey("client_id")

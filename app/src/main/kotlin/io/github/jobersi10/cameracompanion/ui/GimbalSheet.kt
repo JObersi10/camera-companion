@@ -19,10 +19,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -130,8 +133,49 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
             if (state == GimbalState.Ready && report.refusedCenter) Problem(R.string.gimbal_center_refused)
             when (state) {
                 GimbalState.Ready -> ReadyControls(viewModel, tracking)
-                GimbalState.Searching, GimbalState.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                else -> Button(viewModel::connectGimbal) { Text(stringResource(R.string.connect)) }
+                GimbalState.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                else -> GimbalPicker(viewModel, isSearching = state == GimbalState.Searching)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GimbalPicker(viewModel: CameraViewModel, isSearching: Boolean) {
+    val found by viewModel.foundGimbals.collectAsStateWithLifecycle()
+    found.forEach { device ->
+        OutlinedCard({ viewModel.connectGimbal(device) }, Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(device.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(if (device.isKnownToWork) R.string.gimbal_tap_connect else R.string.gimbal_untested),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+    if (isSearching) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else Button(viewModel::searchGimbals) { Text(stringResource(R.string.gimbal_search)) }
+}
+
+/** Everything that can be used together with the camera. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccessoriesSheet(viewModel: CameraViewModel, onOpenGimbal: () -> Unit, onClose: () -> Unit) {
+    val state by viewModel.gimbalState.collectAsStateWithLifecycle()
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.padding(bottom = 32.dp)) {
+            Text(stringResource(R.string.accessories), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenGimbal).padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_gimbal), null)
+                Column {
+                    Text(stringResource(R.string.gimbal), style = MaterialTheme.typography.titleMedium)
+                    val isReady = state == GimbalState.Ready
+                    StatusLine(stringResource(if (isReady) R.string.connected else R.string.failed_title), isReady)
+                }
             }
         }
     }

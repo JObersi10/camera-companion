@@ -1,9 +1,12 @@
 package io.github.jobersi10.cameracompanion.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,11 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,7 +98,9 @@ fun MonitorView(
     val turn = tracking.turn
     val currentTurn by rememberUpdatedState(turn)
     val picture = frame.picture
-    val ratio = picture.width.toFloat() / picture.height
+    val ratio = picture.width.toFloat() / picture.height * options.squeeze
+    val mirrorX by rememberUpdatedState(if (options.mirror) -1f else 1f)
+    val mirrorY by rememberUpdatedState(if (options.flip) -1f else 1f)
     Box(modifier.aspectRatio(if (turn.isSideways) 1 / ratio else ratio)) {
         Canvas(
             Modifier
@@ -99,28 +108,37 @@ fun MonitorView(
                 .semantics { contentDescription = description }
                 .pointerInput(Unit) {
                     detectTapGestures { position ->
-                        val shown = Offset(position.x / size.width, position.y / size.height)
+                        val x = position.x / size.width
+                        val y = position.y / size.height
+                        val shown = Offset(if (mirrorX < 0) 1 - x else x, if (mirrorY < 0) 1 - y else y)
                         currentOnTap?.invoke(currentTurn.toPicture(shown))
                     }
                 },
         ) {
-            val area = if (turn.isSideways) Size(size.height, size.width) else size
-            withTransform({
-                translate(center.x - area.width / 2, center.y - area.height / 2)
-                rotate(turn.quarters * 90f, Offset(area.width / 2, area.height / 2))
-            }) {
-                val target = IntSize(area.width.toInt(), area.height.toInt())
-                drawImage(picture, dstSize = target)
-                frame.marks?.let { drawImage(it, dstSize = target) }
-                if (options.boxes) frame.boxes.forEach { drawBox(it, area) }
-                // The camera draws its own box once it has reacted to the tap.
-                if (focusPoint != null && (frame.boxes.isEmpty() || !options.boxes)) drawFocusPoint(focusPoint, focus, area)
+            scale(mirrorX, mirrorY) {
+                val area = if (turn.isSideways) Size(size.height, size.width) else size
+                withTransform({
+                    translate(center.x - area.width / 2, center.y - area.height / 2)
+                    rotate(turn.quarters * 90f, Offset(area.width / 2, area.height / 2))
+                }) {
+                    val target = IntSize(area.width.toInt(), area.height.toInt())
+                    drawImage(picture, dstSize = target)
+                    frame.marks?.let { drawImage(it, dstSize = target) }
+                    if (options.boxes) frame.boxes.forEach { drawBox(it, area) }
+                    // The camera draws its own box once it has reacted to the tap.
+                    if (focusPoint != null && (frame.boxes.isEmpty() || !options.boxes)) drawFocusPoint(focusPoint, focus, area)
+                }
+                if (tracking.isOn) drawTracking(tracking)
             }
             if (options.grid) drawGrid()
             options.guide?.let { drawGuide(it) }
-            if (tracking.isOn) drawTracking(tracking)
         }
-        frame.histogram?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(8.dp)) }
+        Column(Modifier.align(Alignment.TopEnd).padding(8.dp), Arrangement.spacedBy(6.dp)) {
+            frame.histogram?.let { Histogram(it, frame.colorHistogram) }
+            frame.waveform?.let {
+                Image(it, null, Modifier.size(160.dp, 80.dp).background(Color.Black.copy(alpha = 0.6f)), contentScale = ContentScale.FillBounds)
+            }
+        }
     }
 }
 
@@ -201,13 +219,22 @@ private fun DrawScope.drawFocusPoint(point: Offset, focus: FocusState, area: Siz
     )
 }
 
+/** White for brightness, with the three colours behind it. */
 @Composable
-private fun Histogram(bars: FloatArray, modifier: Modifier) {
-    Canvas(modifier.size(112.dp, 56.dp).background(Color.Black.copy(alpha = 0.5f)).padding(4.dp)) {
+private fun Histogram(bars: FloatArray, colors: List<FloatArray>?) {
+    Canvas(Modifier.size(160.dp, 64.dp).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp)) {
         val width = size.width / bars.size
-        bars.forEachIndexed { index, value ->
+        fun draw(values: FloatArray, color: Color) = values.forEachIndexed { index, value ->
             val height = size.height * value
-            drawRect(Color.White, Offset(index * width, size.height - height), Size(width, height))
+            drawRect(color, Offset(index * width, size.height - height), Size(width, height), blendMode = BlendMode.Screen)
         }
+        colors?.zip(listOf(Color(0xffd32f2f), Color(0xff388e3c), Color(0xff1976d2)))?.forEach { (values, color) -> draw(values, color) }
+        val line = Path().apply {
+            bars.forEachIndexed { index, value ->
+                val point = Offset((index + 0.5f) * width, size.height * (1 - value))
+                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+            }
+        }
+        drawPath(line, Color.White, style = Stroke(1.5.dp.toPx()))
     }
 }

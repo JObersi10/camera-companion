@@ -1,6 +1,7 @@
 package io.github.jobersi10.cameracompanion.core
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
@@ -96,25 +97,77 @@ class VisualTracker {
             (width * picture.width).coerceAtLeast(MIN_SIZE), (height * picture.height).coerceAtLeast(MIN_SIZE),
         )
         target = chosen
+        face = null
         isLost = false
         speedX = 0f
         speedY = 0f
         recent.clear()
         memory.clear()
         // Slightly different views of the same thing teach the filters what may change.
-        for (angle in listOf(0f, -0.1f, 0.1f, -0.05f, 0.05f)) for (scale in listOf(1f, 0.95f, 1.05f)) {
-            val view = look(picture, chosen, scale, angle)
-            learn(recent, view, 1f, keep = 1f)
-            learn(memory, view, 1f, keep = 1f)
-        }
+        teach(picture, chosen, recent, memory)
         chosenColors = colorsOf(picture, chosen)
         usualColorMatch = 1f
     }
 
-    /** Null while the subject cannot be recognised. It is found again wherever it reappears. */
-    fun update(picture: TrackingPicture): FocusBox? {
+    private fun teach(picture: TrackingPicture, place: Target, vararg filters: Filter) {
+        for (angle in listOf(0f, -0.1f, 0.1f, -0.05f, 0.05f)) for (scale in listOf(1f, 0.95f, 1.05f)) {
+            val view = look(picture, place, scale, angle)
+            filters.forEach { learn(it, view, 1f, keep = 1f) }
+        }
+    }
+
+    /** Where the face sits in the followed box, once one was seen there. Tells that a person is followed. */
+    private class Face(var x: Float, var y: Float, var size: Float, var seen: Int)
+
+    private var face: Face? = null
+
+    private fun learnFace(picture: TrackingPicture, current: Target, faces: List<FocusBox>) {
+        val inside = faces.singleOrNull {
+            abs(it.centerX * picture.width - current.x) < current.width / 2 && abs(it.centerY * picture.height - current.y) < current.height / 2
+        } ?: return
+        val x = (inside.centerX * picture.width - current.x) / current.width
+        val y = (inside.centerY * picture.height - current.y) / current.height
+        val size = inside.height * picture.height / current.height
+        val known = face ?: Face(x, y, size, 0).also { face = it }
+        known.x += (x - known.x) * 0.2f
+        known.y += (y - known.y) * 0.2f
+        known.size += (size - known.size) * 0.2f
+        known.seen++
+    }
+
+    /**
+     * The camera finds faces much sooner than their looks can be compared, also in the dark and from the
+     * side. A lone face is taken for the lost person, and among several the colours decide.
+     */
+    private fun returnByFace(picture: TrackingPicture, current: Target, faces: List<FocusBox>): Match? {
+        val known = face?.takeIf { it.seen >= MIN_FACE_SIGHTINGS } ?: return null
+        val candidates = faces.map { found ->
+            val scale = (found.height * picture.height / known.size / current.height).coerceIn(0.4f, 2.5f)
+            val place = Target(
+                found.centerX * picture.width - known.x * current.width * scale,
+                found.centerY * picture.height - known.y * current.height * scale,
+                current.width * scale, current.height * scale,
+            )
+            Triple(place, scale, colorMatch(picture, place))
+        }
+        val (place, scale, colors) = candidates.maxByOrNull { it.third } ?: return null
+        if (colors < usualColorMatch * if (candidates.size == 1) 0.35f else 0.7f) return null
+        current.width *= scale
+        current.height *= scale
+        // Their looks may have changed with the light or the angle, so they are learned afresh.
+        recent.clear()
+        teach(picture, place, recent)
+        return Match(place.x, place.y, 1f, SURE)
+    }
+
+    /**
+     * Null while the subject cannot be recognised. It is found again wherever it reappears. [faces] are
+     * those the camera reports, and help with people.
+     */
+    fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList()): FocusBox? {
         val current = target ?: return null
-        val found = (if (isLost) searchEverywhere(picture, current) else follow(picture, current))
+        val found = if (isLost) returnByFace(picture, current, faces) ?: searchEverywhere(picture, current)
+        else follow(picture, current) ?: returnByFace(picture, current, faces)
         val wasLost = isLost
         isLost = found == null
         if (found == null) return null
@@ -140,6 +193,7 @@ class VisualTracker {
                 usualColorMatch = usualColorMatch * 0.95f + colorMatch(picture, current) * 0.05f
             }
         }
+        learnFace(picture, current, faces)
         return FocusBox(
             BoxKind.Tracking, true, current.x / picture.width, current.y / picture.height,
             current.width / picture.width, current.height / picture.height,
@@ -364,6 +418,7 @@ class VisualTracker {
         const val LEARNING = 0.05f
         const val SLOW_LEARNING = 0.005f
         const val COLOR_SAMPLES = 24
+        const val MIN_FACE_SIGHTINGS = 5
         const val CALM = 0.1f
         const val SURE = 7f
         const val VERY_SURE = 9f

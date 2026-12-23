@@ -18,7 +18,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,16 +27,13 @@ import kotlinx.coroutines.launch
 /** What a task in the setup page is doing. [message] is a string resource. */
 data class TaskState(val isRunning: Boolean = false, val message: Int? = null, val isProblem: Boolean = false)
 
-class SetupViewModel(private val repository: CameraRepository, canOffer: Boolean = true) : ViewModel() {
+class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
     val camera = repository.lastCamera.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val isConnected = repository.client.state.map { it is ConnectionState.Connected }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val isClockSyncOn = repository.preferences.isClockSyncOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    /** True once after the very first connection. */
-    private val mayOffer = MutableStateFlow(canOffer)
-    val shouldOfferSetup = combine(isConnected, repository.preferences.hasSeenSetup, mayOffer) { connected, seen, may -> connected && !seen && may }
+    private val isBusyConnecting = repository.client.state.map { it is ConnectionState.Connecting || it is ConnectionState.Reconnecting }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val isClockSyncOn = repository.preferences.isClockSyncOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val cameraLuts = repository.client.status.map { it.luts }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val luts = repository.luts.files
@@ -51,11 +47,6 @@ class SetupViewModel(private val repository: CameraRepository, canOffer: Boolean
 
     init {
         viewModelScope.launch { repository.luts.refresh() }
-    }
-
-    fun dismissOffer() {
-        mayOffer.value = false
-        viewModelScope.launch { repository.preferences.setSetupSeen() }
     }
 
     fun setClockSync(isOn: Boolean) {
@@ -96,6 +87,10 @@ class SetupViewModel(private val repository: CameraRepository, canOffer: Boolean
     /** The camera has to start its Wi-Fi anew, so an open connection is closed first and opened again afterwards. */
     fun setBand(wanted: WifiBand) {
         if (mutableBand.value.isRunning) return
+        if (isBusyConnecting.value) {
+            mutableBand.value = TaskState(message = R.string.band_wait, isProblem = true)
+            return
+        }
         mutableBand.value = TaskState(isRunning = true)
         viewModelScope.launch {
             val device = repository.lastCamera.first() ?: return@launch
@@ -169,6 +164,7 @@ private val SetupResult.text
         SetupResult.Unsupported -> R.string.setup_unsupported
         SetupResult.Unreachable -> R.string.setup_unreachable
         SetupResult.Refused -> R.string.command_refused
+        SetupResult.WifiBusy -> R.string.band_wait
         SetupResult.NoAnswer -> R.string.setup_no_answer
         SetupResult.NetworkNotFound -> R.string.network_not_found
         SetupResult.WrongPassword -> R.string.network_wrong_password

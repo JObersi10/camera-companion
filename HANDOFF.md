@@ -26,17 +26,23 @@ the editor, and the gimbal (RS 4 Mini) turning and following.
 
 ## Built, but not yet tried on real hardware
 
-New in 0.8.0 (**the full test run was not finished locally; check GitHub Actions**):
+New in 0.9.0:
 
-1. Tracking with shape, colours and a memory of the chosen subject. It keeps
-   turning for up to 1.5 seconds after a subject walks out of the picture. Live
-   view drops to low quality while following.
-2. Setup page: clock, camera Wi-Fi band, Wi-Fi networks, LUTs. All message
-   formats come from reading Sony's app and were never sent to a real camera.
-3. Notifications for imports.
-4. Editor with light, colour, detail and crop pages, automatic light and colour,
-   and automatic levelling.
-5. Save and Save as. Editing elsewhere reuses the earlier JPEG copy.
+1. LUT names (the reply has a header that was misread), and the Wi-Fi band (the
+   camera only accepts a change while its Wi-Fi is off).
+2. Tracking people: the camera's face boxes bring a lost person back at once,
+   and autofocus is sent back to the followed subject every 1.5 seconds.
+3. Shutter setting: on touch, focus while held, or burst while held. The volume
+   keys follow it.
+4. Accessories button and a gimbal picker. Other Ronin models can be chosen but
+   are untested.
+5. Monitor: waveform, RGB histogram, false colour, LUT preview, desqueeze,
+   mirror and flip. A ribbed dial under the setting wheel.
+6. Import of small previews, a camera checklist, saving and sharing a log,
+   picture profile, remaining video time.
+
+From 0.8.0, confirmed on the owner's camera: setting the clock, reading the
+Wi-Fi bands, listing LUTs. Not yet: sending a LUT, adding a network.
 
 New in 0.7.0:
 
@@ -68,19 +74,17 @@ shows what happens. The logs hold no names, addresses or passwords.
 
 Requested by the project owner, in a sensible order:
 
-1. **Shutter behaviour setting:** capture on click, focus while held and capture
-   on release, or burst while held.
-2. **Accessories button** on the shooting screen, with the DJI Ronin inside, and
-   a list of found gimbals to pick from instead of taking the first.
-3. **Monitor tools:** false colour, waveform, RGB histogram, vectorscope,
-   desqueeze, mirror and flip, LUT preview, image overlay, chroma key, timecode,
-   screen lock, recording the live view on the phone, choice of refresh rate.
-4. **Import size:** a small JPEG preview or the full file.
-5. Picture profile settings, better touch functions, focus puller, volume keys.
-6. A checklist of what the connected camera supports, in Settings.
-7. Ronin: follow mode and speed, deadband, push mode, panorama, time lapse, track
-   with key points, game controller, balance check, status.
-8. USB connection and card access, QR code pairing, other gimbals, DJI Mic.
+1. **Monitor:** vectorscope, image overlay, chroma key, timecode, screen lock,
+   recording the live view on the phone, choice of refresh rate.
+2. Focus puller, better touch functions.
+3. Ronin: follow mode and speed, deadband, push mode, panorama, time lapse, track
+   with key points, game controller, balance check, status. Push mode and moving
+   to an angle are described by rs4-remote.
+4. USB connection and card access, QR code pairing.
+5. Other brands. Known projects: `frifox/zhiyun` (no licence, facts only),
+   `alkersan/om-research` (DJI Osmo Mobile, MIT), `xaionaro-go/djictl` (DJI Osmo
+   cameras, CC0), `camerahacks/canon-ccapi-node` (Canon, MIT). Nothing was found
+   for the settings of DJI microphones.
 
 Trackers considered: OpenCV's VitTrack (Apache-2.0). The model is 0.7 MB, the
 library a 123 MB download. The owner has not decided yet.

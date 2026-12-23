@@ -6,11 +6,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jobersi10.cameracompanion.CameraRepository
 import io.github.jobersi10.cameracompanion.ImportChoice
+import io.github.jobersi10.cameracompanion.ImportSize
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.filesOf
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
+import io.github.jobersi10.cameracompanion.previewName
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +29,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 sealed interface CardState {
     data object NotConnected : CardState
@@ -44,6 +47,8 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     val progress = importer.state
     val choice = repository.preferences.importChoice.stateIn(viewModelScope, SharingStarted.Eagerly, ImportChoice.All)
+
+    val size = repository.preferences.importSize.stateIn(viewModelScope, SharingStarted.Eagerly, ImportSize.Full)
 
     val card = combine(
         client.state.map { (it as? ConnectionState.Connected)?.capabilities?.canImport },
@@ -92,14 +97,17 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableSelection.update { new }
     }
 
-    fun isImported(shot: CameraShot): Boolean =
-        choice.value.filesOf(shot).all { (it.name to it.size) in imported.value }
+    fun isImported(shot: CameraShot): Boolean = size.value.filesOf(shot, choice.value).all(::isOnPhone)
+
+    private fun isOnPhone(file: CameraFile): Boolean =
+        if (size.value == ImportSize.Full || file.kind == MediaKind.Video) (file.name to file.size) in imported.value
+        else previewName(file.name).let { name -> imported.value.any { it.first == name } }
 
     /** The files an import would copy, leaving out those already on the phone. */
     fun filesToImport(shots: List<CameraShot>, selected: Set<Long>): List<CameraFile> = shots
         .filter { it.id in selected }
-        .flatMap { choice.value.filesOf(it) }
-        .filterNot { (it.name to it.size) in imported.value }
+        .flatMap { size.value.filesOf(it, choice.value) }
+        .filterNot(::isOnPhone)
 
     fun import(files: List<CameraFile>) {
         importer.add(client, files)

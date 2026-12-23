@@ -9,15 +9,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jobersi10.cameracompanion.CompanionApplication
 import io.github.jobersi10.cameracompanion.ImportChoice
+import io.github.jobersi10.cameracompanion.ImportSize
 import io.github.jobersi10.cameracompanion.SavedPhoto
+import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.Theme
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = (application as CompanionApplication).cameras
@@ -32,6 +34,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setTheme(theme: Theme) {
         viewModelScope.launch { repository.preferences.setTheme(theme) }
+    }
+
+    val importSize = repository.preferences.importSize.stateIn(viewModelScope, SharingStarted.Eagerly, ImportSize.Full)
+    fun setImportSize(size: ImportSize) {
+        viewModelScope.launch { repository.preferences.setImportSize(size) }
+    }
+
+    val shutterMode = repository.preferences.shutterMode.stateIn(viewModelScope, SharingStarted.Eagerly, ShutterMode.Click)
+    fun setShutterMode(mode: ShutterMode) {
+        viewModelScope.launch { repository.preferences.setShutterMode(mode) }
     }
 
     fun setImportChoice(choice: ImportChoice) {

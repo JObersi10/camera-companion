@@ -11,19 +11,19 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.Gimbal
+import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Turns a DJI RS 4 Mini over Bluetooth. The gimbal accepts one app at a time, so DJI's must be closed. */
 @SuppressLint("MissingPermission")
@@ -44,12 +44,25 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
     @Volatile
     private var wantsCenter = false
 
-    override fun connect() {
-        if (job?.isActive == true) return
+    private val mutableFound = MutableStateFlow(emptyList<GimbalDevice>())
+    override val found = mutableFound.asStateFlow()
+
+    override fun search() = start(GimbalState.Searching) { adapter ->
+        mutableFound.value = emptyList()
+        scan(adapter)
+        if (mutableFound.value.isEmpty()) GimbalState.NotFound else GimbalState.Off
+    }
+
+    override fun connect(device: GimbalDevice) = start(GimbalState.Connecting) { run(it.getRemoteDevice(device.id)) }
+
+    private fun start(first: GimbalState, block: suspend (BluetoothAdapter) -> GimbalState) {
+        val previous = job
         job = scope.launch {
-            mutableState.value = GimbalState.Searching
+            previous?.cancelAndJoin()
+            mutableState.value = first
             mutableState.value = try {
-                run()
+                val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
+                if (adapter == null) GimbalState.BluetoothOff else block(adapter)
             } catch (error: SecurityException) {
                 Log.w(TAG, "Bluetooth permission is missing", error)
                 GimbalState.MissingPermission
@@ -70,11 +83,7 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         wantsCenter = true
     }
 
-    private suspend fun run(): GimbalState {
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
-            ?: return GimbalState.BluetoothOff
-        val device = find(adapter) ?: return GimbalState.NotFound
-        mutableState.value = GimbalState.Connecting
+    private suspend fun run(device: BluetoothDevice): GimbalState {
         mutableReport.value = GimbalReport()
         val reader = DumlReader()
         val link = GimbalLink(context, device) { packet -> reader.add(packet).forEach(::onMessage) }
@@ -136,29 +145,35 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         return sequence
     }
 
-    private suspend fun find(adapter: BluetoothAdapter): BluetoothDevice? {
-        val scanner = adapter.bluetoothLeScanner ?: return null
-        val found = CompletableDeferred<BluetoothDevice>()
+    private suspend fun scan(adapter: BluetoothAdapter) {
+        val scanner = adapter.bluetoothLeScanner ?: return
+        // A gimbal that is paired may no longer announce itself.
+        adapter.bondedDevices.forEach { add(it, it.name) }
         val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (isGimbal(result.scanRecord?.deviceName ?: result.device.name)) found.complete(result.device)
-            }
+            override fun onScanResult(callbackType: Int, result: ScanResult) =
+                add(result.device, result.scanRecord?.deviceName ?: result.device.name)
         }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(null, settings, callback)
-        return try {
-            // A gimbal that is already paired may no longer announce itself, so fall back to that one.
-            withTimeoutOrNull(SEARCH_MILLIS) { found.await() } ?: adapter.bondedDevices.firstOrNull { isGimbal(it.name) }
+        try {
+            delay(SEARCH_MILLIS)
         } finally {
             scanner.stopScan(callback)
         }
     }
 
-    private fun isGimbal(name: String?) = name != null && NAME.containsMatchIn(name)
+    private fun add(device: BluetoothDevice, name: String?) {
+        if (name == null || !GIMBAL_NAME.containsMatchIn(name)) return
+        val entry = GimbalDevice(device.address, name, KNOWN_NAME.containsMatchIn(name))
+        mutableFound.update { list -> if (list.any { it.id == entry.id }) list else list + entry }
+    }
 
     private companion object {
         const val TAG = "DjiGimbal"
-        val NAME = Regex("""^DJI RS ?4 ?MINI""", RegexOption.IGNORE_CASE)
+
+        /** All handheld gimbals with DJI's Ronin app. They share a message format, but only one was tried. */
+        val GIMBAL_NAME = Regex("""^(DJI[ -]?)?(RS|RSC|RONIN)[ -]?[A-Z0-9]""", RegexOption.IGNORE_CASE)
+        val KNOWN_NAME = Regex("""^DJI RS ?4 ?MINI""", RegexOption.IGNORE_CASE)
         const val SEARCH_MILLIS = 12_000L
         const val INTERVAL_MILLIS = 66L
         const val STALE_MILLIS = 400L

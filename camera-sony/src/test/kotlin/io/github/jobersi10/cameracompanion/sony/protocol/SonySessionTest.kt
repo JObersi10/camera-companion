@@ -160,10 +160,12 @@ class SonySessionTest {
         session.withStatus {
             val status = session.status.value
             assertEquals(64, status.batteryPercent)
+            assertEquals(5_430, status.videoSecondsLeft)
             assertEquals(true, status.isCardReady)
             assertTrue(status.canTouchFocus)
             val settings = status.settings.associateBy { it.kind }
             assertEquals("f/2.8", settings[SettingKind.Aperture]?.current?.label)
+            assertEquals(listOf("Off", "PP8", "PP LUT 1"), settings[SettingKind.PictureProfile]?.options?.map { it.label })
             assertEquals(listOf("Auto", "800"), settings[SettingKind.Iso]?.options?.map { it.label })
             assertEquals(emptyList<SettingOption>(), settings[SettingKind.FocusMode]?.options)
         }
@@ -296,5 +298,27 @@ class SonySessionTest {
     fun `a LUT the camera rejects is reported`() = test {
         val session = open(FakeCamera(lutResult = 3))
         session.withStatus { assertEquals(LutResult.BadName, session.importLut(1, "a.cube", byteArrayOf(1))) }
+    }
+
+    @Test
+    fun `holding focuses first and takes the photo on release, unless the finger slides off`() = test {
+        val fake = FakeCamera()
+        val session = open(fake)
+        fake.log.clear()
+        assertEquals(CaptureResult.Captured, session.captureHeld(isBurst = false) {
+            assertEquals(listOf("9207(d2c1,1):0200"), fake.log.toList())
+            true
+        })
+        val press = listOf("9207(d2c1,1):0200", "9207(d2c2,1):0200", "9207(d2c2,1):0100", "9207(d2c1,1):0100")
+        assertEquals(press, fake.log.toList())
+        fake.log.clear()
+        assertEquals(CaptureResult.Cancelled, session.captureHeld(isBurst = false) { false })
+        assertEquals(listOf("9207(d2c1,1):0200", "9207(d2c1,1):0100"), fake.log.toList())
+        fake.log.clear()
+        assertEquals(CaptureResult.Captured, session.captureHeld(isBurst = true) {
+            assertEquals(press.take(2), fake.log.toList())
+            true
+        })
+        assertEquals(press, fake.log.toList())
     }
 }

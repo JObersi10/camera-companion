@@ -5,6 +5,7 @@ import io.github.jobersi10.cameracompanion.core.LutStatus
 
 internal const val CUBE_FILE = 0x20001
 internal const val LUT_IMPORT = 0x20000
+internal const val ALL_NAMES = 0
 internal const val LUT_NAMES = 3
 internal const val USER_SLOTS = 16
 
@@ -27,18 +28,26 @@ internal fun lutDestination(version: Int, index: Int) = littleEndian(6) {
     putShort(index.toShort())
 }
 
-/** Names that the camera shows for the values of a property. */
-internal fun parseDisplayNames(data: ByteArray): Map<Long, String> = parse(data) {
-    skip(4)
-    val size = 1 shl ((uint16().also { checkProtocol(it in 1..8) } - 1) / 2)
-    val count = uint16()
-    List(count) {
-        var value = 0L
-        repeat(size) { value = value or (uint8().toLong() shl (8 * it)) }
-        val text = ByteArray(uint16().also { checkProtocol(it <= remaining()) })
-        get(text)
-        value to text.decodeToString().trimEnd('\u0000')
-    }.toMap()
+/** Names that the camera shows for the values of a property. The reply holds several lists, told apart by [type]. */
+internal fun parseDisplayNames(data: ByteArray, type: Int): Map<Long, String> = parse(data) {
+    val start = getInt()
+    checkProtocol(start in 0..data.size)
+    position(start)
+    val lists = uint16()
+    skip(2)
+    repeat(lists) {
+        val listType = getInt()
+        val size = 1 shl ((uint16().also { checkProtocol(it in 1..8) } - 1) / 2)
+        val names = List(uint16()) {
+            var value = 0L
+            repeat(size) { value = value or (uint8().toLong() shl (8 * it)) }
+            val text = ByteArray(uint16().also { checkProtocol(it <= remaining()) })
+            get(text)
+            value to text.decodeToString().trimEnd('\u0000')
+        }
+        if (listType == type) return@parse names.toMap()
+    }
+    emptyMap()
 }
 
 /** The high byte of a look's value tells user slots from the camera's own looks. The low byte is its number. */

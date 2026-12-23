@@ -11,6 +11,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.jobersi10.cameracompanion.CameraRepository
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.ShutterMode
+import io.github.jobersi10.cameracompanion.WAVE_HEIGHT
+import io.github.jobersi10.cameracompanion.WAVE_WIDTH
 import io.github.jobersi10.cameracompanion.analyzeFrame
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraDevice
@@ -21,16 +24,19 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.Framing
-import io.github.jobersi10.cameracompanion.core.TrackingPicture
+import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
+import io.github.jobersi10.cameracompanion.core.TrackingPicture
 import io.github.jobersi10.cameracompanion.core.VisualTracker
 import io.github.jobersi10.cameracompanion.core.colorGroup
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -47,6 +53,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
@@ -60,6 +67,8 @@ class MonitorFrame(
     val picture: ImageBitmap,
     val marks: ImageBitmap?,
     val histogram: FloatArray?,
+    val colorHistogram: List<FloatArray>?,
+    val waveform: ImageBitmap?,
     val boxes: List<FocusBox>,
 )
 
@@ -86,7 +95,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     val connection = client.state
     val status = client.status
     val lastCamera = repository.lastCamera.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val monitor = repository.preferences.monitor.stateIn(viewModelScope, SharingStarted.Eagerly, MonitorOptions())
+    /** Takes effect before it is stored, so that quick taps build on each other. */
+    private val changedMonitor = MutableStateFlow<MonitorOptions?>(null)
+    val monitor = combine(repository.preferences.monitor, changedMonitor) { stored, changed -> changed ?: stored }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MonitorOptions())
 
     /** Scans only while a screen shows the result. */
     val search = searchRequests.flatMapLatest {
@@ -131,18 +143,40 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun connect(device: CameraDevice) = repository.connect(device)
     fun disconnect() = repository.disconnect()
 
-    fun capture() {
+    private val shutterMode = repository.preferences.shutterMode.stateIn(viewModelScope, SharingStarted.Eagerly, ShutterMode.Click)
+    private var shutterRelease: CompletableDeferred<Boolean>? = null
+
+    /** A finger or a volume key goes down. What happens next depends on the setting. */
+    fun pressShutter() {
+        val mode = shutterMode.value
+        if (mode == ShutterMode.Click) return take { client.capture() }
+        val release = CompletableDeferred<Boolean>()
+        take {
+            shutterRelease = release
+            client.captureHeld(isBurst = mode == ShutterMode.Burst) { release.await() }
+        }
+    }
+
+    /** With [goesOn] false, a photo that was not taken yet is given up. */
+    fun releaseShutter(goesOn: Boolean = true) {
+        shutterRelease?.complete(goesOn)
+        shutterRelease = null
+    }
+
+    fun capture() = take { client.capture() }
+
+    private fun take(shoot: suspend () -> CaptureResult) {
         if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                messageQueue.send(
-                    when (client.capture()) {
-                        CaptureResult.Captured -> R.string.captured
-                        CaptureResult.NotSaved -> R.string.capture_not_saved
-                        CaptureResult.Rejected -> R.string.capture_rejected
-                        CaptureResult.Uncertain -> R.string.capture_uncertain
-                    },
-                )
+                val message = when (shoot()) {
+                    CaptureResult.Cancelled -> return@launch
+                    CaptureResult.Captured -> R.string.captured
+                    CaptureResult.NotSaved -> R.string.capture_not_saved
+                    CaptureResult.Rejected -> R.string.capture_rejected
+                    CaptureResult.Uncertain -> R.string.capture_uncertain
+                }
+                messageQueue.send(message)
             } finally {
                 mutableIsCapturing.value = false
             }
@@ -164,6 +198,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     fun setMonitor(options: MonitorOptions) {
+        changedMonitor.value = options
         viewModelScope.launch { repository.preferences.setMonitor(options) }
     }
 
@@ -180,7 +215,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var touchFunctionBefore: SettingOption? = null
     private var liveQualityBefore: SettingOption? = null
 
-    fun connectGimbal() = gimbal.connect()
+    val foundGimbals = gimbal.found
+    fun searchGimbals() = gimbal.search()
+    fun connectGimbal(device: GimbalDevice) = gimbal.connect(device)
     fun centerGimbal() = gimbal.center()
     fun moveGimbal(pan: Float, tilt: Float) = gimbal.move(pan, tilt)
     fun disconnectGimbal() {
@@ -234,7 +271,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val state = mutableTracking.value
         if (!state.isOn) return
         val now = SystemClock.elapsedRealtime()
-        val seen = if (state.source == TrackingSource.Phone) look(boxes, picture)?.let(state.turn::toShown) else null
+        val inPicture = if (state.source == TrackingSource.Phone) look(boxes, picture) else null
+        inPicture?.let { keepFocusOn(it, boxes, now) }
+        val seen = inPicture?.let(state.turn::toShown)
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
             tracker.maxSpeed = state.speed.limit
@@ -246,6 +285,20 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableTracking.update { it.copy(subject = subject) }
     }
 
+    private var lastFocusMillis = 0L
+
+    /** Autofocus likes to wander off, so it is sent back to the followed subject now and then. */
+    private fun keepFocusOn(subject: FocusBox, boxes: List<FocusBox>, now: Long) {
+        if (now - lastFocusMillis < REFOCUS_MILLIS || !status.value.canTouchFocus) return
+        val isOnSubject = boxes.any {
+            (it.kind == BoxKind.Tracking || it.isFocused) && abs(it.centerX - subject.centerX) < subject.width / 2 &&
+                abs(it.centerY - subject.centerY) < subject.height / 2
+        }
+        if (isOnSubject) return
+        lastFocusMillis = now
+        viewModelScope.launch { client.focusAt(subject.centerX.coerceIn(0f, 1f), subject.centerY.coerceIn(0f, 1f)) }
+    }
+
     /** Finds the chosen subject by its looks, in the picture as the camera sends it. */
     private fun look(boxes: List<FocusBox>, picture: Bitmap): FocusBox? {
         if (mustStopLooking) {
@@ -255,7 +308,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val choice = newChoice
         if (choice == null && !visualTracker.isActive) return null
         val small = picture.forTracking()
-        if (choice == null) return visualTracker.update(small)
+        val faces = boxes.filter { it.kind == BoxKind.Face }
+        if (choice == null) return visualTracker.update(small, faces)
         newChoice = null
         // A face or subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
@@ -266,7 +320,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         } else {
             visualTracker.start(small, choice.x, choice.y, DEFAULT_SUBJECT * small.height / small.width, DEFAULT_SUBJECT)
         }
-        return visualTracker.update(small)
+        return visualTracker.update(small, faces)
     }
 
     /** Small enough to track within a few milliseconds. */
@@ -307,19 +361,31 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
         updateTurn(frame.tilt)
         follow(frame.boxes, bitmap)
-        val picture = bitmap.asImageBitmap()
-        if (!options.zebra && !options.peaking && !options.histogram) return MonitorFrame(picture, null, null, frame.boxes)
+        val table = lutTable.value
+        val needsPixels = options.run { zebra || peaking || histogram || falseColor || waveform } || table != null
+        if (!needsPixels) return MonitorFrame(bitmap.asImageBitmap(), null, null, null, null, frame.boxes)
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        val analysis = analyzeFrame(pixels, bitmap.width, bitmap.height, options)
-        val marks = analysis.marks?.let {
-            Bitmap.createBitmap(it, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).asImageBitmap()
-        }
-        return MonitorFrame(picture, marks, analysis.histogram, frame.boxes)
+        val analysis = analyzeFrame(pixels, bitmap.width, bitmap.height, options, table)
+        fun picture(colors: IntArray, width: Int, height: Int) =
+            Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        return MonitorFrame(
+            analysis.recolored?.let { picture(it, bitmap.width, bitmap.height) } ?: bitmap.asImageBitmap(),
+            analysis.marks?.let { picture(it, bitmap.width, bitmap.height) },
+            analysis.histogram, analysis.colorHistogram,
+            analysis.waveform?.let { picture(it, WAVE_WIDTH, WAVE_HEIGHT) },
+            frame.boxes,
+        )
     }
+
+    val luts = repository.luts.files
+    private val lutTable = monitor.map { it.lut }.distinctUntilChanged()
+        .mapLatest { name -> name?.let { repository.luts.table(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private companion object {
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
+        const val REFOCUS_MILLIS = 1_500L
     }
 }

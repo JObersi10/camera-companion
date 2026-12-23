@@ -12,11 +12,19 @@ data class GimbalAngles(val pan: Float, val tilt: Float)
 /** What the connected gimbal reports about itself. [isStuck] means it does not turn although it was told to. */
 data class GimbalReport(val angles: GimbalAngles? = null, val isStuck: Boolean = false, val refusedCenter: Boolean = false)
 
+/** [isKnownToWork] is false for models that nobody has tried with this app. */
+data class GimbalDevice(val id: String, val name: String, val isKnownToWork: Boolean)
+
 /** A motorised stabiliser that can turn the camera. */
 interface Gimbal {
     val state: StateFlow<GimbalState>
     val report: StateFlow<GimbalReport>
-    fun connect()
+    /** Gimbals seen during the current search. */
+    val found: StateFlow<List<GimbalDevice>>
+
+    /** Looks for gimbals until one is chosen or the time is up. */
+    fun search()
+    fun connect(device: GimbalDevice)
     fun disconnect()
 
     /**

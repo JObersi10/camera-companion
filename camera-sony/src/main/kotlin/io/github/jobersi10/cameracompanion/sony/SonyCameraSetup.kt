@@ -77,7 +77,11 @@ class SonyCameraSetup(private val context: Context) : CameraSetup {
         run(deviceId, "Network") { it.addNetwork(name, password) }
 
     override suspend fun setWifiBand(deviceId: String, band: WifiBand) =
-        run(deviceId, "Wi-Fi band") { it.set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(band)) }
+        run(deviceId, "Wi-Fi band") {
+            // The camera refuses this while its Wi-Fi is on or changing.
+            if (!it.awaitWifiOff()) return@run SetupResult.WifiBusy
+            it.set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(band))
+        }
 
     override suspend fun wifiBands(deviceId: String): WifiBands? {
         var bands: WifiBands? = null

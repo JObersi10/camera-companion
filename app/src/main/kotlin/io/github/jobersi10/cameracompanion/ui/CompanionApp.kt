@@ -74,7 +74,6 @@ fun CompanionApp(
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
     var isSetupOpen by rememberSaveable { mutableStateOf(false) }
-    val shouldOfferSetup by setup.shouldOfferSetup.collectAsStateWithLifecycle()
     val states = rememberSaveableStateHolder()
     val connection by camera.connection.collectAsStateWithLifecycle()
 
@@ -102,7 +101,7 @@ fun CompanionApp(
                         Tab.Remote -> RemoteTab(camera, connection)
                         Tab.Import -> ImportScreen(import)
                         Tab.Library -> LibraryScreen(library)
-                        Tab.Settings -> SettingsScreen(library) { isSetupOpen = true }
+                        Tab.Settings -> SettingsScreen(library, camera) { isSetupOpen = true }
                     }
                 }
             }
@@ -137,15 +136,6 @@ fun CompanionApp(
                     }
                 }
             }
-        }
-        if (shouldOfferSetup) {
-            SetupOffer(
-                onOpen = {
-                    setup.dismissOffer()
-                    isSetupOpen = true
-                },
-                onDismiss = setup::dismissOffer,
-            )
         }
         if (openedPhotos.isNotEmpty()) {
             PhotoViewer(openedPhotos.map { ViewerItem(it) }, startIndex = 0, onClose = onCloseOpened)

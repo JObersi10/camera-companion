@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
@@ -18,6 +19,14 @@ enum class FrameGuide(val label: String, val ratio: Float) {
 /** How the live picture is turned. [quarters] is null when the camera's own tilt decides. */
 enum class PictureRotation(val quarters: Int?) { Auto(null), None(0), Right(1), Over(2), Left(3) }
 
+/** What a finger on the shutter does. */
+enum class ShutterMode { Click, Focus, Burst }
+
+/** Whole files, or only the small JPEG that the camera makes for viewing. */
+enum class ImportSize { Full, Preview }
+
+val SQUEEZES = listOf(1f, 1.33f, 1.5f, 1.6f, 1.8f, 2f)
+
 data class MonitorOptions(
     val grid: Boolean = false,
     val zebra: Boolean = false,
@@ -28,6 +37,14 @@ data class MonitorOptions(
     val rotation: PictureRotation = PictureRotation.Auto,
     /** Set by the user if automatic rotation shows upright shots the wrong way round. */
     val isRotationFlipped: Boolean = false,
+    val falseColor: Boolean = false,
+    val waveform: Boolean = false,
+    val mirror: Boolean = false,
+    val flip: Boolean = false,
+    /** How much an anamorphic lens squeezes the width. */
+    val squeeze: Float = 1f,
+    /** File name of the LUT shown on the live view. The recording is not changed. */
+    val lut: String? = null,
 )
 
 enum class ImportChoice {
@@ -54,6 +71,12 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             guide = FrameGuide.entries.firstOrNull { it.name == saved[GUIDE] },
             rotation = PictureRotation.entries.firstOrNull { it.name == saved[ROTATION] } ?: PictureRotation.Auto,
             isRotationFlipped = saved[ROTATION_FLIPPED] == true,
+            falseColor = saved[FALSE_COLOR] == true,
+            waveform = saved[WAVEFORM] == true,
+            mirror = saved[MIRROR] == true,
+            flip = saved[FLIP] == true,
+            squeeze = saved[SQUEEZE]?.takeIf { it in SQUEEZES } ?: 1f,
+            lut = saved[LUT]?.ifEmpty { null },
         )
     }
 
@@ -67,17 +90,26 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         store.edit { it[AUTO_IMPORT] = isOn }
     }
 
+    val shutterMode: Flow<ShutterMode> = store.data.map { saved ->
+        ShutterMode.entries.firstOrNull { it.name == saved[SHUTTER_MODE] } ?: ShutterMode.Click
+    }
+
+    suspend fun setShutterMode(mode: ShutterMode) {
+        store.edit { it[SHUTTER_MODE] = mode.name }
+    }
+
+    val importSize: Flow<ImportSize> = store.data.map { saved ->
+        ImportSize.entries.firstOrNull { it.name == saved[IMPORT_SIZE] } ?: ImportSize.Full
+    }
+
+    suspend fun setImportSize(size: ImportSize) {
+        store.edit { it[IMPORT_SIZE] = size.name }
+    }
+
     val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
 
     suspend fun setClockSync(isOn: Boolean) {
         store.edit { it[CLOCK_SYNC] = isOn }
-    }
-
-    /** Whether the user was already pointed to the setup page. */
-    val hasSeenSetup: Flow<Boolean> = store.data.map { it[SETUP_SEEN] == true }
-
-    suspend fun setSetupSeen() {
-        store.edit { it[SETUP_SEEN] = true }
     }
 
     val theme: Flow<Theme> = store.data.map { saved ->
@@ -98,6 +130,12 @@ class AppPreferences(private val store: DataStore<Preferences>) {
             it[GUIDE] = options.guide?.name.orEmpty()
             it[ROTATION] = options.rotation.name
             it[ROTATION_FLIPPED] = options.isRotationFlipped
+            it[FALSE_COLOR] = options.falseColor
+            it[WAVEFORM] = options.waveform
+            it[MIRROR] = options.mirror
+            it[FLIP] = options.flip
+            it[SQUEEZE] = options.squeeze
+            it[LUT] = options.lut.orEmpty()
         }
     }
 
@@ -113,8 +151,15 @@ class AppPreferences(private val store: DataStore<Preferences>) {
         val BOXES = booleanPreferencesKey("monitor_boxes")
         val AUTO_IMPORT = booleanPreferencesKey("auto_import")
         val GUIDE = stringPreferencesKey("monitor_guide")
+        val FALSE_COLOR = booleanPreferencesKey("monitor_false_color")
+        val WAVEFORM = booleanPreferencesKey("monitor_waveform")
+        val MIRROR = booleanPreferencesKey("monitor_mirror")
+        val FLIP = booleanPreferencesKey("monitor_flip")
+        val SQUEEZE = floatPreferencesKey("monitor_squeeze")
+        val LUT = stringPreferencesKey("monitor_lut")
+        val SHUTTER_MODE = stringPreferencesKey("shutter_mode")
+        val IMPORT_SIZE = stringPreferencesKey("import_size")
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
-        val SETUP_SEEN = booleanPreferencesKey("setup_seen")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val THEME = stringPreferencesKey("theme")

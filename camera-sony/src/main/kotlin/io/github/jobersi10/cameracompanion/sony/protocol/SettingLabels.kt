@@ -28,6 +28,12 @@ internal fun settingLabels(kind: SettingKind, value: Long): String? = when (kind
     SettingKind.PhotoFormat -> mapOf(1L to "RAW", 2L to "RAW + JPEG", 3L to "JPEG", 4L to "RAW + HEIF", 5L to "HEIF")[value]
     SettingKind.PhotoQuality -> mapOf(1L to "Extra fine", 2L to "Fine", 3L to "Standard", 4L to "Light")[value]
     SettingKind.RawType -> rawTypes[value]
+    SettingKind.PictureProfile -> when (value) {
+        0L -> "Off"
+        in 1L..11L -> "PP$value"
+        in 0x41L..0x44L -> "PP LUT ${value - 0x40}"
+        else -> null
+    }
     SettingKind.AspectRatio -> mapOf(1L to "3:2", 2L to "16:9", 3L to "4:3", 4L to "1:1")[value]
     SettingKind.LogShooting -> logModes[value]
     SettingKind.ModeControl -> mapOf(DIAL_DECIDES to "Camera’s dial", 1L to "This phone")[value]

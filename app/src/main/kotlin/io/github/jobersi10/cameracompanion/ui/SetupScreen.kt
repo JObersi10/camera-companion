@@ -1,5 +1,9 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
@@ -26,11 +30,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.TextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -172,6 +177,7 @@ private fun NetworkCard(viewModel: SetupViewModel, isEnabled: Boolean) =
 
 @Composable
 private fun NetworkFields(onClose: () -> Unit, onAdd: (name: String, password: String) -> Unit) {
+    val context = LocalContext.current
     // Deliberately not saved across restarts, so that the password never reaches the phone's storage.
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -179,6 +185,10 @@ private fun NetworkFields(onClose: () -> Unit, onAdd: (name: String, password: S
     TextField(
         name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.network_name)) }, singleLine = true,
     )
+    val ownNetwork = remember { currentNetworkName(context) }
+    if (ownNetwork != null && name.isEmpty()) {
+        TextButton({ name = ownNetwork }) { Text(stringResource(R.string.network_use_own, ownNetwork)) }
+    }
     TextField(
         password, { password = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.network_password)) },
         singleLine = true, visualTransformation = PasswordVisualTransformation(),
@@ -294,12 +304,10 @@ private fun Note(text: Int) = Text(
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
-/** Shown once, after the first connection. */
-@Composable
-fun SetupOffer(onOpen: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.setup_offer_title)) },
-    text = { Text(stringResource(R.string.setup_offer_body)) },
-    confirmButton = { TextButton(onOpen) { Text(stringResource(R.string.setup_open)) } },
-    dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.not_now)) } },
-)
+/** Android tells apps the name of the current network if they may use the location, but never its password. */
+@Suppress("DEPRECATION")
+private fun currentNetworkName(context: Context): String? {
+    if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+    val name = context.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid ?: return null
+    return name.removeSurrounding("\"").takeIf { it.isNotEmpty() && it != WifiManager.UNKNOWN_SSID && !it.startsWith("DIRECT-") }
+}

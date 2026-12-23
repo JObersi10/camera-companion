@@ -114,6 +114,27 @@ class VisualTrackerTest {
         }
     }
 
+    private fun face(x: Float, y: Float) = FocusBox(BoxKind.Face, true, x / WIDTH, (y - 8) / HEIGHT, 14f / WIDTH, 14f / HEIGHT)
+
+    @Test
+    fun `a person is picked up again by their face, even when they look different`() {
+        val tracker = started()
+        repeat(8) { tracker.update(Scene().put(subject, 100f, 100f).picture(), listOf(face(100f, 100f))) }
+        repeat(5) { assertNull(tracker.update(Scene().picture())) }
+        // Same colours, but another pattern, as after turning around.
+        val turned = Texture(seed = 7, hue = 0)
+        assertNear(220f, 120f, tracker.update(Scene().put(turned, 220f, 120f).picture(), listOf(face(220f, 120f))))
+        assertNear(224f, 120f, tracker.update(Scene().put(turned, 224f, 120f).picture()), tolerance = 6f)
+    }
+
+    @Test
+    fun `someone else in other clothes is not taken for the lost person`() {
+        val tracker = started()
+        repeat(8) { tracker.update(Scene().put(subject, 100f, 100f).picture(), listOf(face(100f, 100f))) }
+        repeat(5) { tracker.update(Scene().picture()) }
+        repeat(4) { assertNull(tracker.update(Scene().put(other, 220f, 120f).picture(), listOf(face(220f, 120f)))) }
+    }
+
     @Test
     fun `colours are grouped by hue and greys by brightness`() {
         assertEquals(0, colorGroup(255, 10, 10).toInt())

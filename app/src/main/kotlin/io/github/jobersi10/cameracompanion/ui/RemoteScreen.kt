@@ -6,8 +6,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,7 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -80,6 +81,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,10 +93,12 @@ import io.github.jobersi10.cameracompanion.FrameGuide
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.PictureRotation
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.SQUEEZES
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
 import kotlinx.coroutines.launch
@@ -169,6 +174,10 @@ private fun StatusText(status: CameraStatus) = Row(
 ) {
     if (status.isCardReady == false) {
         StatusItem(R.drawable.ic_card, stringResource(R.string.no_card), color = MaterialTheme.colorScheme.error)
+    } else if (status.isMovie && status.videoSecondsLeft != null) {
+        val minutes = status.videoSecondsLeft!! / 60
+        val time = stringResource(R.string.video_time, minutes / 60, minutes % 60)
+        StatusItem(R.drawable.ic_video, time, stringResource(R.string.video_time_left, time))
     } else {
         status.photosLeft?.let {
             StatusItem(R.drawable.ic_card, it.toString(), stringResource(R.string.photos_left, it))
@@ -179,6 +188,10 @@ private fun StatusText(status: CameraStatus) = Row(
         StatusItem(R.drawable.ic_battery, stringResource(R.string.battery, it), stringResource(R.string.battery_description, it), color)
     }
 }
+
+private val CameraStatus.isMovie
+    get() = settings.firstOrNull { it.kind == SettingKind.ExposureMode }?.current?.symbol in
+        listOf(OptionSymbol.Movie, OptionSymbol.SlowMotion, OptionSymbol.Interval)
 
 @Composable
 private fun StatusItem(icon: Int, text: String, description: String = text, color: Color = LocalContentColor.current) = Row(
@@ -243,6 +256,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var isMonitorOpen by remember { mutableStateOf(false) }
     var areAllSettingsOpen by remember { mutableStateOf(false) }
     var isGimbalOpen by remember { mutableStateOf(false) }
+    var areAccessoriesOpen by remember { mutableStateOf(false) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
     val panel = @Composable {
@@ -268,18 +282,21 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         }
                     }
                     panel()
-                    ShutterRow(viewModel, state, status, tracking.isOn) { isGimbalOpen = true }
+                    ShutterRow(viewModel, state, status, tracking.isOn) { areAccessoriesOpen = true }
                 }
             }
         } else {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { LiveView(viewModel, state, status, tracking) }
                 panel()
-                Box(Modifier.padding(vertical = 16.dp)) { ShutterRow(viewModel, state, status, tracking.isOn) { isGimbalOpen = true } }
+                Box(Modifier.padding(vertical = 16.dp)) { ShutterRow(viewModel, state, status, tracking.isOn) { areAccessoriesOpen = true } }
             }
         }
     }
 
+    if (areAccessoriesOpen) {
+        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; isGimbalOpen = true }) { areAccessoriesOpen = false }
+    }
     if (isGimbalOpen) GimbalSheet(viewModel, tracking) { isGimbalOpen = false }
     if (areAllSettingsOpen) {
         AllSettingsSheet(status.settings, onOpen = { listedSetting = it }, onClose = { areAllSettingsOpen = false })
@@ -289,7 +306,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     }
     if (isMonitorOpen) {
         val options by viewModel.monitor.collectAsStateWithLifecycle()
-        MonitorSheet(options, viewModel::setMonitor) { isMonitorOpen = false }
+        val luts by viewModel.luts.collectAsStateWithLifecycle()
+        MonitorSheet(options, luts.map { it.name }, viewModel::setMonitor) { isMonitorOpen = false }
     }
 }
 
@@ -372,11 +390,11 @@ private fun ShutterRow(
             RecordButton(status.isRecording) { viewModel.setRecording(!status.isRecording) }
         }
     }
-    if (state.capabilities.canCapture) Shutter(isCapturing, viewModel::capture)
+    if (state.capabilities.canCapture) Shutter(isCapturing, viewModel)
     Box(Modifier.size(64.dp), Alignment.Center) {
         val colors = if (isTracking) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.filledTonalIconButtonColors()
         FilledIconButton(onOpenGimbal, Modifier.size(52.dp), colors = colors) {
-            Icon(painterResource(R.drawable.ic_gimbal), stringResource(R.string.gimbal))
+            Icon(painterResource(R.drawable.ic_accessories), stringResource(R.string.accessories))
         }
     }
 }
@@ -396,24 +414,39 @@ private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Shutter(isCapturing: Boolean, onCapture: () -> Unit) {
+private fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.shutter)
-    val touches = remember { MutableInteractionSource() }
-    val isPressed by touches.collectIsPressedAsState()
+    var isPressed by remember { mutableStateOf(false) }
     val gap by animateDpAsState(if (isPressed || isCapturing) 13.dp else 7.dp, label = "shutter press")
     Box(
         Modifier
             .size(84.dp)
             .border(4.dp, Color.White, CircleShape)
             .clip(CircleShape)
-            .clickable(touches, ripple(), enabled = !isCapturing, role = Role.Button) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                onCapture()
+            .pointerInput(viewModel) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    isPressed = true
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    viewModel.pressShutter()
+                    try {
+                        // Null when the finger slides off or the system takes the touch away.
+                        val lifted = waitForUpOrCancellation()
+                        viewModel.releaseShutter(goesOn = lifted != null)
+                    } finally {
+                        isPressed = false
+                        viewModel.releaseShutter(goesOn = false)
+                    }
+                }
             }
             .padding(gap)
             .background(Color.White, CircleShape)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick { viewModel.capture(); true }
+            },
         Alignment.Center,
     ) {
         if (isCapturing) CircularProgressIndicator(Modifier.size(32.dp), Color.Black)
@@ -442,6 +475,7 @@ private fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
             Text(stringResource(setting.kind.title), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+            if (setting.options.size > 4) Wheel(setting, onPick)
             OptionGrid(setting, onPick = onPick)
         }
     }
@@ -512,7 +546,7 @@ private fun RotationPicker(options: MonitorOptions, onChange: (MonitorOptions) -
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MonitorSheet(options: MonitorOptions, onChange: (MonitorOptions) -> Unit, onClose: () -> Unit) {
+private fun MonitorSheet(options: MonitorOptions, luts: List<String>, onChange: (MonitorOptions) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
@@ -528,6 +562,25 @@ private fun MonitorSheet(options: MonitorOptions, onChange: (MonitorOptions) -> 
                 toggle(options.zebra, R.string.monitor_zebra, options.copy(zebra = !options.zebra))
                 toggle(options.boxes, R.string.monitor_boxes, options.copy(boxes = !options.boxes))
                 toggle(options.histogram, R.string.monitor_histogram, options.copy(histogram = !options.histogram))
+                toggle(options.waveform, R.string.monitor_waveform, options.copy(waveform = !options.waveform))
+                toggle(options.falseColor, R.string.monitor_false_color, options.copy(falseColor = !options.falseColor))
+                toggle(options.mirror, R.string.monitor_mirror, options.copy(mirror = !options.mirror))
+                toggle(options.flip, R.string.monitor_flip, options.copy(flip = !options.flip))
+            }
+            Text(stringResource(R.string.monitor_lut), style = MaterialTheme.typography.titleMedium)
+            if (luts.isEmpty()) Text(stringResource(R.string.monitor_lut_empty), style = MaterialTheme.typography.bodySmall)
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(options.lut == null, { onChange(options.copy(lut = null)) }, { Text(stringResource(R.string.guide_none)) })
+                luts.forEach { name ->
+                    FilterChip(options.lut == name, { onChange(options.copy(lut = name)) }, { Text(name.removeSuffix(".cube")) })
+                }
+            }
+            Text(stringResource(R.string.monitor_desqueeze), style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SQUEEZES.forEach { squeeze ->
+                    val label = if (squeeze == 1f) stringResource(R.string.guide_none) else "$squeeze×"
+                    FilterChip(options.squeeze == squeeze, { onChange(options.copy(squeeze = squeeze)) }, { Text(label) })
+                }
             }
             RotationPicker(options, onChange)
             Text(stringResource(R.string.monitor_guide), style = MaterialTheme.typography.titleMedium)

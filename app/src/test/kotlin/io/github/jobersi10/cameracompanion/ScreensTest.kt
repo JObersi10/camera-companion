@@ -8,10 +8,10 @@ import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraCapabilities
@@ -45,6 +46,7 @@ import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.Gimbal
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
+import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
@@ -101,13 +103,13 @@ class ScreensTest {
 
     private val setup = ScriptedSetup()
 
-    private fun show(isNew: Boolean = false) {
+    private fun show() {
         val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
         val repository = CameraRepository(application, client, gimbal, setup)
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
-        compose.setContent { CompanionApp(camera, import, library, SetupViewModel(repository, canOffer = isNew), emptyList()) { } }
+        compose.setContent { CompanionApp(camera, import, library, SetupViewModel(repository), emptyList()) { } }
     }
 
     /** Sets the text without focusing the field, whose blinking cursor would keep the test waiting forever. */
@@ -118,6 +120,11 @@ class ScreensTest {
         val result = CoroutineScope(Dispatchers.IO).async { block() }
         compose.waitUntil(10_000) { result.isCompleted }
         return result.getCompleted()
+    }
+
+    private fun openGimbal() {
+        compose.onNodeWithContentDescription("Accessories").performClick()
+        compose.onNodeWithText("DJI Ronin gimbal").performClick()
     }
 
     private fun connect() {
@@ -227,7 +234,15 @@ class ScreensTest {
         waitFor("Focus peaking")
         compose.onNodeWithText("Grid").performClick()
         compose.onNodeWithText("Histogram").performClick()
+        compose.onNodeWithText("Waveform").performClick()
+        compose.onNodeWithText("False colour").performClick()
         save("monitor")
+        compose.onNodeWithText("Waveform").assertIsSelected()
+        compose.onNodeWithText("Histogram").assertIsSelected()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        save("monitor-tools")
+        compose.onNodeWithText("Monitor").performClick()
+        listOf("Histogram", "Waveform", "False colour").forEach { compose.onNodeWithText(it).performClick() }
     }
 
     @Test
@@ -269,7 +284,7 @@ class ScreensTest {
         gimbal.state.value = GimbalState.Ready
         gimbal.report.value = GimbalReport(GimbalAngles(12f, -3f), isStuck = true)
         waitFor("Gimbal is not moving")
-        compose.onNodeWithContentDescription("DJI gimbal").performClick()
+        openGimbal()
         waitFor("motors are on")
         save("gimbal-stuck")
     }
@@ -349,8 +364,11 @@ class ScreensTest {
         connect()
         show()
         waitForPicture()
-        compose.onNodeWithContentDescription("DJI gimbal").performClick()
-        compose.onNodeWithText("Connect").performClick()
+        openGimbal()
+        compose.onNodeWithText("Search").performClick()
+        waitFor("DJI RS4 MINI")
+        save("gimbal-picker")
+        compose.onNodeWithText("DJI RS4 MINI").performClick()
         waitFor("Follow the subject")
         compose.onNodeWithContentDescription("Row 2, column 1").performClick()
         compose.onNodeWithText("Camera focus").performClick()
@@ -371,7 +389,7 @@ class ScreensTest {
         connect()
         show()
         waitForPicture()
-        compose.onNodeWithContentDescription("DJI gimbal").performClick()
+        openGimbal()
         compose.onNodeWithText("Follow the subject").performClick()
         save("gimbal-phone")
         compose.waitForIdle()
@@ -387,11 +405,10 @@ class ScreensTest {
     }
 
     @Test
-    fun `first connection leads to the setup page, which sets clock and network`() {
+    fun `setup page sets clock, band and network`() {
         connect()
-        show(isNew = true)
-        waitFor("Camera connected")
-        save("setup-offer")
+        show()
+        openTab("Settings")
         compose.onNodeWithText("Set up camera").performClick()
         waitFor("Date and time")
         compose.onNodeWithText("Set now").performClick()
@@ -410,8 +427,6 @@ class ScreensTest {
         waitFor("Check the password")
         save("setup")
         assertEquals(listOf("Home" to "12345678"), setup.networks)
-        // The offer never comes back.
-        compose.onNodeWithText("Camera connected").assertDoesNotExist()
     }
 
     @Test
@@ -442,6 +457,16 @@ class ScreensTest {
         show()
         compose.onNodeWithText("Try again").assertExists()
         save("failed")
+    }
+
+    @Test
+    fun `checklist shows what the camera offers`() {
+        connect()
+        show()
+        openTab("Settings")
+        compose.onNodeWithText("What this camera supports").performScrollTo().performClick()
+        waitFor("Taking photos")
+        save("support")
     }
 
     @Test
@@ -482,7 +507,12 @@ private class ScriptedGimbal : Gimbal {
     override val state = MutableStateFlow(GimbalState.Off)
     override val report = MutableStateFlow(GimbalReport(GimbalAngles(12f, -3f)))
     val moves = java.util.concurrent.CopyOnWriteArrayList<Pair<Float, Float>>()
-    override fun connect() {
+    override val found = MutableStateFlow(emptyList<GimbalDevice>())
+    override fun search() {
+        found.value = listOf(GimbalDevice("1", "DJI RS4 MINI", true), GimbalDevice("2", "DJI RS 3 Pro", false))
+    }
+
+    override fun connect(device: GimbalDevice) {
         state.value = GimbalState.Ready
     }
 

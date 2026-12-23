@@ -97,7 +97,9 @@ internal class FakeCamera(
             0x923d -> sendData(id, content.copyOfRange(parameters[2], parameters[2] + parameters[4]))
             0x923e -> sendData(id, byteArrayOf(1, 2, 3))
             0x9216 -> return respond(id, OK, vendorVersion)
-            0x9215 -> sendData(id, littleEndian(24) {
+            0x9215 -> sendData(id, littleEndian(51) {
+                putInt(12); putInt(35); putInt(0); putShort(2); putShort(0)
+                putInt(2); putShort(2); putShort(1); put(1); putShort(0)
                 putInt(3); putShort(4); putShort(2)
                 putShort(0x0001); putShort(5); put("s709\u0000".toByteArray())
                 putShort(0x0102); putShort(3); put("Mine".toByteArray(), 0, 3)
@@ -164,6 +166,8 @@ internal class FakeCamera(
             property(0x500e, 5, 0x00020003),
             property(0xd25a, 1, 0, isSettable = true, options = listOf(0, 1)),
             property(0xd218, 1, 64),
+            property(0xd24a, 5, 5_430),
+            property(0xd23f, 1, 8, isSettable = true, options = listOf(0, 8, 0x41)),
             property(0x5007, 3, 280, isSettable = true, options = listOf(280, 400)),
             property(0xd21e, 5, 0xffffff, isSettable = true, options = listOf(0xffffff, 800, 0x01000320)),
         )

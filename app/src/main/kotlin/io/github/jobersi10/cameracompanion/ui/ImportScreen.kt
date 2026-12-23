@@ -145,6 +145,7 @@ fun ImportScreen(viewModel: ImportViewModel) {
             isBusy = progress.isRunning,
             onImport = { viewModel.import(viewModel.filesToImport(shots, setOf(it.id))) },
             onClose = { previewed = null },
+            selection = selection,
         )
     }
 }
@@ -281,7 +282,7 @@ private fun ShotCell(
 
 /** The touch area is much larger than the circle, so that it is easy to hit without opening the photo. */
 @Composable
-private fun SelectCircle(isSelected: Boolean, name: String, modifier: Modifier, onToggle: () -> Unit) {
+fun SelectCircle(isSelected: Boolean, name: String, modifier: Modifier, onToggle: () -> Unit) {
     val description = stringResource(R.string.select_photo, name)
     val colors = MaterialTheme.colorScheme
     Box(

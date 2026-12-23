@@ -45,6 +45,9 @@ class CameraException(val failure: CameraFailure, message: String, cause: Throwa
     Exception(message, cause)
 
 enum class CaptureResult {
+    /** The finger slid off the shutter before anything was taken. */
+    Cancelled,
+
     /** The camera reported that a photo was taken. */
     Captured,
 
@@ -80,6 +83,9 @@ interface CameraClient : CameraLibrary {
     fun connect(device: CameraDevice)
     fun disconnect()
     suspend fun capture(): CaptureResult
+
+    /** Focuses or shoots a burst until [awaitRelease] returns. It returns false to give up without a photo. */
+    suspend fun captureHeld(isBurst: Boolean, awaitRelease: suspend () -> Boolean): CaptureResult = CaptureResult.Rejected
 
     /** Preview runs while collected and ends when the connection does. */
     fun liveView(): Flow<LiveViewFrame>

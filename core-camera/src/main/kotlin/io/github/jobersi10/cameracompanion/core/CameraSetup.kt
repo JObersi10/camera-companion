@@ -3,6 +3,9 @@ package io.github.jobersi10.cameracompanion.core
 enum class SetupResult {
     Done, Unsupported, Unreachable, Refused,
 
+    /** The camera's Wi-Fi has to be off for this, and did not turn off in time. */
+    WifiBusy,
+
     /** The camera took the message but never said whether it worked. */
     NoAnswer,
     NetworkNotFound, WrongPassword, NetworkListFull,

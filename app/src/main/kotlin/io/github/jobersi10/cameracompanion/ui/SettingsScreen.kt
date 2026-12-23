@@ -1,5 +1,9 @@
 package io.github.jobersi10.cameracompanion.ui
 
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,14 +45,30 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.ImportChoice
+import io.github.jobersi10.cameracompanion.ImportSize
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.Theme
+import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.saveOriginalTo
+import io.github.jobersi10.cameracompanion.shareableUri
+import io.github.jobersi10.cameracompanion.writeLogFile
+import java.io.File
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: LibraryViewModel, onOpenSetup: () -> Unit) {
+fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, onOpenSetup: () -> Unit) {
     val choice by viewModel.importChoice.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val importSize by viewModel.importSize.collectAsStateWithLifecycle()
+    val shutterMode by viewModel.shutterMode.collectAsStateWithLifecycle()
+    val connection by camera.connection.collectAsStateWithLifecycle()
+    var isSupportOpen by rememberSaveable { mutableStateOf(false) }
+    if (isSupportOpen) {
+        val status by camera.status.collectAsStateWithLifecycle()
+        return SupportScreen(connection, status) { isSupportOpen = false }
+    }
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
@@ -83,33 +107,33 @@ fun SettingsScreen(viewModel: LibraryViewModel, onOpenSetup: () -> Unit) {
                 }
             }
             SectionHeading(R.string.settings_import)
-            Column(Modifier.selectableGroup()) {
-                ImportChoice.entries.forEach { option ->
-                    val (title, body) = when (option) {
-                        ImportChoice.All -> R.string.import_all to R.string.import_all_body
-                        ImportChoice.Photos -> R.string.import_photos to R.string.import_photos_body
-                        ImportChoice.Raw -> R.string.import_raw to R.string.import_raw_body
-                    }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .selectable(option == choice, role = Role.RadioButton) { viewModel.setImportChoice(option) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(option == choice, onClick = null)
-                        Column(Modifier.padding(start = 16.dp)) {
-                            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                stringResource(body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+            Choices(ImportChoice.entries, choice, viewModel::setImportChoice) {
+                when (it) {
+                    ImportChoice.All -> R.string.import_all to R.string.import_all_body
+                    ImportChoice.Photos -> R.string.import_photos to R.string.import_photos_body
+                    ImportChoice.Raw -> R.string.import_raw to R.string.import_raw_body
+                }
+            }
+            SectionHeading(R.string.settings_size)
+            Choices(ImportSize.entries, importSize, viewModel::setImportSize) {
+                when (it) {
+                    ImportSize.Full -> R.string.size_full to R.string.size_full_body
+                    ImportSize.Preview -> R.string.size_preview to R.string.size_preview_body
+                }
+            }
+            SectionHeading(R.string.settings_shutter)
+            Choices(ShutterMode.entries, shutterMode, viewModel::setShutterMode) {
+                when (it) {
+                    ShutterMode.Click -> R.string.shutter_click to R.string.shutter_click_body
+                    ShutterMode.Focus -> R.string.shutter_focus to R.string.shutter_focus_body
+                    ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
                 }
             }
             SectionHeading(R.string.settings_gps)
             GpsSetting()
+            SectionHeading(R.string.settings_help)
+            LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }
+            LogRow(connection)
             SectionHeading(R.string.settings_about)
             listOf(
                 stringResource(R.string.version, version),
@@ -121,6 +145,70 @@ fun SettingsScreen(viewModel: LibraryViewModel, onOpenSetup: () -> Unit) {
             TextButton({ links.openUri(SOURCE_URL) }, Modifier.padding(horizontal = 4.dp)) {
                 Text(stringResource(R.string.about_source))
             }
+        }
+    }
+}
+
+/** Options of which one is always chosen, each with a title and an explanation. */
+@Composable
+private fun <T> Choices(options: List<T>, chosen: T, onChoose: (T) -> Unit, texts: (T) -> Pair<Int, Int>) =
+    Column(Modifier.selectableGroup()) {
+        options.forEach { option ->
+            val (title, body) = texts(option)
+            Row(
+                Modifier.fillMaxWidth().selectable(option == chosen, role = Role.RadioButton) { onChoose(option) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(option == chosen, onClick = null)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(body),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+@Composable
+private fun LinkRow(title: Int, body: Int, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+) {
+    Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun LogRow(connection: ConnectionState) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val camera = (connection as? ConnectionState.Connected)?.device?.name
+    fun withLog(use: suspend (File) -> Unit) {
+        scope.launch {
+            val file = writeLogFile(context, camera)
+            if (file == null) Toast.makeText(context, R.string.log_failed, Toast.LENGTH_LONG).show() else use(file)
+        }
+    }
+    val saver = rememberLauncherForActivityResult(CreateDocument("text/plain")) { target ->
+        if (target != null) withLog { file ->
+            val isSaved = saveOriginalTo(context, shareableUri(context, file), target)
+            Toast.makeText(context, if (isSaved) R.string.saved_there else R.string.log_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.log_title), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.log_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ saver.launch("camera-companion-log.txt") }) { Text(stringResource(R.string.save)) }
+            TextButton({
+                withLog { file ->
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, shareableUri(context, file))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(send, null))
+                }
+            }) { Text(stringResource(R.string.share)) }
         }
     }
 }
