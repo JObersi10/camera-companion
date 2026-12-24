@@ -567,20 +567,27 @@ class ScreensTest {
         // The face is right of the middle, and that is where it belongs.
         waitUntil("turns to the face") { gimbal.moves.any { it.first > 0f } }
         save("raised-hand")
-        // Stopped is stopped, also for hand signs.
+        // Stopped is stopped, as long as no hand asks for more.
         val closes = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
         compose.mainClock.advanceTimeBy(12_000)
         waitUntil("the message is gone") { compose.onAllNodes(closes).fetchSemanticsNodes().size == 1 }
         compose.onNode(closes).performSemanticsAction(SemanticsActions.Dismiss)
         compose.waitForIdle()
+        raised = emptyList()
         compose.onNodeWithContentDescription("Stop following").performClick()
         compose.waitForIdle()
         gimbal.moves.clear()
         looks = 0
         waitUntil("nothing happens") { looks++ > 30 }
         assertTrue("${gimbal.moves.toSet()}", gimbal.moves.none { it != 0f to 0f })
+        raised = listOf(Hand(0.75f, 0.5f, 0.75f, 0.3f, HandSign.Peace))
+        waitUntil("a hand sign starts it again") { gimbal.moves.any { it != 0f to 0f } }
+        raised = emptyList()
+        compose.onNodeWithContentDescription("Stop following").performClick()
+        compose.waitForIdle()
+        gimbal.moves.clear()
         compose.onNodeWithContentDescription("Follow the nearest face").performClick()
-        waitUntil("follows again") { gimbal.moves.any { it != 0f to 0f } }
+        waitUntil("the button does as well") { gimbal.moves.any { it != 0f to 0f } }
         save("follow-stop")
         finish { repository.preferences.setRaisedHand(false) }
     }

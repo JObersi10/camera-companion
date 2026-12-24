@@ -639,7 +639,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** While tracking, a tap should make the camera itself hold on to the subject. */
     fun setTracking(isOn: Boolean) {
-        if (isOn) areSignsMuted = false
         if (isOn == mutableTracking.value.isOn) return
         forgetSubject()
         if (isOn) route?.cancel()
@@ -664,27 +663,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.preferences.setSubjectLocked(isOn) }
     }
 
-    /** After somebody stopped it, no hand sign starts it again until they turn it on themselves. */
-    private var areSignsMuted = false
-
-    /** For good, unlike a pause. */
+    /** Nothing moves and nobody is looked for any more. A hand sign can still start it again, if those are turned on. */
     fun stopFollowing() {
         setTracking(false)
-        areSignsMuted = true
         wantedSince = 0L
         steeringHand = null
-        messageQueue.trySend(if (isRaisedHandOn.value) R.string.follow_stopped_signs else R.string.follow_stopped)
-    }
-
-    /** From the button over the live view: the nearest face. */
-    fun startFollowing() {
-        areSignsMuted = false
-        toggleFollowing()
+        messageQueue.trySend(R.string.follow_stopped)
     }
 
     val isRaisedHandOn = repository.preferences.isRaisedHandOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setRaisedHand(isOn: Boolean) {
-        areSignsMuted = false
         viewModelScope.launch { repository.preferences.setRaisedHand(isOn) }
     }
 
@@ -730,7 +718,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Looks for hands now and then beside the live view, so that neither the picture nor the gimbal waits for it. */
     private fun watchForHand(boxes: List<FocusBox>, picture: Bitmap) {
         val now = SystemClock.elapsedRealtime()
-        if (!isRaisedHandOn.value || areSignsMuted || lookingForHands?.isActive == true) return
+        if (!isRaisedHandOn.value || lookingForHands?.isActive == true) return
         val state = mutableTracking.value
         val isFollowing = state.run { isOn && !followsHand && !isPaused && subject != null }
         // Somebody else who raises a hand must not take the gimbal away.
@@ -803,7 +791,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             if (handSigns.isPalmUp && canTurn) palmMillis = SystemClock.elapsedRealtime()
             val wish = asked ?: late ?: return@launch
             withContext(Dispatchers.Main) {
-                if (areSignsMuted) return@withContext
                 when (wish) {
                     is HandSigns.Wish.Steer -> if (!mutableTracking.value.followsHand || wantedSince != 0L) followHand(SteeringHand(now, wish.hand.box.inPicture(turn), roomX, roomY))
                     // Whoever is followed already need not ask.

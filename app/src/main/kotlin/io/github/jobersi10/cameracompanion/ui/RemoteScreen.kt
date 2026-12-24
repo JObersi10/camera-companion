@@ -442,7 +442,7 @@ fun LiveView(
             }
             val gimbal by viewModel.gimbalState.collectAsStateWithLifecycle()
             if (tracking.isOn && hasButtons) IconButton(viewModel::stopFollowing) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.follow_stop), tint = TrackingOrange) }
-            else if (hasButtons && gimbal == GimbalState.Ready) IconButton(viewModel::startFollowing) { Icon(painterResource(R.drawable.ic_gimbal), stringResource(R.string.follow_start), tint = Color.White) }
+            else if (hasButtons && gimbal == GimbalState.Ready) IconButton(viewModel::toggleFollowing) { Icon(painterResource(R.drawable.ic_gimbal), stringResource(R.string.follow_start), tint = Color.White) }
             if (focusPoint != null) IconButton({
                 focusPoint = null
                 viewModel.clearFocus()
