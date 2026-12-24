@@ -22,9 +22,9 @@ class ZoomWatch {
      * it could not. [head] is how high the head is in the picture, 0 if nobody knows. [focalLength] is what the camera says.
      */
     fun next(background: Float?, head: Float, focalLength: Float?, nowMillis: Long): Float {
+        val isNamed = focalLength != null && focalLength > 0f
         var factor = background ?: 1f
         if (background != null) measuredMillis = nowMillis
-        val isNamed = focalLength != null && focalLength > 0f
         if (background != null || head <= 0f || isNamed) heads.clear()
         else {
             heads.addLast(nowMillis to head)
@@ -51,7 +51,15 @@ class ZoomWatch {
         return factor.coerceIn(0.1f, 10f)
     }
 
+    /**
+     * Whether the background can be believed to have grown. A face that covers most of it, or a quick turn, looks like zooming.
+     * [moved] is how far the picture moved since the one before, from 0 to 1.
+     */
+    fun believes(head: Float, moved: Float, focalLength: Float?) = focalLength == null || focalLength <= 0f || head < LARGE_HEAD && moved < QUICK
+
     private companion object {
+        const val LARGE_HEAD = 0.3f
+        const val QUICK = 0.012f
         const val HEAD_MILLIS = 1_200L
         const val CONFIRM_MILLIS = 2_500L
         const val UNSEEN_MILLIS = 300L

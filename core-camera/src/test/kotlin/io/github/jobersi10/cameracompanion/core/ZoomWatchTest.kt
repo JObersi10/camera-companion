@@ -40,6 +40,15 @@ class ZoomWatchTest {
     }
 
     @Test
+    fun `a face in front of everything or a quick turn is no zoom`() {
+        assertEquals(false, watch.believes(head = 0.9f, moved = 0f, focalLength = 17f))
+        assertEquals(false, watch.believes(head = 0.1f, moved = 0.03f, focalLength = 17f))
+        assertEquals(true, watch.believes(head = 0.1f, moved = 0.002f, focalLength = 17f))
+        // Without a focal length there is nothing better.
+        assertEquals(true, watch.believes(head = 0.9f, moved = 0.03f, focalLength = null))
+    }
+
+    @Test
     fun `growing that the camera never confirms is taken back`() {
         after(Triple(1f, 0f, 17f))
         assertEquals(3f, after(Triple(3f, 0f, 17f), Triple(1f, 0f, 17f)), 0.001f)

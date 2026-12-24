@@ -445,11 +445,15 @@ class VisualTracker {
             val place = placeUnder(found, known, picture, current)
             Triple(place, place.height / current.height, colorMatch(picture, place))
         }.filterIndexed { i, (place) -> !isPerson || isAlive(faces[i], picture) || !isDouble(Match(place.x, place.y, 1f, SURE), current, ofPeople = true) && !isStranger(picture, place) }
+        if (candidates.isEmpty() && faces.isNotEmpty()) refusal = "a stranger"
         val (place, scale, colors) = candidates.maxByOrNull { it.third } ?: return null
         // A lone face right where somebody was lost, who did not leave, is most likely theirs.
         val isSamePlace = candidates.size == 1 && !hasLeft && scale in 0.7f..1.4f && distance(place, current) < minOf(current.width, current.height) * 1.5f
         val needed = if (candidates.size > 1) 0.7f else if (isSamePlace || !isLocked) 0.35f else if (isPerson) (if (lostFrames > LONELY_FRAMES) 0.3f else 0.45f) else 0.75f
-        if (colors < usualColorMatch * needed) return null
+        if (colors < usualColorMatch * needed) {
+            refusal = "other colours, ${(colors / usualColorMatch * 100).toInt()} %"
+            return null
+        }
         // A poster has faces too. Somewhere else, it also has to look a little like the subject.
         val isAlike = isSamePlace || colors > usualColorMatch * 0.9f || match(memory, picture, place, 1f).certainty > HINT
         if (isLocked && !isAlike && !isPerson) return null
@@ -478,15 +482,76 @@ class VisualTracker {
         }
         // While the subject is in plain view, whoever cannot be them by their size is somebody else, and stays that wherever they are seen.
         if (isPerson && !isLost && proof == null && people != null && people.isNew && headFrame > frame - 15) {
-            for (head in people.heads) if (!hasPossibleSize(head, picture)) Body.ofFace(head).chest.let {
+            // But only smaller ones. If a small face is followed by mistake, the large one is the subject, and must not be refused later.
+            for (head in people.heads) if (!hasPossibleSize(head, picture) && head.height * picture.height < headHeight) Body.ofFace(head).chest.let {
                 rememberColors(picture, Target(it.centerX * picture.width, it.centerY * picture.height, it.width * picture.width, it.height * picture.height))
             }
         }
+        if (isPerson && people != null && people.isNew) nearest(people, picture)?.let { return adopt(picture, current, it, room) }
         return updateWith(current, picture, faces, room, if (isPerson) people?.let { all -> People(all.heads.filter { hasPossibleSize(it, picture) }, all.isNew) } else people)
     }
 
+    private var nearHead: FocusBox? = null
+    private var nearLooks = 0
+
+    /**
+     * Somebody right in front of the camera, while the subject is lost or a doubtful face elsewhere is followed. Nobody on a poster
+     * is that large, so it is them, whatever their colours look like from so close. Null until they were seen a few times.
+     */
+    private fun nearest(people: People, picture: TrackingPicture): FocusBox? {
+        val isDoubtful = isLost || proof != null && headHeight > 0f
+        val large = people.heads.filter { it.height > NEAR && (isLost || it.height * picture.height > headHeight * 2f) }.maxByOrNull { it.height }
+        // Two people in front of the camera cannot be told apart by this.
+        val isAlone = large != null && people.heads.none { it !== large && it.height > large.height * 0.6f }
+        val before = nearHead
+        if (!isDoubtful || large == null || !isAlone) {
+            // One miss in between says nothing.
+            if (!isDoubtful || --nearLooks <= 0) nearHead = null
+            return null
+        }
+        val isSame = before != null && abs(before.centerX - large.centerX) < large.width && abs(before.centerY - large.centerY) < large.height
+        nearLooks = if (isSame) nearLooks + 1 else 1
+        nearHead = large
+        return large.takeIf { nearLooks >= NEAR_LOOKS }
+    }
+
+    /** Follows whoever has this [head] as the subject from now on. */
+    private fun adopt(picture: TrackingPicture, current: Target, head: FocusBox, room: Framing): FocusBox {
+        note = "Found again after $lostFrames pictures, right in front of the camera, ${(head.height * 100).toInt()} % of its height"
+        closeUp?.let {
+            chosenColors = it.colors
+            usualColorMatch = it.usualColorMatch
+        }
+        closeUp = null
+        roomX = room.x * picture.width
+        roomY = room.y * picture.height
+        current.x = head.centerX * picture.width
+        current.y = (head.centerY + head.height * 0.6f) * picture.height
+        current.width = head.width * 2.7f * picture.width
+        current.height = head.height * 2.4f * picture.height
+        reframe(picture, current, head)
+        val colors = colorsOf(picture, whole(current))
+        strangers.removeAll { alike(it, colors) > 0.9f }
+        nearHead = null
+        nearLooks = 0
+        isLost = false
+        lostFrames = 0
+        strangePictures = 0
+        nobodyFrames = 0
+        blurredFrames = 0
+        speedX = 0f
+        speedY = 0f
+        proof = null
+        return whole(current).run { FocusBox(BoxKind.Tracking, true, x / picture.width, y / picture.height, width / picture.width, height / picture.height) }
+    }
+
+    /** Why whoever is seen is not taken for the lost subject, for the log. */
+    var refusal: String? = null
+        private set
+
     private fun updateWith(current: Target, picture: TrackingPicture, faces: List<FocusBox>, room: Framing, people: People?): FocusBox? {
         ownHead = null
+        refusal = null
         roomX = room.x * picture.width
         roomY = room.y * picture.height
         lostFrames = if (isLost) lostFrames + 1 else 0
@@ -631,14 +696,22 @@ class VisualTracker {
     private fun searchEverywhere(picture: TrackingPicture, current: Target): Match? {
         val columns = (picture.width / (current.width * 0.6f)).toInt().coerceIn(1, 14)
         val rows = (picture.height / (current.height * 0.6f)).toInt().coerceIn(1, 10)
-        scanStep = 1 - scanStep
         var best: Match? = null
-        for (row in 0 until rows) for (column in 0 until columns) {
-            if ((row + column) % 2 != scanStep) continue
+        // Half of the places in each picture, like the fields of one colour on a chessboard. But looking closely takes time, and
+        // where many colours fit, looking at all of them took so long that two of three pictures were missed. So it goes on next time.
+        var looks = 0
+        val half = (columns * rows + 1) / 2
+        for (step in 0 until half) {
+            if (looks >= MOST_LOOKS) break
+            scanStep = (scanStep + 1) % (columns * rows)
+            val index = if (scanStep < half) scanStep * 2 else (scanStep - half) * 2 + 1
+            val row = index / columns
+            val column = index % columns xor if (columns % 2 == 0) row and 1 else 0
             val place = Target(
                 (column + 0.5f) * picture.width / columns, (row + 0.5f) * picture.height / rows, current.width, current.height,
             )
             if (colorMatch(picture, place) < usualColorMatch * 0.5f) continue
+            looks++
             val found = match(memory, picture, place, 1f)
             if (found.certainty > (best?.certainty ?: SURE_AGAIN) && !isDouble(found, current)) best = found
         }
@@ -712,8 +785,12 @@ class VisualTracker {
         val isOdd = isWeak || if (hasLeft) lostFrames < EDGE_FRAMES && !isAtEdge && !isFollowingUp
         // Nobody gets that far in so short a time, so it stood there before.
         else distance(Target(found.x, found.y, 0f, 0f), current) > minOf(current.width, current.height) * (1 + lostFrames * WALK_PER_FRAME)
-        val needed = (if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN) + if (hasLeft && isOdd) 1 else 0
-        if (hypot(found.x - current.x, found.y - current.y) > reach || found.certainty < needed) return null
+        // Somebody who is only known by their face never gets more than this.
+        val needed = ((if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN) + if (hasLeft && isOdd) 1 else 0).let { if (isPerson) minOf(it, SURE_WITHOUT_COLOR) else it }
+        if (hypot(found.x - current.x, found.y - current.y) > reach || found.certainty < needed) {
+            refusal = "too far away or unlike them, certainty ${found.certainty.toInt()}"
+            return null
+        }
         val before = suspect
         sightings = if (before != null && hypot(found.x - before.x, found.y - before.y) < minOf(current.width, current.height)) sightings + 1 else 1
         suspect = found
@@ -932,6 +1009,11 @@ class VisualTracker {
         const val CLOSE_UP = 0.25f
         const val CLOSE_UP_ENDS = 0.18f
         const val AROUND_HEAD = 1.2f
+
+        /** A head this high belongs to somebody an arm's length or two away. */
+        const val NEAR = 0.3f
+        const val NEAR_LOOKS = 4
+        const val MOST_LOOKS = 24
 
         /** Within a second, somebody can come from three steps away to one. */
         const val GROWTH_PER_FRAME = 0.035f

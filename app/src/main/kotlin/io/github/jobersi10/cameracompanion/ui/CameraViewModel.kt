@@ -70,6 +70,7 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -920,10 +921,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val faces = foundFaces.takeIf { now - it.first < FACE_FRESH_MILLIS }?.second.orEmpty()
         val withFaces = if (faces.isEmpty() || boxes.any { it.kind == BoxKind.Face }) boxes else boxes + faces.map { it.inPicture(state.turn) }
         val small = picture.forTracking()
+        val roomX = backgroundShift.x
+        val roomY = backgroundShift.y
         val isMeasured = backgroundShift.update(small, lastInPicture)
-        val measuredZoom = backgroundShift.zoom.takeIf { isMeasured }
+        val focalLength = status.value.focalLength
+        val headHeight = synchronized(tracker) { if (focalLength != null && focalLength > 0f) tracker.onLens(focalLength, state.turn.isSideways); tracker.headHeight }
+        val moved = max(abs(backgroundShift.x - roomX), abs(backgroundShift.y - roomY))
+        val measuredZoom = if (!isMeasured) null else if (zoomWatch.believes(headHeight, moved, focalLength)) backgroundShift.zoom else 1f
         if (measuredZoom != null && measuredZoom != 1f) visualTracker.zoomed(measuredZoom, small)
-        val zoomed = zoomWatch.next(measuredZoom, synchronized(tracker) { tracker.headHeight }, status.value.run { focalLength?.times(zoomScale ?: 1f) }, now)
+        val zoomed = zoomWatch.next(measuredZoom, headHeight, status.value.run { this.focalLength?.times(zoomScale ?: 1f) }, now)
         if (zoomed != 1f) synchronized(tracker) { tracker.onZoom(zoomed) }
         zoomedSinceLog *= zoomed
         val inPicture = if (state.followsHand) handNow(now) else if (state.source == TrackingSource.Camera) null else look(withFaces, picture, small, state.source == TrackingSource.Network)
@@ -938,8 +944,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             tracker.isSteered = state.followsHand
             tracker.maxSpeed = state.speed.limit
             tracker.vigour = state.speed.vigour
-            val moved = state.turn.toShown(0.5f + backgroundShift.x, 0.5f + backgroundShift.y)
-            tracker.onBackground(Framing(moved.x, moved.y).takeIf { isMeasured && !state.isPaused }, now)
+            val place = state.turn.toShown(0.5f + backgroundShift.x, 0.5f + backgroundShift.y)
+            tracker.onBackground(Framing(place.x, place.y).takeIf { isMeasured && !state.isPaused }, now)
             if (foundFaces.first != usedFacesMillis && !state.followsHand) {
                 usedFacesMillis = foundFaces.first
                 // Measured from where the subject was in that same picture, so that moving meanwhile does not matter.
@@ -968,7 +974,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, $closeUpsSeen close up,${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}${visualTracker.refusal?.let { " refused: $it" }.orEmpty()}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, $closeUpsSeen close up,${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
             zoomedSinceLog = 1f
             lastFollowLogMillis = now
             followedFrames = 0
@@ -1130,9 +1136,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val focused = boxes.filter { it.isFocused }
         val turn = mutableTracking.value.turn
         val eyes = if (visualTracker.isPerson) synchronized(tracker) { tracker.aimedAt }?.let { turn.toPicture(Offset(it.x, it.y)) } else null
+        val (headWidth, headHeight) = synchronized(tracker) {
+            val width = tracker.headWidth.takeIf { it > 0f } ?: (subject.width * 0.4f)
+            val height = tracker.headHeight.takeIf { it > 0f } ?: (subject.height * 0.4f)
+            if (turn.isSideways && tracker.headHeight > 0f) height to width else width to height
+        }
         // On somebody, the edge of a sleeve is not good enough. It has to be about the face.
         val isElsewhere = status.value.focus == FocusState.Failed || focused.isNotEmpty() && focused.none {
-            if (eyes != null) abs(it.centerX - eyes.x) < it.width / 2 + subject.width * 0.2f && abs(it.centerY - eyes.y) < it.height / 2 + subject.height * 0.25f
+            // Close up, head and shoulders are larger than the picture, so only the head can tell what is beside them.
+            if (eyes != null) abs(it.centerX - eyes.x) < it.width / 2 + headWidth * 0.4f && abs(it.centerY - eyes.y) < it.height / 2 + headHeight * 0.35f
             else abs(it.centerX - subject.centerX) < (it.width + subject.width) * 0.6f && abs(it.centerY - subject.centerY) < (it.height + subject.height) * 0.6f
         }
         if (!isElsewhere) focusTries = 0

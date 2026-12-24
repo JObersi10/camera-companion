@@ -209,6 +209,30 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `somebody right in front of the camera is found again, although a small face was followed by mistake`() {
+        // In the log the large face was seen ten times a second for five seconds, and refused.
+        val tracker = startedOnSomebody(80f)
+        repeat(20) { tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f))) }
+        repeat(20) { tracker.update(Scene().picture(), people = people()) }
+        fun scene() = Scene().put(other, 250f, 100f).put(subject, 237f, 100f, size = 14f)
+        // A small one that is a bit like them is followed for a while.
+        assertNotNull((1..60).map { tracker.update(scene().picture(), people = people(body(250f, 100f))) }.last())
+        // Then they stand close, in light that changes all colours.
+        val me = head(110f, 120f, 110f)
+        val back = (1..30).map { tracker.update(scene().put(background, 110f, 120f, 110f).picture(), people = People(listOf(me, body(250f, 100f).head), isNew = it % 3 == 0)) }
+        assertEquals(110f, back.last()!!.centerX * WIDTH, 15f)
+    }
+
+    @Test
+    fun `whoever walked away is not swapped for somebody who steps in front of the camera`() {
+        val tracker = startedOnSomebody(80f)
+        val large = head(230f, 120f, 110f)
+        for (step in 0..60) assertNear(80f + step / 2f, 100f, tracker.update(
+            Scene().put(other, 230f, 120f, 110f).put(subject, 80f + step / 2f, 100f).picture(), people = people(body(80f + step / 2f, 100f), Body(large, large)),
+        ), tolerance = 8f)
+    }
+
+    @Test
     fun `somebody on a poster is not taken for the one who was lost`() {
         val tracker = startedOnSomebody(80f)
         fun scene() = Scene().put(subject, 220f, 100f)
@@ -351,7 +375,7 @@ class VisualTrackerTest {
         assertNear(214f, 100f, tracker.update(Scene().put(subject, 214f, 100f).picture()))
     }
 
-    private fun face(x: Float, y: Float) = FocusBox(BoxKind.Face, true, x / WIDTH, (y - 8) / HEIGHT, 14f / WIDTH, 14f / HEIGHT)
+    private fun face(x: Float, y: Float) = FocusBox(BoxKind.Face, true, x / WIDTH, (y - 8) / HEIGHT, 24f / WIDTH, 24f / HEIGHT)
 
     @Test
     fun `a person is picked up again by their face, even when they look different`() {

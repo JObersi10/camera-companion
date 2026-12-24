@@ -74,6 +74,14 @@ internal class DelayedAxis {
     private var own = 0f
     private var since = 0f
     private var lastFit = 0f
+
+    /** What the background showed the last times. A single one is off now and then, but not most of them. */
+    private val measured = ArrayDeque<Pair<Float, Float>>()
+
+    /** Begins with what is usual for such a lens, instead of slowly finding out. Only while nothing was measured yet. */
+    fun expect(usual: Float) {
+        if (measured.isEmpty()) reach = usual.coerceIn(LEAST_REACH / 4, MOST_REACH)
+    }
     private val speed get() = orders.lastOrNull()?.speed ?: 0f
 
     /** The speed that keeps up with a subject that walks on as it did. 0 if it was standing. */
@@ -117,6 +125,7 @@ internal class DelayedAxis {
     /** The lens was zoomed, so that everything in the picture is [factor] times as large, and moves so much further. */
     fun zoomed(factor: Float) {
         reach = (reach * factor).coerceIn(LEAST_REACH / 4, MOST_REACH)
+        for (i in measured.indices) measured[i] = measured[i].run { (first * factor).coerceIn(LEAST_REACH / 4, MOST_REACH) to second }
         own *= factor
         fastest *= factor
         usual *= factor
@@ -161,7 +170,8 @@ internal class DelayedAxis {
         if (time - lastFit > 0.5f && seen.size > 40) {
             lastFit = time
             trust *= 0.9f
-            if (trust < 0.4f) learn(seen, isBackground = false)
+            // Whoever moves by themselves is a bad measure, so only as long as there is no better one.
+            if (trust < 0.4f && measured.size < KNOWN) learn(seen, isBackground = false)
         }
         val passed = if (seen.size < 2) 0f else time - seen[seen.size - 2].time
         val walk = if (abs(own) < STANDING) 0f else own.coerceIn(-1.2f, 1.2f) * sureOfWay(time)
@@ -254,6 +264,12 @@ internal class DelayedAxis {
         if (best < if (isBackground) 0.8f else 0.7f) return
         if (isBackground) trust += ((best - 0.8f) * 6 - trust).coerceIn(-0.3f, 0.3f)
         trust = trust.coerceIn(0f, 1f)
+        if (isBackground) {
+            measured += bestReach.coerceIn(LEAST_REACH / 4, MOST_REACH) to bestDelay
+            if (measured.size > MOST_MEASURED) measured.removeFirst()
+            bestReach = measured.map { it.first }.sorted()[measured.size / 2]
+            bestDelay = measured.map { it.second }.sorted()[measured.size / 2]
+        }
         // A subject that moves by itself makes the gimbal look weaker than it is, which must not make it swing.
         reach += (bestReach.coerceIn(if (isBackground) LEAST_REACH / 4 else LEAST_REACH, MOST_REACH) - reach) * 0.4f
         delay += (bestDelay - delay) * if (isBackground) 0.4f else 0.2f
@@ -275,6 +291,8 @@ internal class DelayedAxis {
         const val LEAST_REACH = 1.6f
         const val MOST_REACH = 12f
         const val TRUST = 0.006f
+        const val KNOWN = 4
+        const val MOST_MEASURED = 9
         const val WALKING = 0.12f
         const val FORCE = 1.8f
 

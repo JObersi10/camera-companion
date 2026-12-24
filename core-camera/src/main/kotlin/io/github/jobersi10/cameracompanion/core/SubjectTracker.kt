@@ -80,6 +80,16 @@ class SubjectTracker {
     private val panAxis = DelayedAxis()
     private val tiltAxis = DelayedAxis()
 
+    private var lens = 0f
+
+    /** Tells the focal length before anything was measured. DJI's gimbals turn the picture of an APS-C camera about this far. */
+    fun onLens(focalLength: Float, isSideways: Boolean = false) {
+        if (focalLength == lens) return
+        lens = focalLength
+        panAxis.expect(focalLength * REACH_PER_MILLIMETRE * if (isSideways) 1.5f else 1f)
+        tiltAxis.expect(focalLength * REACH_PER_MILLIMETRE * 3.3f)
+    }
+
     /** The lens was zoomed, so that everything is [factor] times as large as in the picture before. */
     fun onZoom(factor: Float) {
         panAxis.zoomed(factor)
@@ -349,6 +359,9 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
+
+        /** Measured 0.036 to 0.045 at 17 mm. A little too high is only slower, too low would swing. */
+        const val REACH_PER_MILLIMETRE = 0.05f
         /** On a wide and on a long lens it was 3.3 times as far, measured in heights and widths of the picture. */
         const val LEAST_TILT = 2.6f
         const val MOST_TILT = 4.2f
