@@ -147,7 +147,10 @@ class MainActivity : ComponentActivity() {
 
     private fun connectFrom(intent: Intent) {
         val id = intent.getStringExtra(CameraNotifier.EXTRA_CONNECT) ?: return
-        lifecycleScope.launch { (application as CompanionApplication).cameras.connectKnown(id) }
+        val cameras = (application as CompanionApplication).cameras
+        // The notification was the answer already, so the app does not ask again.
+        cameras.background.answerSending(isWanted = false)
+        lifecycleScope.launch { cameras.connectKnown(id) }
     }
 
     private fun photosIn(intent: Intent): List<Uri> =

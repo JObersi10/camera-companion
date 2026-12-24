@@ -7,10 +7,13 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizer
-import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.Framing
+import io.github.jobersi10.cameracompanion.core.Hand
+import io.github.jobersi10.cameracompanion.core.HandSign
+import io.github.jobersi10.cameracompanion.core.isPeaceSign
 
 /**
- * Finds open hands in a picture, on this phone and without the internet, with Google's MediaPipe. Use from
+ * Finds hands in a picture and what they show, on this phone and without the internet, with Google's MediaPipe. Use from
  * one thread at a time.
  */
 class HandFinder(private val context: Context) : AutoCloseable {
@@ -19,14 +22,21 @@ class HandFinder(private val context: Context) : AutoCloseable {
     private var failures = 0
 
     /** Null when this phone cannot do it. */
-    fun find(picture: Bitmap): List<OpenHand>? {
+    fun find(picture: Bitmap): List<Hand>? {
         if (hasFailed) return null
         return try {
             val result = (recognizer ?: create().also { recognizer = it }).recognize(BitmapImageBuilder(picture).build())
             failures = 0
-            result.gestures().zip(result.landmarks()).filter { (gestures, _) ->
-                gestures.firstOrNull()?.let { it.categoryName() == "Open_Palm" && it.score() > MIN_SCORE } == true
-            }.map { (_, points) -> OpenHand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y()) }
+            val shape = picture.width / picture.height.toFloat()
+            result.gestures().zip(result.landmarks()).map { (gestures, points) ->
+                val best = gestures.firstOrNull()
+                val sign = when {
+                    best?.categoryName() == "Victory" && best.score() > MIN_SCORE || isPeaceSign(points.map { Framing(it.x(), it.y()) }, shape) -> HandSign.Peace
+                    best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE -> HandSign.Palm
+                    else -> HandSign.Other
+                }
+                Hand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y(), sign)
+            }
         } catch (error: RuntimeException) {
             fail(error)
         } catch (error: LinkageError) {
@@ -35,7 +45,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
     }
 
     /** One picture that it cannot cope with says nothing about the next one. So it begins afresh, and only gives up after several. */
-    private fun fail(error: Throwable): List<OpenHand>? {
+    private fun fail(error: Throwable): List<Hand>? {
         Log.w("HandFinder", "Hands cannot be recognised", error)
         try {
             close()

@@ -28,6 +28,24 @@ class SubjectTrackerTest {
     }
 
     @Test
+    fun `a new place in the picture right where the subject is moves nothing`() {
+        tracker.isPaused = true
+        follow(box(0.8f))
+        tracker.isPaused = false
+        tracker.framing = Framing(0.8f, 0.5f)
+        repeat(30) { assertEquals(GimbalSpeed.Stop, follow(box(0.8f), frames = 1)) }
+    }
+
+    @Test
+    fun `while paused, the subject is watched but nothing turns`() {
+        tracker.isPaused = true
+        assertEquals(GimbalSpeed.Stop, follow(box(0.8f)))
+        assertEquals(0.8f, tracker.subject!!.centerX, 0.001f)
+        tracker.isPaused = false
+        assertTrue(follow(box(0.8f)).pan > 0.03f)
+    }
+
+    @Test
     fun `a subject near the top needs the camera to look up`() {
         val speed = follow(box(0.5f, 0.2f))
         assertTrue(speed.tilt > 0f)

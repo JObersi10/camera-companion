@@ -163,6 +163,26 @@ class VisualTrackerTest {
         assertNear(60f, 100f, back, tolerance = 8f)
     }
 
+    /** Head and shoulders, with the head [size] pixels high. */
+    private fun Scene.putSomebody(x: Float, y: Float, size: Float) = put(subject, x, y + size * 1.5f, size * 2).put(other, x, y, size)
+    private fun head(x: Float, y: Float, size: Float) = FocusBox(BoxKind.Face, false, x / WIDTH, y / HEIGHT, size * 0.8f / WIDTH, size / HEIGHT)
+
+    @Test
+    fun `somebody who comes so close that only the face is left is still followed, and also when they go back`() {
+        val tracker = VisualTracker().apply { isLocked = true }
+        fun size(step: Int) = 24f + step * 1.2f
+        fun y(step: Int) = 60f + step * 1.8f
+        tracker.start(Scene().putSomebody(150f, y(0), size(0)).picture(), 150f / WIDTH, (y(0) + 14) / HEIGHT, 58f / WIDTH, 58f / HEIGHT, Body.ofFace(head(150f, y(0), size(0) / 1.28f)))
+        for (step in (1..70) + (0..30).map { 70 } + (69 downTo 0)) {
+            // Close up, somebody is only noticed now and then.
+            val seen = if (step < 30 || step % 6 == 0) people(Body(head(150f, y(step), size(step)), head(150f, y(step), size(step)))) else People(emptyList(), isNew = step % 3 == 0)
+            val box = tracker.update(Scene().putSomebody(150f, y(step), size(step)).picture(), people = seen)
+            assertNotNull("lost at $step", box)
+            assertEquals("beside them at $step", 150f, box!!.centerX * WIDTH, size(step) * 0.5f)
+        }
+        assertEquals(60f, tracker.update(Scene().putSomebody(150f, y(0), size(0)).picture())!!.centerY * HEIGHT, 40f)
+    }
+
     @Test
     fun `somebody on a poster is not taken for the one who was lost`() {
         val tracker = startedOnSomebody(80f)

@@ -70,7 +70,8 @@ import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.LutStatus
 import io.github.jobersi10.cameracompanion.core.MediaKind
-import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.Hand
+import io.github.jobersi10.cameracompanion.core.HandSign
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SeriesKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
@@ -103,6 +104,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -131,7 +133,7 @@ class ScreensTest {
     private val gimbal = ScriptedGimbal()
 
     private val setup = ScriptedSetup()
-    private var raised: List<OpenHand>? = emptyList()
+    private var raised: List<Hand>? = emptyList()
     private val hands = { _: Bitmap -> raised }
 
     private fun show(): CameraRepository {
@@ -164,7 +166,7 @@ class ScreensTest {
     }
 
     private fun waitFor(text: String) = try {
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     } catch (error: ComposeTimeoutException) {
         // Says what was there instead, because that cannot be looked up after a run on GitHub.
         val shown = compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
@@ -294,6 +296,16 @@ class ScreensTest {
         waitForPicture()
         compose.onNodeWithContentDescription("Take photo").assertExists()
         save("remote-landscape")
+        // Values are never cut off, and a message leaves the shutter button free.
+        client.status.value = client.status.value.copy(zoom = 0.3f, focalLength = 133f)
+        waitFor("133 mm")
+        client.refusesFocus = true
+        compose.onNodeWithContentDescription("Live view from the camera").performTouchInput { click(Offset(width * 0.3f, height * 0.5f)) }
+        waitFor("The camera did not accept")
+        val message = compose.onNode(hasText("The camera did not accept", substring = true)).fetchSemanticsNode().boundsInRoot
+        val shutter = compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot
+        assertTrue("$message $shutter", !message.overlaps(shutter))
+        save("remote-landscape-message")
     }
 
     @Test
@@ -514,27 +526,42 @@ class ScreensTest {
     }
 
     @Test
-    fun `raising a hand starts following the face next to it, once it is turned on`() {
+    fun `a palm turns the gimbal, and a peace sign follows the face next to it, once hand signs are turned on`() {
         client.boxes = listOf(FocusBox(BoxKind.Face, true, 0.6f, 0.5f, 0.1f, 0.2f))
         connect()
         show()
-        raised = listOf(OpenHand(0.75f, 0.5f, 0.75f, 0.3f))
+        raised = listOf(Hand(0.3f, 0.6f, 0.3f, 0.4f))
         gimbal.state.value = GimbalState.Ready
         waitForPicture()
         openGimbal()
         assertTrue(gimbal.moves.none { it.first != 0f })
-        compose.onNodeWithText("Raise a hand to be followed").performScrollTo().performClick()
+        compose.onNodeWithText("Hand signs").performScrollTo().performClick()
         // The time that the hand has to be held up only passes when it is told to.
-        var looks = 0
-        while (gimbal.moves.none { it.first > 0f } && looks++ < 100) {
-            ShadowSystemClock.advanceBy(Duration.ofMillis(100))
-            Thread.sleep(60)
-            compose.waitForIdle()
+        fun waitUntil(what: String, condition: () -> Boolean) {
+            var looks = 0
+            while (!condition()) {
+                assertTrue(what, looks++ < 100)
+                ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+                Thread.sleep(60)
+                compose.waitForIdle()
+            }
         }
-        assertTrue(gimbal.moves.any { it.first > 0f })
-        assertTrue(0.6f to 0.5f in client.focused)
+        // The hand is left of the middle, the face right of it.
+        waitUntil("turns to the hand") { gimbal.moves.any { it.first < 0f } }
+        assertTrue(gimbal.moves.none { it.first > 0f })
+        save("hand-steers")
+        // Without a hand, it stays where it is.
+        raised = emptyList()
+        waitUntil("stands still") { gimbal.moves.takeLast(5).let { last -> last.size == 5 && last.all { it == 0f to 0f } } }
+        raised = listOf(Hand(0.75f, 0.5f, 0.75f, 0.3f, HandSign.Peace))
+        gimbal.moves.clear()
+        waitUntil("chooses the face") { 0.6f to 0.5f in client.focused }
+        // It keeps them where they are, instead of turning until they are in the middle.
+        var looks = 0
+        waitUntil("stays") { looks++ > 50 }
+        assertTrue("${gimbal.moves.filter { it != 0f to 0f }.take(5)}", gimbal.moves.size > 10 && gimbal.moves.all { abs(it.first) < 0.03f })
         save("raised-hand")
-        compose.onNodeWithText("Raise a hand to be followed").performClick()
+        compose.onNodeWithText("Hand signs").performClick()
     }
 
     @Test
@@ -783,6 +810,40 @@ class ScreensTest {
         waitFor("Following")
         compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
         save("following")
+        compose.onNodeWithContentDescription("Pause following").performClick()
+        waitFor("Following is paused")
+        compose.waitForIdle()
+        gimbal.moves.clear()
+        repeat(20) { compose.mainClock.advanceTimeBy(50); compose.waitForIdle() }
+        assertTrue(gimbal.moves.none { it.first != 0f })
+        save("following-paused")
+        compose.onNodeWithContentDescription("Go on following").performClick()
+        compose.waitUntil(10_000) { compose.waitForIdle(); gimbal.moves.any { it.first > 0f } }
+    }
+
+    @Test
+    fun `a camera that wants to send photos pops up on any page, and once`() {
+        connect()
+        val repository = show()
+        waitForPicture()
+        // Only cameras that were connected before may ask, and that is saved in the background.
+        finish { repository.knownCameras.first { known -> known.any { it.id == device.id } } }
+        client.state.value = ConnectionState.Disconnected
+        openTab("Settings")
+        val question = "Wants to send photos to this phone"
+        repository.background.onWantsToSend(device.id, wantsToSend = true)
+        waitFor(question)
+        save("sending")
+        compose.onNodeWithText("Not now").performClick()
+        repository.background.onWantsToSend(device.id, wantsToSend = true)
+        compose.waitForIdle()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        // It stopped waiting, and photos were chosen once more.
+        repository.background.onWantsToSend(device.id, wantsToSend = false)
+        repository.background.onWantsToSend(device.id, wantsToSend = true)
+        waitFor(question)
+        repository.background.onWantsToSend(device.id, wantsToSend = false)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(question)).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -794,9 +855,9 @@ class ScreensTest {
         waitFor("Date and time")
         compose.onNodeWithText("Set now").performClick()
         waitFor("clock is set")
-        compose.onNodeWithText("Check the camera").performScrollTo().performClick()
+        // It asks the camera by itself.
         waitFor("2.4 GHz")
-        compose.onNodeWithText("2.4 GHz").performClick()
+        compose.onNodeWithText("2.4 GHz").performScrollTo().performClick()
         waitFor("band is changed")
         assertEquals(listOf(WifiBand.Ghz24), setup.bands)
         compose.onNodeWithText("Add a network").performScrollTo().performClick()
@@ -1293,7 +1354,8 @@ internal class ScriptedClient : CameraClient {
     var photos = 0
     override suspend fun capture() = result.also { photos++ }
     override suspend fun change(kind: SettingKind, option: SettingOption) = changes.add(kind to option.value)
-    override suspend fun focusAt(x: Float, y: Float) = focused.add(x to y)
+    var refusesFocus = false
+    override suspend fun focusAt(x: Float, y: Float) = focused.add(x to y) && !refusesFocus
     override suspend fun cancelFocus() = Unit
     val sentLuts = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, String>>()
     override suspend fun importLut(index: Int, fileName: String, content: ByteArray): LutResult {

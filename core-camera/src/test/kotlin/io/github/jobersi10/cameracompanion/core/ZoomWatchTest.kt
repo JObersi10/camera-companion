@@ -33,4 +33,19 @@ class ZoomWatchTest {
     fun `slowly coming closer is no zoom`() {
         assertEquals(1f, after(*Array(300) { Triple<Float?, Float, Float?>(null, 0.1f + it * 0.0003f, null) }), 0.001f)
     }
+
+    @Test
+    fun `somebody who quickly comes close is no zoom, when the camera names its focal length`() {
+        assertEquals(1f, after(*Array(60) { Triple<Float?, Float, Float?>(null, 0.05f + it * 0.012f, 17f) }), 0.001f)
+    }
+
+    @Test
+    fun `growing that the camera never confirms is taken back`() {
+        after(Triple(1f, 0f, 17f))
+        assertEquals(3f, after(Triple(3f, 0f, 17f), Triple(1f, 0f, 17f)), 0.001f)
+        assertEquals(1 / 3f, after(*Array(90) { Triple<Float?, Float, Float?>(1f, 0f, 17f) }), 0.001f)
+        // Without such a camera, there is nothing to compare it with.
+        val alone = ZoomWatch()
+        assertEquals(3f, (0..90).fold(1f) { total, step -> total * alone.next(if (step == 0) 3f else 1f, 0f, null, 1_000L + step * 33) }, 0.001f)
+    }
 }

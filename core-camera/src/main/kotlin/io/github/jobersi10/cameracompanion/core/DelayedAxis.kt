@@ -169,12 +169,15 @@ internal class DelayedAxis {
         }
         val error = if (isResting) 0f else max(0f, abs(now) - CENTRED) * sign(now)
         // Whoever was just found again is approached softly, in case it was somebody else.
-        val calm = limit * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
+        val calm = hurried(limit, now) * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
         // By its force alone it would creep over the last bit.
         val finish = min(FINISH, abs(error) * 2.5f) * sign(error)
         val wanted = ((error * (FORCE + trust * MORE_FORCE) * vigour + finish + (if (isResting) 0f else walk) * WALK_SHARE) / reach).coerceIn(-calm, calm)
         return towards(wanted, time, SPEEDING_UP * vigour * vigour)
     }
+
+    /** Whoever is about to leave the picture is worth more than a calm turn. Close to the camera, a single step is enough for that. */
+    private fun hurried(limit: Float, now: Float) = limit + (1f - limit) * ((abs(now) - FAR_OUT) / FAR_OUT_ROOM).coerceIn(0f, 1f) * (0.4f + 0.6f * vigour)
 
     /**
      * From 0 to 1, how sure it is that the subject goes on the way it does. Somebody who turns round or stops again and
@@ -262,6 +265,8 @@ internal class DelayedAxis {
         const val DEAD_ZONE = 0.05f
         const val CENTRED = 0.03f
         const val URGENT = 0.36f
+        const val FAR_OUT = 0.24f
+        const val FAR_OUT_ROOM = 0.14f
 
         /** Pictures a second. */
         const val FINISH = 0.06f

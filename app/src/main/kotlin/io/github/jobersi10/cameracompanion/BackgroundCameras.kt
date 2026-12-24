@@ -17,6 +17,8 @@ import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.gopro.isGoPro
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -45,6 +47,10 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
     private val preferences = repository.preferences
     private val notifier = CameraNotifier(context)
     private val isVisible = (context.applicationContext as? CompanionApplication)?.isVisible
+    private val mutableSending = MutableStateFlow<CameraDevice?>(null)
+
+    /** The camera that waits for an answer whether this phone takes the photos that were chosen on it. */
+    val sending = mutableSending.asStateFlow()
     private var lastImport = Long.MIN_VALUE / 2
 
     private val bluetooth = object : BroadcastReceiver() {
@@ -59,7 +65,13 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
             combine(preferences.backgroundMode, repository.knownCameras.map { list -> list.any { it.canBeWatched } }) { mode, hasCameras -> mode == BackgroundMode.Dynamic && hasCameras }
                 .distinctUntilChanged().collect { if (it) watch.start() else watch.stop() }
         }
-        scope.launch { repository.client.state.collect { if (!it.isOver) notifier.clearSending() } }
+        scope.launch { repository.client.state.collect { if (!it.isOver) stopAsking() } }
+        scope.launch {
+            sending.collectLatest {
+                delay(CameraNotifier.SENDING_MILLIS)
+                mutableSending.value = null
+            }
+        }
         val visible = isVisible ?: return
         scope.launch {
             combine(preferences.backgroundMode, visible) { mode, isShown -> mode to isShown }.distinctUntilChanged().collectLatest { (mode, isShown) ->
@@ -116,11 +128,25 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
             try {
                 val camera = repository.knownCameras.first().find { it.id == id }
                 // Once connected, the photos come by themselves.
-                if (wantsToSend && camera != null && repository.client.state.value.isOver) notifier.wantsToSend(camera) else notifier.clearSending()
+                if (!wantsToSend || camera == null || !repository.client.state.value.isOver) stopAsking()
+                else if (notifier.wantsToSend(camera, isQuiet = isVisible?.value == true)) mutableSending.value = camera
             } finally {
                 finished()
             }
         }
+    }
+
+    private fun stopAsking() {
+        mutableSending.value = null
+        notifier.clearSending()
+    }
+
+    /** The user answered. The camera is not asked about again until it stops waiting and starts anew. */
+    fun answerSending(isWanted: Boolean) {
+        val camera = mutableSending.value ?: return
+        mutableSending.value = null
+        notifier.hideSending()
+        if (isWanted && repository.client.state.value.isOver) repository.connect(camera)
     }
 
     private suspend fun onSeen(id: String) {

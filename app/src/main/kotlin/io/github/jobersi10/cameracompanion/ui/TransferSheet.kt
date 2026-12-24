@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +45,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.ImportState
 import io.github.jobersi10.cameracompanion.R
+
+/** Pops up on every page of the app when photos were chosen on the camera. */
+@Composable
+fun SendingDialog(camera: String, onAnswer: (isWanted: Boolean) -> Unit) = AlertDialog(
+    onDismissRequest = { onAnswer(false) },
+    icon = { Icon(painterResource(R.drawable.ic_import), null) },
+    title = { Text(camera) },
+    text = { Text(stringResource(R.string.sending_body)) },
+    confirmButton = { Button({ onAnswer(true) }) { Text(stringResource(R.string.sending_receive)) } },
+    dismissButton = { QuietButton({ onAnswer(false) }) { Text(stringResource(R.string.sending_later)) } },
+)
 
 /** Shows the photos as they arrive. Closing it while they do only hides it. */
 @Composable

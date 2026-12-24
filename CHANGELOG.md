@@ -22,6 +22,11 @@ What changed for people who use the app. Technical details are in the
 - Following measures by the background how late the picture is and how far the gimbal turns, and then centres faster
 - While following, the camera focuses on the subject again when it focused on something else
 - On short screens, such as 16:9, the controls are lower and leave the picture free
+- Hand signs: a palm held up for a second makes the gimbal go where the hand goes, and a peace sign makes it follow that person’s face and eyes, at the place in the picture where they are
+- Following can be paused with a button over the live view. The camera goes on focusing on the subject, and the gimbal can be turned by hand
+- Somebody who comes very close is followed by the face alone, and coming close no longer passes for zooming in, after which the gimbal hardly tilted any more
+- Whoever is about to leave the picture is followed faster
+- In landscape, values are no longer cut off, and messages no longer cover the shutter button
 - One picture that cannot be looked at no longer switches off finding hands or people
 - The zoom button shows the focal length, and how much the camera enlarges by itself
 - The connection survives when Android changes to another connection with the camera’s Wi-Fi, such as after joining it by hand

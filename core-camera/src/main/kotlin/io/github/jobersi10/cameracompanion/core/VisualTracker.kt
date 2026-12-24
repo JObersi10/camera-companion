@@ -149,6 +149,7 @@ class VisualTracker {
         // Whoever never moved since they were found again was somebody on a poster, or the user would not point at somebody else.
         target?.let { before -> if (person != null && isPerson && !isLost && proof != null && distance(before, chosen) > maxOf(before.width, before.height) * 0.6f) rememberStranger(picture, before) }
         proof = null
+        closeUp = null
         walkers.clear()
         target = chosen
         chosenHeight = chosen.height
@@ -173,6 +174,56 @@ class VisualTracker {
         usualColorMatch = 1f
         // Whoever the user points at is no stranger, whatever was believed before.
         strangers.removeAll { alike(it, chosenColors) > 0.9f }
+        person?.let { reframe(picture, chosen, it.head) }
+    }
+
+    /**
+     * Very close, the shoulders are mostly below the picture, so then only the head is followed. This keeps where the
+     * shoulders are, measured in boxes around the head, and what their clothes look like.
+     */
+    private class CloseUp(val x: Float, val y: Float, val width: Float, val height: Float, val colors: FloatArray, val usualColorMatch: Float)
+
+    private var closeUp: CloseUp? = null
+
+    /** The head that was seen in this picture and belongs to the subject. */
+    private var ownHead: FocusBox? = null
+
+    /** Head and shoulders, also while only the head is followed. */
+    private fun whole(place: Target) = closeUp?.run { Target(place.x + x * place.width, place.y + y * place.height, place.width * width, place.height * height) } ?: place
+
+    /** Changes between following head and shoulders and following the head alone, depending on how large it is. */
+    private fun reframe(picture: TrackingPicture, current: Target, head: FocusBox) {
+        val known = closeUp
+        if (head.height > (if (known == null) CLOSE_UP else CLOSE_UP_ENDS) == (known != null)) return
+        val before = whole(current)
+        if (known == null) {
+            current.x = head.centerX * picture.width
+            current.y = head.centerY * picture.height
+            current.width = (head.width * picture.width * AROUND_HEAD).coerceAtLeast(MIN_SIZE)
+            current.height = (head.height * picture.height * AROUND_HEAD).coerceAtLeast(MIN_SIZE)
+            closeUp = CloseUp(
+                (before.x - current.x) / current.width, (before.y - current.y) / current.height,
+                before.width / current.width, before.height / current.height, chosenColors, usualColorMatch,
+            )
+            chosenColors = colorsOf(picture, current)
+            usualColorMatch = 1f
+        } else {
+            closeUp = null
+            current.x = before.x
+            current.y = before.y
+            current.width = before.width
+            current.height = before.height
+            chosenColors = known.colors
+            usualColorMatch = known.usualColorMatch
+        }
+        becomePerson(picture, head)
+        chosenHeight = current.height
+        surelyFollowed = 0
+        suspect = null
+        doubles.clear()
+        recent.clear()
+        memory.clear()
+        teach(picture, current, recent, memory)
     }
 
     /** The colours of people who are not the subject, such as somebody on a poster. Unlike a place, they stay the same when the camera turns or zooms. */
@@ -182,10 +233,10 @@ class VisualTracker {
     val strangerCount get() = strangers.size
 
     private fun rememberStranger(picture: TrackingPicture, place: Target) {
-        if (visibleShare(picture, place) < 0.6f) return
-        val colors = colorsOf(picture, place)
+        if (visibleShare(picture, whole(place)) < 0.6f) return
+        val colors = colorsOf(picture, whole(place))
         // In the same clothes, nobody could tell them apart by this.
-        if (alike(colors, chosenColors) > 0.9f) return
+        if (alike(colors, closeUp?.colors ?: chosenColors) > 0.9f) return
         strangers.removeAll { alike(it, colors) > 0.95f }
         strangers += colors
         if (strangers.size > MOST_STRANGERS) strangers.removeAt(0)
@@ -193,8 +244,8 @@ class VisualTracker {
 
     private fun isStranger(picture: TrackingPicture, place: Target): Boolean {
         if (strangers.isEmpty()) return false
-        val colors = colorsOf(picture, place)
-        val own = alike(colors, chosenColors)
+        val colors = colorsOf(picture, whole(place))
+        val own = alike(colors, closeUp?.colors ?: chosenColors)
         return strangers.any { alike(it, colors).let { match -> match > 0.9f && match > own + 0.1f } }
     }
 
@@ -265,7 +316,8 @@ class VisualTracker {
         }
         // Somebody in the clothes that were chosen may stand as still as they like.
         if (frame - open.sinceFrame <= PROOF_FRAMES) return false
-        return (colorMatch(picture, place) < usualColorMatch * 0.85f).also { if (!it) proof = null }
+        val clothes = alike(colorsOf(picture, whole(place)), closeUp?.colors ?: chosenColors)
+        return (clothes < (closeUp?.usualColorMatch ?: usualColorMatch) * 0.85f).also { if (!it) proof = null }
     }
 
     private fun teach(picture: TrackingPicture, place: Target, vararg filters: Filter) {
@@ -317,7 +369,8 @@ class VisualTracker {
         if (mine == null) {
             // People are missed now and then, but not while somebody else is seen.
             strangePictures += if (places.isEmpty()) 1 else 5
-            return found.takeIf { strangePictures < STRANGE_PICTURES }
+            // A face that fills the picture is missed most of the time.
+            return found.takeIf { strangePictures < if (closeUp == null) STRANGE_PICTURES else STRANGE_PICTURES * 4 }
         }
         strangePictures = 0
         val head = people.heads[places.indexOf(mine)]
@@ -335,6 +388,7 @@ class VisualTracker {
             proof = null
             return null
         }
+        ownHead = head
         val share = if (hypot(mine.x - found.x, mine.y - found.y) > size * 0.15f) 0.25f else 0f
         val difference = mine.height / current.height
         // Far off means that the lens was zoomed or that they came close, not that they turned the head.
@@ -376,6 +430,7 @@ class VisualTracker {
         // A poster has faces too. Somewhere else, it also has to look a little like the subject.
         val isAlike = isSamePlace || colors > usualColorMatch * 0.9f || match(memory, picture, place, 1f).certainty > HINT
         if (isLocked && !isAlike && !isPerson) return null
+        if (isPerson) ownHead = faces.minByOrNull { placeUnder(it, known, picture, current).let { other -> hypot(other.x - place.x, other.y - place.y) } }
         current.width *= scale
         current.height *= scale
         // Their looks may have changed with the light or the angle, so they are learned afresh.
@@ -393,6 +448,7 @@ class VisualTracker {
     fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList(), room: Framing = Framing(0f, 0f), people: People? = null): FocusBox? {
         val current = target ?: return null
         frame++
+        ownHead = null
         roomX = room.x * picture.width
         roomY = room.y * picture.height
         lostFrames = if (isLost) lostFrames + 1 else 0
@@ -447,10 +503,8 @@ class VisualTracker {
             }
         }
         if (!isPerson) learnFace(picture, current, faces)
-        return FocusBox(
-            BoxKind.Tracking, true, current.x / picture.width, current.y / picture.height,
-            current.width / picture.width, current.height / picture.height,
-        )
+        ownHead?.let { reframe(picture, current, it) }
+        return whole(current).run { FocusBox(BoxKind.Tracking, true, x / picture.width, y / picture.height, width / picture.width, height / picture.height) }
     }
 
     /** Starts where the subject should be by now, so that quick movements stay in view. */
@@ -831,6 +885,11 @@ class VisualTracker {
         /** Somebody else who sits there, or a person on a poster, stays somebody else however much they look alike. */
         const val PERSON = 50f
         const val STRANGE_PICTURES = 10
+
+        /** How high the head is in the picture when only that is followed, and when no longer. */
+        const val CLOSE_UP = 0.25f
+        const val CLOSE_UP_ENDS = 0.18f
+        const val AROUND_HEAD = 1.2f
         const val NOBODY_FRAMES = 90
 
         /** After this, the only one in the picture is most likely the one who was lost, even if the light changed. */

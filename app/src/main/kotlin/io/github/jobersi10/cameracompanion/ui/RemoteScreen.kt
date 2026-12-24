@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -162,7 +163,8 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        // In landscape the controls are on the right, and a message must not lie over the shutter button.
+        snackbarHost = { Box(Modifier.fillMaxWidth().padding(end = if (hasTopBar) 0.dp else CONTROLS_WIDTH), Alignment.Center) { SnackbarHost(snackbar) } },
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             when (state) {
@@ -359,6 +361,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
 
 /** What the controls take when they are not compact. */
 private val CONTROLS_HEIGHT = 390.dp
+private val CONTROLS_WIDTH = 320.dp
 
 /**
  * The picture gets all the room there is. The controls below it, or beside it if [isWide], lie over it only where both do
@@ -370,7 +373,7 @@ private fun AroundPicture(isWide: Boolean, picture: @Composable () -> Unit, corn
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val free = Constraints(maxWidth = width, maxHeight = height)
-        val panel = panels.first().measure(if (isWide) Constraints(maxWidth = min(320.dp.roundToPx(), width / 2), minHeight = height, maxHeight = height) else Constraints(minWidth = width, maxWidth = width, maxHeight = height))
+        val panel = panels.first().measure(if (isWide) Constraints(maxWidth = min(CONTROLS_WIDTH.roundToPx(), width / 2), minHeight = height, maxHeight = height) else Constraints(minWidth = width, maxWidth = width, maxHeight = height))
         val view = pictures.first().measure(free)
         val scopes = corners.first().measure(free)
         val room = if (isWide) IntSize(width - panel.width, height) else IntSize(width, height - panel.height)
@@ -432,6 +435,10 @@ fun LiveView(
                 IconButton({ viewModel.setFullScreen(true) }) { Icon(painterResource(R.drawable.ic_full_screen), stringResource(R.string.full_screen), tint = Color.White) }
                 IconButton({ viewModel.setLocked(true) }) { Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White) }
             }
+            if (tracking.isOn && hasButtons) IconButton({ viewModel.setFollowingPaused(!tracking.isPaused) }) {
+                if (tracking.isPaused) Icon(Icons.Default.PlayArrow, stringResource(R.string.follow_resume), tint = TrackingOrange)
+                else Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.follow_pause), tint = Color.White)
+            }
             if (focusPoint != null) IconButton({
                 focusPoint = null
                 viewModel.clearFocus()
@@ -445,7 +452,7 @@ fun LiveView(
             if (status.isRecording) RecordingTime(null, status.recordingSeconds ?: cameraSince?.let { secondsSince(it) } ?: 0)
             GimbalNotice(viewModel, tracking, Modifier)
             series?.let { SeriesNotice(it, viewModel::stopSeries) }
-            if (focusPoint == null && status.canTouchFocus && !hasTapped && !isFullScreen) Text(
+            if (focusPoint == null && status.canTouchFocus && !hasTapped && !isFullScreen && !tracking.isOn) Text(
                 stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
                 Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = Color.White, style = MaterialTheme.typography.labelMedium,

@@ -196,6 +196,8 @@ fun CompanionApp(
             isTransferOpen = false
             import.dismissProgress()
         }
+        val sending by camera.sendingCamera.collectAsStateWithLifecycle()
+        sending?.let { SendingDialog(it.name, camera::answerSending) }
         val isLocked by camera.isLocked.collectAsStateWithLifecycle()
         LaunchedEffect(isShooting) { if (!isShooting) camera.setLocked(false) }
         if (isLocked && isShooting) LockedScreen { camera.setLocked(false) }

@@ -1,0 +1,106 @@
+package io.github.jobersi10.cameracompanion.core
+
+import kotlin.math.abs
+import kotlin.math.hypot
+
+enum class HandSign { Palm, Peace, Other }
+
+/** Where the wrist and the tip of the middle finger of a hand are, from 0 to 1 across the picture. */
+data class Hand(val wristX: Float, val wristY: Float, val tipX: Float, val tipY: Float, val sign: HandSign = HandSign.Palm) {
+    val box: FocusBox
+        get() {
+            val size = hypot(tipX - wristX, tipY - wristY).coerceAtLeast(0.04f)
+            return FocusBox(BoxKind.Tracking, false, (wristX + tipX) / 2, (wristY + tipY) / 2, size * 0.6f, size)
+        }
+}
+
+/**
+ * Whether index and middle finger are stretched and apart, and the other two are not. [points] are the 21 places that
+ * MediaPipe finds in a hand, and [shape] is the width of the picture divided by its height. The network alone is unsure
+ * about this sign when the hand is turned a little.
+ */
+fun isPeaceSign(points: List<Framing>, shape: Float): Boolean {
+    if (points.size < 21) return false
+    fun distance(a: Int, b: Int) = hypot((points[a].x - points[b].x) * shape, points[a].y - points[b].y)
+    // How much further the tip is from the wrist than the middle joint. Of a bent finger it comes back.
+    fun stretch(tip: Int) = distance(tip, 0) / distance(tip - 2, 0).coerceAtLeast(1e-4f)
+    return stretch(8) > 1.15f && stretch(12) > 1.15f && stretch(16) < 1.02f && stretch(20) < 1.02f && distance(8, 12) > distance(5, 9) * 1.2f
+}
+
+/**
+ * Decides what somebody asks for with a raised hand: an open palm to steer with it, or a peace sign to be followed. All
+ * places must be given the way the picture is shown, upright.
+ */
+class HandSigns {
+    sealed interface Wish {
+        data class Steer(val hand: Hand) : Wish
+        
+        /** [face] is null if nobody was seen, and then somebody has to be looked for. */
+        data class Follow(val face: FocusBox?) : Wish
+    }
+
+    private var held: HandSign? = null
+    private var sinceMillis = 0L
+    private var isAnswered = false
+    private var lastSeenMillis = 0L
+    private var lastWish: Wish? = null
+    private var sightings = 0
+
+    /** Returns the wish once per raised hand, after it was held up for a moment. */
+    fun update(hands: List<Hand>, faces: List<FocusBox>, nowMillis: Long): Wish? {
+        // One missed look does not mean that the hand went down.
+        if (nowMillis - lastSeenMillis > FORGIVEN_MILLIS) held = null
+        val wish = hands.filter(::pointsUp).firstNotNullOfOrNull { wishOf(it, faces) }
+        if (wish == null) {
+            // A hand that is still up, but whose sign is unclear for a moment, goes on showing what it did.
+            val isUnclear = held != null && sightings >= 2 && nowMillis - lastSeenMillis < UNCLEAR_MILLIS && hands.any { it.sign == HandSign.Other && pointsUp(it) }
+            return if (isUnclear) lastWish?.let { answered(it, nowMillis) } else null
+        }
+        val sign = if (wish is Wish.Steer) HandSign.Palm else HandSign.Peace
+        lastSeenMillis = nowMillis
+        if (sign != held) {
+            held = sign
+            sinceMillis = nowMillis
+            isAnswered = false
+            sightings = 0
+        }
+        sightings++
+        lastWish = wish
+        return answered(wish, nowMillis)
+    }
+
+    private fun answered(wish: Wish, nowMillis: Long): Wish? {
+        if (isAnswered || nowMillis - sinceMillis < if (wish is Wish.Steer) PALM_MILLIS else PEACE_MILLIS) return null
+        isAnswered = true
+        return wish
+    }
+
+    private fun wishOf(hand: Hand, faces: List<FocusBox>): Wish? = when (hand.sign) {
+        // Steering needs no face. But a small hand without anybody it belongs to is probably something else.
+        HandSign.Palm -> Wish.Steer(hand).takeIf { ownerOf(hand, faces) != null || faces.isEmpty() && hand.box.height > LARGE_HAND }
+        HandSign.Peace -> Wish.Follow(ownerOf(hand, faces) ?: faces.filter { it.kind == BoxKind.Face }.maxByOrNull { it.height })
+        HandSign.Other -> null
+    }
+
+    private fun pointsUp(hand: Hand): Boolean {
+        val up = hand.wristY - hand.tipY
+        return up > 0 && up > abs(hand.tipX - hand.wristX)
+    }
+
+    /** The nearest face that is not further away than an arm, and not above the hand's own height by much. */
+    private fun ownerOf(hand: Hand, faces: List<FocusBox>): FocusBox? = faces
+        .filter { it.kind == BoxKind.Face && it.height > 0 }
+        .filter { hand.tipY < it.centerY + it.height * 0.5f }
+        .map { it to hypot((hand.wristX - it.centerX) / it.width, (hand.wristY - it.centerY) / it.height) }
+        .filter { (_, distance) -> distance < ARM_IN_FACES }.minByOrNull { it.second }?.first
+
+    private companion object {
+        /** Longer, because an open palm also happens while talking. */
+        const val PALM_MILLIS = 1_000L
+        const val PEACE_MILLIS = 450L
+        const val UNCLEAR_MILLIS = 500L
+        const val FORGIVEN_MILLIS = 900L
+        const val ARM_IN_FACES = 4.5f
+        const val LARGE_HAND = 0.15f
+    }
+}

@@ -13,7 +13,7 @@ edits them. Start here, then read [ROADMAP.md](ROADMAP.md) for what is open and
 | `camera-sony`, `camera-gopro`, `camera-blackmagic` | One brand each, behind `CameraClient` | `camera-link` |
 | `gimbal-dji` | DJI RS gimbals over Bluetooth | `core-camera` |
 | `tracking` | Neural networks on ONNX Runtime: following a subject, cutting it out | `core-camera` |
-| `gestures` | MediaPipe: raised hands, finding people, selecting what was tapped. Google's statistics are removed here | `core-camera` |
+| `gestures` | MediaPipe: hand signs, finding people, selecting what was tapped. Google's statistics are removed here | `core-camera` |
 | `media` | JPEG, HIF and RAW decoding (C++ with libheif, libde265 and LibRaw), metadata | – |
 | `app` | Screens in Jetpack Compose, the photo editor in `edit/`, the video player in `video/` | all |
 
@@ -67,6 +67,8 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - After the last byte of a file, a Sony camera has to be told that it arrived (`0x923D` with length `0x80000001`). Else a transfer that was
   started on the camera stays at 100 %.
 - The live view is late, so the camera must only be told to focus once everybody was still for that long. Before, it focused on the wall.
+- Somebody who comes close grows as if the lens was zoomed. Where the camera names its focal length, believe that. Believing in a zoom that never
+  was left the gimbal hardly tilting for the rest of the session.
 - Somebody on a poster looks like a person to every finder. They give themselves away by never moving.
 - One picture that MediaPipe cannot cope with must not switch it off for good. Never give it a cut-out of a few pixels.
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.

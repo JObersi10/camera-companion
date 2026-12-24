@@ -91,6 +91,8 @@ fun GimbalNotice(viewModel: CameraViewModel, tracking: TrackingState, modifier: 
         report.isAsleep -> R.string.gimbal_asleep to false
         report.isStuck -> R.string.gimbal_stuck_short to true
         !tracking.isOn -> return
+        tracking.isPaused -> R.string.gimbal_paused to false
+        tracking.followsHand -> (if (tracking.subject == null) R.string.gimbal_no_hand else R.string.gimbal_follows_hand) to false
         tracking.subject == null -> R.string.gimbal_no_subject to false
         else -> R.string.gimbal_following to false
     }
@@ -263,7 +265,7 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.gimbal_manual), style = MaterialTheme.typography.titleSmall)
             // The two would fight over the motors.
-            Joystick(isEnabled = !tracking.isOn, viewModel::moveGimbal)
+            Joystick(isEnabled = !tracking.isOn || tracking.isPaused, viewModel::moveGimbal)
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

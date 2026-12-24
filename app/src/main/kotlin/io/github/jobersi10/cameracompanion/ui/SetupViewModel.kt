@@ -19,6 +19,7 @@ import io.github.jobersi10.cameracompanion.core.SetupResult
 import io.github.jobersi10.cameracompanion.core.WifiBand
 import io.github.jobersi10.cameracompanion.core.WifiBands
 import io.github.jobersi10.cameracompanion.gopro.GOPRO_PREFIX
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -108,13 +109,19 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
     private val mutableBand = MutableStateFlow(TaskState())
     val band = mutableBand.asStateFlow()
 
-    fun loadBands() {
-        if (mutableBand.value.isRunning) return
+    private var bandCheck: Job? = null
+
+    /** The page does this by itself when it opens. Only somebody who [isAsked] for it needs to hear that a camera is off. */
+    fun loadBands(isAsked: Boolean = true) {
+        if (mutableBand.value.isRunning && bandCheck?.isActive != true) return
+        bandCheck?.cancel()
         mutableBand.value = TaskState(isRunning = true)
-        viewModelScope.launch {
-            val device = camera.first()
-            mutableBands.value = device?.let { repository.setup.wifiBands(it.id) }
-            mutableBand.value = if (mutableBands.value == null) TaskState(message = R.string.band_unknown, isProblem = true) else TaskState()
+        bandCheck = viewModelScope.launch {
+            // Two conversations over Bluetooth at once would slow down the one that matters.
+            if (!isAsked) isBusyConnecting.first { !it }
+            val found = camera.first()?.let { repository.setup.wifiBands(it.id) }
+            if (found != null) mutableBands.value = found
+            mutableBand.value = if (found == null && isAsked) TaskState(message = R.string.band_unknown, isProblem = true) else TaskState()
         }
     }
 

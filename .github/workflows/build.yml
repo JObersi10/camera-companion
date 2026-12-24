@@ -24,6 +24,10 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          # Otherwise only builds of the main branch keep what they downloaded, and every pull request fetches all of it
+          # again, until Maven Central refuses with "429 Too Many Requests".
+          cache-read-only: false
       - name: Test
         run: >
           ./gradlew --continue

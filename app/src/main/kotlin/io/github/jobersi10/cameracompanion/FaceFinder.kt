@@ -11,7 +11,7 @@ import android.media.FaceDetector
 import android.util.Log
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
-import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.Hand
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -56,11 +56,11 @@ class FaceFinder {
 }
 
 /**
- * Looks for open hands around each of the [faces] only, enlarged. In the whole picture, the hand of somebody who
+ * Looks for hands around each of the [faces] only, enlarged. In the whole picture, the hand of somebody who
  * stands a few steps away is too small to be found. Null when this phone cannot find hands at all.
  */
-internal fun handsNear(faces: List<FocusBox>, upright: Bitmap, find: (Bitmap) -> List<OpenHand>?): List<OpenHand>? {
-    val all = mutableListOf<OpenHand>()
+internal fun handsNear(faces: List<FocusBox>, upright: Bitmap, find: (Bitmap) -> List<Hand>?): List<Hand>? {
+    val all = mutableListOf<Hand>()
     faces.sortedByDescending { it.height }.take(2).forEach { face ->
         // As far as an arm reaches to either side, and more above the face than below it.
         val left = ((face.centerX - face.width * REACH) * upright.width).toInt().coerceIn(0, upright.width - 1)
@@ -75,7 +75,7 @@ internal fun handsNear(faces: List<FocusBox>, upright: Bitmap, find: (Bitmap) ->
         val found = find(Bitmap.createBitmap(upright, left, top, width, height)) ?: return null
         fun x(value: Float) = (left + value * width) / upright.width
         fun y(value: Float) = (top + value * height) / upright.height
-        found.mapTo(all) { OpenHand(x(it.wristX), y(it.wristY), x(it.tipX), y(it.tipY)) }
+        found.mapTo(all) { it.copy(wristX = x(it.wristX), wristY = y(it.wristY), tipX = x(it.tipX), tipY = y(it.tipY)) }
     }
     return all
 }

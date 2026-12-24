@@ -24,7 +24,7 @@ import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.Gimbal
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.MediaKind
-import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.Hand
 import io.github.jobersi10.cameracompanion.core.takes.CardClip
 import io.github.jobersi10.cameracompanion.core.takes.TakeLogger
 import io.github.jobersi10.cameracompanion.core.takes.matchClips
@@ -83,7 +83,7 @@ class CameraRepository(
     testClient: CameraClient? = null,
     testGimbal: Gimbal? = null,
     testSetup: CameraSetup? = null,
-    private val testHands: ((Bitmap) -> List<OpenHand>?)? = null,
+    private val testHands: ((Bitmap) -> List<Hand>?)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val preferences = AppPreferences(context.dataStore)
@@ -121,7 +121,7 @@ class CameraRepository(
     }
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
     fun createSubjectFinder() = SubjectFinder(context)
-    fun createHandFinder(): (Bitmap) -> List<OpenHand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
+    fun createHandFinder(): (Bitmap) -> List<Hand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
     fun createBodyFinder() = BodyFinder(context)
 
     /** Android slows everything down soon, so the app should do less before that. */

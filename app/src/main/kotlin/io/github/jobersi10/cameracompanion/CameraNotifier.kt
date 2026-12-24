@@ -33,21 +33,24 @@ class CameraNotifier(private val context: Context) {
 
     private var sending: String? = null
 
-    /** Says so once, also while the app is open. */
-    fun wantsToSend(camera: CameraDevice) {
-        if (sending == camera.id) return
+    /** Says so once, and returns whether it did. [isQuiet] keeps it from popping up over the app, which asks by itself. */
+    fun wantsToSend(camera: CameraDevice, isQuiet: Boolean = false): Boolean {
+        if (sending == camera.id) return false
         sending = camera.id
-        val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_import).setContentTitle(camera.name).setContentText(context.getString(R.string.sending_body))
-            .setContentIntent(connect(context, camera.id)).setAutoCancel(true).setTimeoutAfter(SENDING_MILLIS).setPriority(NotificationCompat.PRIORITY_HIGH)
+        val builder = NotificationCompat.Builder(context, SENDING_CHANNEL).setSmallIcon(R.drawable.ic_import).setContentTitle(camera.name).setContentText(context.getString(R.string.sending_body))
+            .setContentIntent(connect(context, camera.id)).setAutoCancel(true).setTimeoutAfter(SENDING_MILLIS).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(isQuiet)
             .addAction(0, context.getString(R.string.sending_receive), connect(context, camera.id))
-        show(builder, camera, offersLocation = false, id = SENDING_ID)
+        show(builder, camera, offersLocation = false, id = SENDING_ID, channel = SENDING_CHANNEL, channelName = R.string.channel_sending)
+        return true
     }
 
     fun clearSending() {
-        // It can still be there from before the app was started anew.
         sending = null
-        manager.cancel(SENDING_ID)
+        hideSending()
     }
+
+    /** It can still be there from before the app was started anew. */
+    fun hideSending() = manager.cancel(SENDING_ID)
 
     fun clear() {
         shown = null
@@ -60,11 +63,11 @@ class CameraNotifier(private val context: Context) {
         .addAction(0, context.getString(R.string.nearby_import), import(context, camera.id))
 
     @SuppressLint("MissingPermission")
-    private fun show(builder: NotificationCompat.Builder, camera: CameraDevice, offersLocation: Boolean, id: Int = NOTIFICATION_ID) {
+    private fun show(builder: NotificationCompat.Builder, camera: CameraDevice, offersLocation: Boolean, id: Int = NOTIFICATION_ID, channel: String = CHANNEL, channelName: Int = R.string.channel_nearby) {
         val isAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!isAllowed) return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, context.getString(R.string.channel_nearby), NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(channel, context.getString(channelName), NotificationManager.IMPORTANCE_HIGH).apply {
                 // It appears on the screen, but makes no sound.
                 setSound(null, null)
                 enableVibration(false)
@@ -76,11 +79,14 @@ class CameraNotifier(private val context: Context) {
 
     companion object {
         private const val CHANNEL = "nearby"
+
+        /** Of its own, so that it can be allowed to appear during Do Not Disturb. */
+        private const val SENDING_CHANNEL = "sending"
         private const val NOTIFICATION_ID = 5
         private const val SENDING_ID = 7
 
         /** The camera does not wait longer than a few minutes. */
-        private const val SENDING_MILLIS = 3 * 60_000L
+        const val SENDING_MILLIS = 3 * 60_000L
         private const val LONGEST_MILLIS = 4 * 60 * 60_000L
         const val EXTRA_CONNECT = "connect"
 

@@ -131,6 +131,11 @@
     <string name="gimbal_lost_short">Gimbal disconnected</string>
     <string name="gimbal_no_subject">Nothing to follow. Tap a subject.</string>
     <string name="gimbal_following">Following</string>
+    <string name="gimbal_follows_hand">Following your hand</string>
+    <string name="gimbal_no_hand">Show your palm to turn, or a peace sign to be followed</string>
+    <string name="gimbal_paused">Following is paused</string>
+    <string name="follow_pause">Pause following</string>
+    <string name="follow_resume">Go on following</string>
     <string name="monitor_boxes">Focus boxes</string>
     <string name="mode_dial_give_back">Give control back to camera</string>
     <string name="gimbal">DJI Ronin gimbal</string>
@@ -436,9 +441,10 @@
     <string name="gimbal_calibration_start">Start</string>
     <string name="gimbal_calibrating">Calibrating, %1$d%%</string>
     <string name="gimbal_calibrating_body">Do not touch the camera or the gimbal.</string>
-    <string name="hand_title">Raise a hand to be followed</string>
-    <string name="hand_body">Hold up an open hand next to your face for a second. The gimbal then starts following you.</string>
-    <string name="hand_seen">Hand seen. Following you.</string>
+    <string name="hand_title">Hand signs</string>
+    <string name="hand_body">Hold up your palm for a second, and the gimbal goes where your hand goes. Make a peace sign next to your face, and it follows your face and eyes, and keeps you where you are in the picture.</string>
+    <string name="hand_seen">Peace sign seen. Following you.</string>
+    <string name="hand_steers">Palm seen. Your hand turns the gimbal.</string>
     <string name="hand_unavailable">This phone cannot recognise hands.</string>
     <string name="setting_sub_mode">Kind</string>
     <string name="setting_protune">Protune</string>
@@ -787,6 +793,8 @@
     <string name="channel_nearby">Camera nearby</string>
     <string name="sending_body">Wants to send photos to this phone</string>
     <string name="sending_receive">Receive</string>
+    <string name="sending_later">Not now</string>
+    <string name="channel_sending">Photos from the camera</string>
     <string name="nearby_body">Your camera is on</string>
     <string name="nearby_gone">Your camera is off or away</string>
     <string name="nearby_import">Import new</string>
@@ -803,7 +811,7 @@
     <string name="leave_stop_now">Stop following</string>
     <string name="follow_stop">Stop following</string>
     <string name="gimbal_pair_hint">Tap to connect it, also without a camera</string>
-    <string name="hand_no_face">A hand, but no face. Look at the camera, a bit closer.</string>
+    <string name="hand_no_face">A peace sign, but no face. Look at the camera, a bit closer.</string>
     <string name="follow_centred">Stopped following, because the gimbal was centred</string>
     <string name="zoom">Zoom</string>
     <string name="zoom_millimetres">%1$d mm</string>
@@ -824,7 +832,7 @@
     <string name="settings_following">Following with a gimbal</string>
     <string name="subject_lock">Stay locked on the subject</string>
     <string name="subject_lock_body">If the subject disappears, the gimbal waits for it and does not follow something similar. Others who raise a hand are ignored. To follow something else, tap it. Turn this off if the subject is lost too often.</string>
-    <string name="tracking_network">AI (experimental)</string>
+    <string name="tracking_network">AI (beta)</string>
     <string name="tracking_network_body">A neural network on this phone. Copes better with turning, but may jump to something else.</string>
     <string name="panorama_overlap">Overlap</string>
 </resources>

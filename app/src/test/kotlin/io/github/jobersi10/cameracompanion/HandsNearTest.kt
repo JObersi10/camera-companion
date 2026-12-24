@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.FocusBox
-import io.github.jobersi10.cameracompanion.core.OpenHand
+import io.github.jobersi10.cameracompanion.core.Hand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,7 +24,7 @@ class HandsNearTest {
     @Test
     fun `a small face is looked at enlarged, and the hand ends up where it is in the whole picture`() {
         var looked: Bitmap? = null
-        val hands = handsNear(listOf(face(0.5f, 0.5f, 0.04f)), picture) { looked = it; listOf(OpenHand(0.5f, 0.5f, 0.5f, 0.25f)) }!!
+        val hands = handsNear(listOf(face(0.5f, 0.5f, 0.04f)), picture) { looked = it; listOf(Hand(0.5f, 0.5f, 0.5f, 0.25f)) }!!
         assertEquals(360, looked!!.width)
         assertTrue(looked!!.height < 300)
         val hand = hands.single()

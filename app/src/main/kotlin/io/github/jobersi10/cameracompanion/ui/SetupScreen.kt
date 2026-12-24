@@ -110,7 +110,7 @@ fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ClockCard(viewModel, isEnabled = name != null)
-            BandCard(viewModel, isEnabled = name != null)
+            BandCard(viewModel, camera?.id)
             NetworkCard(viewModel, isEnabled = name != null)
             Card(R.drawable.ic_lut, R.string.lut_title, R.string.lut_body) {
                 FilledTonalButton({ areLutsOpen = true }) { Text(stringResource(R.string.lut_open)) }
@@ -167,12 +167,13 @@ private fun ClockCard(viewModel: SetupViewModel, isEnabled: Boolean) = Card(R.dr
 }
 
 @Composable
-private fun BandCard(viewModel: SetupViewModel, isEnabled: Boolean) = Card(R.drawable.ic_wifi, R.string.band_title, R.string.band_body) {
+private fun BandCard(viewModel: SetupViewModel, cameraId: String?) = Card(R.drawable.ic_wifi, R.string.band_title, R.string.band_body) {
     val bands by viewModel.bands.collectAsStateWithLifecycle()
     val state by viewModel.band.collectAsStateWithLifecycle()
     val known = bands
+    LaunchedEffect(cameraId) { if (cameraId != null) viewModel.loadBands(isAsked = false) }
     if (known == null) {
-        FilledTonalButton(viewModel::loadBands, enabled = isEnabled && !state.isRunning) { Text(stringResource(R.string.band_check)) }
+        FilledTonalButton({ viewModel.loadBands() }, enabled = cameraId != null && !state.isRunning) { Text(stringResource(R.string.band_check)) }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WifiBand.entries.forEach { band ->

@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
@@ -147,7 +150,10 @@ private fun ZoomTile(text: String?, longText: String?, isSelected: Boolean, isCo
     Box(
         modifier.clip(MaterialTheme.shapes.medium).background(if (isSelected) colors.primary else colors.surfaceContainerHigh).clickable(role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = title; longText?.let { stateDescription = it }; this.selected = isSelected },
-    ) { TileContent(R.drawable.ic_zoom, text ?: title, if (isSelected) colors.onPrimary else colors.onSurface, isCompact) }
+    ) {
+        // In a low tile there is only room for one of the two, and millimetres need no explanation.
+        TileContent(R.drawable.ic_zoom.takeIf { !isCompact || text == null }, text ?: title, if (isSelected) colors.onPrimary else colors.onSurface, isCompact)
+    }
 }
 
 /** Icon and value on top of each other, or side by side where it has to be low. */
@@ -155,9 +161,11 @@ private fun ZoomTile(text: String?, longText: String?, isSelected: Boolean, isCo
 private fun TileContent(icon: Int?, text: String, color: Color, isCompact: Boolean) {
     val picture = @Composable { icon?.let { Icon(painterResource(it), null, Modifier.size(if (isCompact) 16.dp else 22.dp), tint = color) } }
     val value = @Composable {
-        Text(
-            text, color = color, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = if (isCompact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+        val style = if (isCompact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium
+        // A value that is cut off says nothing, so a long one becomes smaller instead.
+        BasicText(
+            text, style = style.copy(color = color, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
         )
     }
     if (isCompact) Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { picture(); value() }

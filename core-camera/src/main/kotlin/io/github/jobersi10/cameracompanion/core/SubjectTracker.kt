@@ -21,6 +21,13 @@ data class Framing(val x: Float = 0.5f, val y: Float = 0.5f)
  */
 class SubjectTracker {
     var framing = Framing()
+        set(value) {
+            if (field == value) return
+            field = value
+            // Otherwise the subject would seem to have jumped.
+            panAxis.forgetSubject()
+            tiltAxis.forgetSubject()
+        }
 
     /** The highest speed used, from 0 to 1. */
     var maxSpeed = 0.6f
@@ -35,6 +42,9 @@ class SubjectTracker {
             panAxis.patience = (1 - value) * 0.4f
             tiltAxis.patience = (1.1f - value) * 1.1f
         }
+
+    /** Keeps an eye on the subject, but lets the gimbal stand still. */
+    var isPaused = false
 
     private var position: Framing? = null
     private var lastSeenMillis = 0L
@@ -67,6 +77,7 @@ class SubjectTracker {
 
     /** How high the head of the subject is in the picture. 0 if nobody knows. */
     val headHeight get() = aim.faceHeight
+    val headWidth get() = aim.faceWidth
 
     /** How far the subject may sway without the gimbal, depending on how large the head is, and with it on the lens and the distance. */
     private fun giveRoom() {
@@ -218,6 +229,7 @@ class SubjectTracker {
     }
 
     private fun remember(nowMillis: Long) {
+        if (isPaused) speed = GimbalSpeed.Stop
         panAxis.order(speed.pan, nowMillis)
         tiltAxis.order(speed.tilt, nowMillis)
     }

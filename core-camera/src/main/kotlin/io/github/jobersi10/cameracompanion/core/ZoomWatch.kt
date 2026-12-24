@@ -4,8 +4,9 @@ package io.github.jobersi10.cameracompanion.core
  * Tells how much larger everything in the picture became, because the lens was zoomed. The longer the lens, the further
  * the same turn of the gimbal moves the picture, so whoever steers has to know at once.
  *
- * The background shows it best. Where it cannot be measured, for example because it is blurred, a head that grows
- * suddenly does. Some cameras also say the focal length, which is exact, but comes later.
+ * The background shows it best. Some cameras also say the focal length, which is exact, but comes a bit later, so what
+ * they never confirm is taken back. Only for the others, a head that grows suddenly counts when the background cannot be
+ * measured. It also grows when somebody comes close, and then the gimbal would hardly turn any more.
  */
 class ZoomWatch {
     private var focalLength: Float? = null
@@ -14,6 +15,7 @@ class ZoomWatch {
     private var said = 1f
     private val heads = ArrayDeque<Pair<Long, Float>>()
     private var measuredMillis = 0L
+    private var confirmedMillis = 0L
 
     /**
      * Returns by how much everything grew since the last call. [background] is what [BackgroundShift] measured, or null if
@@ -22,7 +24,8 @@ class ZoomWatch {
     fun next(background: Float?, head: Float, focalLength: Float?, nowMillis: Long): Float {
         var factor = background ?: 1f
         if (background != null) measuredMillis = nowMillis
-        if (background != null || head <= 0f) heads.clear()
+        val isNamed = focalLength != null && focalLength > 0f
+        if (background != null || head <= 0f || isNamed) heads.clear()
         else {
             heads.addLast(nowMillis to head)
             while (nowMillis - heads.first().first > HEAD_MILLIS) heads.removeFirst()
@@ -40,11 +43,17 @@ class ZoomWatch {
             this.focalLength = focalLength
             said = 1f
         }
+        if (!isNamed || said in 0.95f..1.05f) confirmedMillis = nowMillis
+        else if (nowMillis - confirmedMillis > CONFIRM_MILLIS) {
+            factor /= said
+            said = 1f
+        }
         return factor.coerceIn(0.1f, 10f)
     }
 
     private companion object {
         const val HEAD_MILLIS = 1_200L
+        const val CONFIRM_MILLIS = 2_500L
         const val UNSEEN_MILLIS = 300L
         const val SUDDEN_GROWTH = 1.35f
     }

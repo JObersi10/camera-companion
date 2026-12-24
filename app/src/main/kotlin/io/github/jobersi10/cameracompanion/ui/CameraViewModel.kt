@@ -2,7 +2,11 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -24,6 +28,8 @@ import io.github.jobersi10.cameracompanion.VolumeKeys
 import io.github.jobersi10.cameracompanion.WAVE_HEIGHT
 import io.github.jobersi10.cameracompanion.WAVE_WIDTH
 import io.github.jobersi10.cameracompanion.analyzeFrame
+import io.github.jobersi10.cameracompanion.core.BackgroundShift
+import io.github.jobersi10.cameracompanion.core.Body
 import io.github.jobersi10.cameracompanion.core.BoxKind
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraException
@@ -38,9 +44,11 @@ import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalState
+import io.github.jobersi10.cameracompanion.core.Hand
+import io.github.jobersi10.cameracompanion.core.HandSign
+import io.github.jobersi10.cameracompanion.core.HandSigns
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
-import io.github.jobersi10.cameracompanion.core.OpenHand
-import io.github.jobersi10.cameracompanion.core.RaisedHand
+import io.github.jobersi10.cameracompanion.core.People
 import io.github.jobersi10.cameracompanion.core.RecentreWatch
 import io.github.jobersi10.cameracompanion.core.SeriesEnd
 import io.github.jobersi10.cameracompanion.core.SeriesPlan
@@ -48,14 +56,11 @@ import io.github.jobersi10.cameracompanion.core.SeriesProgress
 import io.github.jobersi10.cameracompanion.core.SeriesRunner
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
-import io.github.jobersi10.cameracompanion.core.BackgroundShift
-import io.github.jobersi10.cameracompanion.core.ZoomWatch
-import io.github.jobersi10.cameracompanion.core.Body
-import io.github.jobersi10.cameracompanion.core.People
 import io.github.jobersi10.cameracompanion.core.SubjectTracker
 import io.github.jobersi10.cameracompanion.core.TrackingPicture
 import io.github.jobersi10.cameracompanion.core.VisualTracker
 import io.github.jobersi10.cameracompanion.core.Waypoint
+import io.github.jobersi10.cameracompanion.core.ZoomWatch
 import io.github.jobersi10.cameracompanion.core.colorGroup
 import io.github.jobersi10.cameracompanion.core.panorama
 import io.github.jobersi10.cameracompanion.core.secondsFor
@@ -64,6 +69,7 @@ import io.github.jobersi10.cameracompanion.handsNear
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -82,25 +88,25 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class SearchState(val cameras: List<CameraDevice> = emptyList(), val failure: CameraFailure? = null)
 
@@ -135,6 +141,10 @@ data class TrackingState(
     val source: TrackingSource = TrackingSource.Phone,
     val turn: Turn = Turn(0),
     val subject: FocusBox? = null,
+    /** The subject is still watched and focused on, but the gimbal stands still. */
+    val isPaused: Boolean = false,
+    /** The gimbal goes where a hand goes, instead of following somebody. */
+    val followsHand: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -224,6 +234,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun searchAgain() = searchRequests.update { it + 1 }
     fun connect(device: CameraDevice) = repository.connect(device)
+
+    /** Wants to send photos, and waits for an answer. */
+    val sendingCamera = repository.background.sending
+    fun answerSending(isWanted: Boolean) = repository.background.answerSending(isWanted)
     fun disconnect() = repository.disconnect()
     fun forget(camera: CameraDevice) = repository.forget(camera)
 
@@ -413,6 +427,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun focusAt(x: Float, y: Float) {
         val state = mutableTracking.value
         if (state.isOn) {
+            mutableTracking.update { it.copy(followsHand = false) }
+            // Whoever set up the picture with a hand wants to stay where they are in it.
+            composingSince = if (state.followsHand) SystemClock.elapsedRealtime() else 0L
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
             newChoice = Offset(x, y)
         }
@@ -588,7 +605,36 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         gimbal.disconnect()
     }
 
-    fun setFraming(framing: Framing) = mutableTracking.update { it.copy(framing = framing) }
+    fun setFraming(framing: Framing) {
+        framingBefore = null
+        composingSince = 0L
+        mutableTracking.update { it.copy(framing = framing) }
+    }
+
+    /** Since when the gimbal stands still to see where in the picture the subject is, which then stays its place. 0 if it does not. */
+    @Volatile
+    private var composingSince = 0L
+
+    /** The place that was chosen in the menu, which returns when following ends. */
+    private var framingBefore: Framing? = null
+
+    /** Call it with every picture. The picture is late, so the place only counts once everything stood still for a moment. */
+    private fun compose(now: Long) {
+        val since = composingSince
+        if (since == 0L) return
+        val (place, isSure) = synchronized(tracker) { tracker.aimedAt.takeIf { tracker.subject != null } to (tracker.headHeight > 0f && tracker.isSettled(now)) }
+        if (place == null) {
+            if (now - since > COMPOSE_GIVE_UP_MILLIS) composingSince = 0L
+            return
+        }
+        if (!isSure && now - since < COMPOSE_MILLIS) return
+        if (framingBefore == null) framingBefore = mutableTracking.value.framing
+        // At the very edge, the slightest step would lose them.
+        val framing = Framing(place.x.coerceIn(0.15f, 0.85f), place.y.coerceIn(0.15f, 0.8f))
+        mutableTracking.update { it.copy(framing = framing) }
+        composingSince = 0L
+        Log.i("Follow", "They stay at ${(framing.x * 100).toInt()} ${(framing.y * 100).toInt()} % of the picture")
+    }
     fun setTrackingSpeed(speed: TrackingSpeed) = mutableTracking.update { it.copy(speed = speed) }
 
     fun setTrackingSource(source: TrackingSource) {
@@ -612,8 +658,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mustStopLooking = true
         lastSubjectMillis = 0L
         mustFocus = false
+        composingSince = 0L
         synchronized(tracker) { tracker.reset() }
-        mutableTracking.update { it.copy(subject = null) }
+        mutableTracking.update { it.copy(subject = null, followsHand = false) }
+    }
+
+    fun setFollowingPaused(isPaused: Boolean) {
+        mutableTracking.update { it.copy(isPaused = isPaused) }
+        synchronized(followingGimbal) { gimbal.move(0f, 0f) }
     }
 
     /** While tracking, a tap should make the camera itself hold on to the subject. */
@@ -621,7 +673,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (isOn == mutableTracking.value.isOn) return
         forgetSubject()
         if (isOn) route?.cancel()
-        mutableTracking.update { it.copy(isOn = isOn) }
+        mutableTracking.update { it.copy(isOn = isOn, isPaused = false, framing = framingBefore ?: it.framing) }
+        framingBefore = null
+        wantedSince = 0L
         // A picture that is still being looked at must not push the gimbal once more after this.
         synchronized(followingGimbal) { gimbal.move(0f, 0f) }
         // A lighter picture arrives sooner, and tracking does not need the detail.
@@ -647,45 +701,99 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private val handFinder by lazy { repository.createHandFinder() }
-    private val raisedHand = RaisedHand()
+    private val handSigns = HandSigns()
     private var lookingForHands: Job? = null
     private var lastHandLookMillis = 0L
+
+    /** Where the hand that steers was seen last, in the picture as the camera sends it, and how far the background had moved by then. */
+    private class SteeringHand(val millis: Long, val box: FocusBox, val roomX: Float, val roomY: Float)
+
+    @Volatile
+    private var steeringHand: SteeringHand? = null
+
+    /** Where that hand is by now, because the gimbal turned since. Null if it is gone, and then the gimbal stays where it is. */
+    private fun handNow(now: Long) = steeringHand?.takeIf { now - it.millis < HAND_GONE_MILLIS }?.run {
+        box.copy(centerX = box.centerX + backgroundShift.x - roomX, centerY = box.centerY + backgroundShift.y - roomY)
+    }
+
+    /** The head of whoever is followed, the way the picture is shown. */
+    private fun followedHead(): FocusBox? = synchronized(tracker) {
+        val eyes = tracker.aimedAt?.takeIf { tracker.headHeight > 0f } ?: return null
+        FocusBox(BoxKind.Face, false, eyes.x, eyes.y + tracker.headHeight * 0.125f, tracker.headWidth, tracker.headHeight)
+    }
 
     /** Looks for hands now and then beside the live view, so that neither the picture nor the gimbal waits for it. */
     private fun watchForHand(boxes: List<FocusBox>, picture: Bitmap) {
         val now = SystemClock.elapsedRealtime()
+        if (!isRaisedHandOn.value || lookingForHands?.isActive == true) return
+        val state = mutableTracking.value
+        val isFollowing = state.run { isOn && !followsHand && !isPaused && subject != null }
         // Somebody else who raises a hand must not take the gimbal away.
-        if (mutableTracking.value.run { isOn && subject != null } && isSubjectLocked.value) return
-        if (!isRaisedHandOn.value || lookingForHands?.isActive == true || now - lastHandLookMillis < HAND_INTERVAL_MILLIS) return
+        val followed = if (isFollowing && isSubjectLocked.value) followedHead() ?: return else null
+        if (now - lastHandLookMillis < if (state.followsHand) HAND_STEERING_MILLIS else if (isFollowing) HAND_FOLLOWING_MILLIS else HAND_INTERVAL_MILLIS) return
         lastHandLookMillis = now
+        val roomX = backgroundShift.x
+        val roomY = backgroundShift.y
+        val last = if (state.followsHand) handNow(now)?.let(state.turn::toShown) else null
         lookingForHands = viewModelScope.launch(Dispatchers.Default) {
-            val turn = mutableTracking.value.turn
+            val turn = state.turn
             // Hands and faces are only recognised the right way up.
             val upright = handContrast.of(picture.upright(turn))
-            val cameraFaces = boxes.filter { it.kind == BoxKind.Face && it.height > 0 }.map(turn::toShown)
-            // Whoever is seen from head to shoulders is found much more reliably than a face alone.
-            val heads = if (cameraFaces.isNotEmpty()) emptyList() else if (mutableTracking.value.isOn) freshBodies()?.map { turn.toShown(it.head) }.orEmpty() else findBodies(upright)?.map { it.head }.orEmpty()
-            // The phone misses a face now and then, although nobody moved.
-            val faces = cameraFaces.ifEmpty { heads }.ifEmpty { faceFinder.find(upright) }.also { if (it.isNotEmpty()) lastFaces = now to it }
-                .ifEmpty { lastFaces?.takeIf { now - it.first < FACE_MEMORY_MILLIS }?.second.orEmpty() }
-            val hands = if (faces.isEmpty()) handFinder(upright) else handsNear(faces, upright, handFinder)
+            var faces = if (last != null) emptyList() else listOfNotNull(followed).ifEmpty { facesForHands(boxes, upright, turn, now) }
+            // Around the hand that steers, or else around the faces.
+            val near = if (last != null) listOf(last.copy(width = last.width * 0.7f, height = last.height * 0.7f)) else faces
+            val hands = if (near.isEmpty()) handFinder(upright) else handsNear(near, upright, handFinder)
             if (hands == null) {
                 setRaisedHand(false)
                 messageQueue.send(R.string.hand_unavailable)
                 return@launch
             }
-            val seen = "${faces.size} faces from the ${if (cameraFaces.isNotEmpty()) "camera" else if (heads.isNotEmpty()) "phone, by the shoulders" else "phone"}, ${hands.size} open hands"
+            if (last != null && hands.any { it.sign == HandSign.Peace }) faces = facesForHands(boxes, upright, turn, now)
+            val seen = "${faces.size} faces, ${hands.joinToString { it.sign.name }.ifEmpty { "no" }} hands"
             if (seen != lastHandsSeen) Log.i("Hands", seen)
             lastHandsSeen = seen
-            // Without a face there is nobody to follow. Saying so beats doing nothing.
-            if (hands.isNotEmpty()) handsAlone = if (faces.isEmpty()) handsAlone + 1 else 0
+            // The gimbal stops at once, so that the picture stays as it is.
+            if (hands.any { it.sign == HandSign.Peace }) steeringHand = null
+            else if (state.followsHand) {
+                // While it moves, the sign is often not clear. Nobody else's hand is that near.
+                hands.filter { it.sign == HandSign.Palm || last != null && it.sign == HandSign.Other }.minByOrNull { hand -> hand.box.let { if (last == null) -it.height else hypot(it.centerX - last.centerX, it.centerY - last.centerY) } }
+                    ?.let { steeringHand = SteeringHand(now, it.box.inPicture(turn), roomX, roomY) }
+            }
+            // A peace sign without a face leaves nobody to follow. Saying so beats doing nothing.
+            if (hands.any { it.sign == HandSign.Peace }) handsAlone = if (faces.isEmpty()) handsAlone + 1 else 0
             if (handsAlone >= HANDS_ALONE && now - lastHandHintMillis > HAND_HINT_MILLIS) {
                 lastHandHintMillis = now
                 messageQueue.send(R.string.hand_no_face)
             }
-            val face = raisedHand.update(hands, faces, now) ?: return@launch
-            withContext(Dispatchers.Main) { followFace(turn.toPicture(Offset(face.centerX, face.centerY))) }
+            // Somebody asked before, but nobody was to be seen.
+            if (wantedSince != 0L && now - wantedSince > WANTED_MILLIS) wantedSince = 0L
+            val late = if (wantedSince != 0L) faces.maxByOrNull { it.height }?.let(HandSigns.Wish::Follow) else null
+            val wish = handSigns.update(hands, faces, now) ?: late ?: return@launch
+            withContext(Dispatchers.Main) {
+                when (wish) {
+                    is HandSigns.Wish.Steer -> if (!mutableTracking.value.followsHand || wantedSince != 0L) followHand(SteeringHand(now, wish.hand.box.inPicture(turn), roomX, roomY))
+                    // Whoever is followed already need not ask.
+                    is HandSigns.Wish.Follow -> {
+                        val face = wish.face
+                        wantedSince = if (face == null && followed == null) now else 0L
+                        if (face != null && followed == null) followFace(turn.toPicture(Offset(face.centerX, face.centerY)))
+                    }
+                }
+            }
         }
+    }
+
+    /** When somebody asked to be followed while no face was to be seen. 0 if nobody waits. */
+    @Volatile
+    private var wantedSince = 0L
+
+    private fun facesForHands(boxes: List<FocusBox>, upright: Bitmap, turn: Turn, now: Long): List<FocusBox> {
+        val cameraFaces = boxes.filter { it.kind == BoxKind.Face && it.height > 0 }.map(turn::toShown)
+        // Whoever is seen from head to shoulders is found much more reliably than a face alone.
+        return cameraFaces.ifEmpty { freshBodies()?.map { turn.toShown(it.head) }.orEmpty() }.ifEmpty { findBodies(upright)?.map { it.head }.orEmpty() }
+            .ifEmpty { faceFinder.find(upright) }.ifEmpty { bodiesFromFurther(upright)?.map { it.head }.orEmpty() }.also { if (it.isNotEmpty()) lastFaces = now to it }
+            // The phone misses a face now and then, although nobody moved.
+            .ifEmpty { lastFaces?.takeIf { now - it.first < FACE_MEMORY_MILLIS }?.second.orEmpty() }
     }
 
     private val faceFinder = FaceFinder()
@@ -697,10 +805,24 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var lastFaces: Pair<Long, List<FocusBox>>? = null
     private var lastHandHintMillis = -HAND_HINT_MILLIS
 
+    // A gimbal that sleeps was put to sleep on purpose.
+    private val canTurn get() = gimbalState.value == GimbalState.Ready && !gimbalReport.value.isAsleep
+
+    /** The gimbal goes where the hand goes, until a peace sign, a tap or a button ends it. */
+    private fun followHand(hand: SteeringHand) {
+        if (!canTurn) return
+        setTracking(true)
+        forgetSubject()
+        wantedSince = 0L
+        steeringHand = hand
+        mutableTracking.update { it.copy(followsHand = true, isPaused = false) }
+        messageQueue.trySend(R.string.hand_steers)
+    }
+
     /** [face] is a place in the picture as the camera sends it. */
     private fun followFace(face: Offset) {
-        // A gimbal that sleeps was put to sleep on purpose.
-        if (gimbalState.value == GimbalState.Ready && !gimbalReport.value.isAsleep) setTracking(true)
+        if (canTurn) setTracking(true)
+        mutableTracking.update { it.copy(isPaused = false) }
         focusAt(face.x, face.y)
         messageQueue.trySend(R.string.hand_seen)
     }
@@ -719,34 +841,39 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val zoomed = zoomWatch.next(measuredZoom, synchronized(tracker) { tracker.headHeight }, status.value.run { focalLength?.times(zoomScale ?: 1f) }, now)
         if (zoomed != 1f) synchronized(tracker) { tracker.onZoom(zoomed) }
         zoomedSinceLog *= zoomed
-        val inPicture = if (state.source == TrackingSource.Camera) null else look(withFaces, picture, small, state.source == TrackingSource.Network)
+        val inPicture = if (state.followsHand) handNow(now) else if (state.source == TrackingSource.Camera) null else look(withFaces, picture, small, state.source == TrackingSource.Network)
         lastInPicture = inPicture ?: lastInPicture
-        watchPeople(picture, state.turn, inPicture, now)
+        if (!state.followsHand) watchPeople(picture, state.turn, inPicture, now)
         val seen = inPicture?.let(state.turn::toShown)
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
+            // A hand that is gone is not searched. The gimbal stays where it was left.
+            tracker.isPaused = state.isPaused || state.followsHand && seen == null || composingSince != 0L
             tracker.maxSpeed = state.speed.limit
             tracker.vigour = state.speed.vigour
             val moved = state.turn.toShown(0.5f + backgroundShift.x, 0.5f + backgroundShift.y)
-            tracker.onBackground(Framing(moved.x, moved.y).takeIf { isMeasured }, now)
-            if (foundFaces.first != usedFacesMillis) {
+            tracker.onBackground(Framing(moved.x, moved.y).takeIf { isMeasured && !state.isPaused }, now)
+            if (foundFaces.first != usedFacesMillis && !state.followsHand) {
                 usedFacesMillis = foundFaces.first
                 // Measured from where the subject was in that same picture, so that moving meanwhile does not matter.
                 tracker.onFaces(foundFaces.second, now, foundPeople?.takeIf { it.millis == foundFaces.first }?.subject?.let(state.turn::toShown))
             }
-            val speed = if (state.source != TrackingSource.Camera) tracker.follow(seen, now)
+            val speed = if (state.followsHand || state.source != TrackingSource.Camera) tracker.follow(seen, now)
             else tracker.update(boxes.map(state.turn::toShown), now)
             speed to tracker.subject
         }
-        keepFocus(boxes, inPicture, now)
+        if (!state.followsHand) compose(now)
+        if (!state.followsHand) keepFocus(boxes, inPicture, now) else if (inPicture != null) lastSubjectMillis = now
         synchronized(followingGimbal) {
-            if (!mutableTracking.value.isOn) return
-            gimbal.move(speed.pan, speed.tilt)
+            val latest = mutableTracking.value
+            if (!latest.isOn) return
+            // While it is paused, the gimbal may be turned by hand.
+            if (!latest.isPaused) gimbal.move(speed.pan, speed.tilt)
         }
         synchronized(recentreWatch) { recentreWatch.steer(speed) }
         // The frame would otherwise stay where somebody was, although they are not there any more.
-        val shown = subject.takeIf { state.source == TrackingSource.Camera || now - lastSubjectMillis < SHOWN_MILLIS }
-        val eyes = if (shown != null && visualTracker.isPerson && state.source == TrackingSource.Phone) synchronized(tracker) { tracker.aimedAt } else null
+        val shown = subject.takeIf { state.source == TrackingSource.Camera && !state.followsHand || now - lastSubjectMillis < SHOWN_MILLIS }
+        val eyes = if (shown != null && !state.followsHand && visualTracker.isPerson && state.source == TrackingSource.Phone) synchronized(tracker) { tracker.aimedAt } else null
         mutableTracking.update { it.copy(subject = shown, eyes = eyes) }
         followedFrames++
         // Enough to replay it in the simulator.
@@ -754,10 +881,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}, ${if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, $closeUpsSeen close up,${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
             zoomedSinceLog = 1f
             lastFollowLogMillis = now
             followedFrames = 0
+            closeUpsSeen = 0
         }
     }
 
@@ -804,7 +932,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val roomY = backgroundShift.y
         lookingForFaces = viewModelScope.launch(Dispatchers.Default) {
             val upright = faceContrast.of(picture.upright(turn))
-            val bodies = findBodies(upright)?.ifEmpty { facesCloseUp(upright, subject?.let(turn::toShown)) }
+            val shown = subject?.let(turn::toShown)
+            val isClose = visualTracker.isPerson && synchronized(tracker) { tracker.headHeight } > CLOSE_UP
+            // Whoever fills the picture is found sooner in a smaller one.
+            val bodies = if (isClose) bodiesCloseUp(upright, shown)?.ifEmpty { findBodies(upright) } else findBodies(upright)?.ifEmpty { bodiesCloseUp(upright, shown) }
             peopleMillis = SystemClock.elapsedRealtime() - now
             if (bodies != null) foundPeople = FoundPeople(now, bodies.map { Body(it.head.inPicture(turn), it.chest.inPicture(turn)) }, subject, roomX, roomY)
             // Phones that cannot find people may still find faces.
@@ -816,13 +947,32 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Following and watching for a hand both look for people, but the network does one picture at a time. */
     private fun findBodies(upright: Bitmap) = synchronized(lazyBodyFinder) { bodyFinder.find(upright) }
 
-    /** Very close, nobody can tell a body, but the face is plain to see. Small ones could be on a poster. */
-    private fun facesCloseUp(upright: Bitmap, subject: FocusBox?): List<Body> {
+    /**
+     * The network expects to see whole people. A face that fills the picture is only recognised as if from further away,
+     * with room around it. If that does not help either, the face alone has to do. Small ones could be on a poster.
+     */
+    private fun bodiesCloseUp(upright: Bitmap, subject: FocusBox?): List<Body>? {
         if (!visualTracker.isPerson) return emptyList()
-        return followedFaces.find(upright).filter {
-            it.height > CLOSE_UP && (subject == null || abs(it.centerX - subject.centerX) < subject.width / 2 && abs(it.centerY - subject.centerY) < subject.height * 0.7f)
-        }.map(Body::ofFace)
+        fun FocusBox.isTheirs() = height > CLOSE_UP && (subject == null || abs(centerX - subject.centerX) < subject.width / 2 && abs(centerY - subject.centerY) < subject.height * 0.7f)
+        val found = bodiesFromFurther(upright) ?: return null
+        return found.filter { it.head.isTheirs() }.also { if (it.isNotEmpty()) closeUpsSeen++ }
+            .ifEmpty { followedFaces.find(upright).filter { it.isTheirs() }.map(Body::ofFace) }
     }
+
+    /** Everybody in the picture, looked for as if it was taken from twice as far away. */
+    private fun bodiesFromFurther(upright: Bitmap): List<Body>? {
+        fun FocusBox.enlarged() = copy(centerX = (centerX - 0.25f) * 2, centerY = (centerY - 0.25f) * 2, width = width * 2, height = height * 2)
+        val further = Bitmap.createBitmap(upright.width, upright.height, Bitmap.Config.ARGB_8888)
+        Canvas(further).apply {
+            drawColor(Color.GRAY)
+            drawBitmap(upright, null, RectF(width * 0.25f, height * 0.25f, width * 0.75f, height * 0.75f), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        return findBodies(further)?.map { Body(it.head.enlarged(), it.chest.enlarged()) }
+    }
+
+    /** For the log. */
+    @Volatile
+    private var closeUpsSeen = 0
 
     /** Where everybody is by now, because the gimbal turned while they were looked for. Null if nobody looked. */
     private fun freshBodies(): List<Body>? {
@@ -1031,6 +1181,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             tracking.map { it.isOn }.distinctUntilChanged().collectLatest { isOn ->
                 synchronized(recentreWatch) { recentreWatch.reset() }
                 if (isOn) gimbal.report.map { it.angles }.filterNotNull().distinctUntilChanged().collect { angles ->
+                    if (tracking.value.isPaused) return@collect synchronized(recentreWatch) { recentreWatch.reset() }
                     if (!synchronized(recentreWatch) { recentreWatch.update(angles, SystemClock.elapsedRealtime()) }) return@collect
                     Log.i("Follow", "The gimbal was centred")
                     setTracking(false)
@@ -1109,6 +1260,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** About ten pictures a second. */
         const val SAVING_MILLIS = 95L
         const val HAND_INTERVAL_MILLIS = 250L
+
+        /** Finding people needs the phone more while somebody is followed. */
+        const val HAND_FOLLOWING_MILLIS = 400L
+        const val HAND_STEERING_MILLIS = 60L
+        const val HAND_GONE_MILLIS = 700L
+
+        /** For how long somebody is looked for after a peace sign. */
+        const val WANTED_MILLIS = 5_000L
+        const val COMPOSE_MILLIS = 2_000L
+        const val COMPOSE_GIVE_UP_MILLIS = 5_000L
         const val HANDS_ALONE = 4
         const val HAND_HINT_MILLIS = 10_000L
         const val FACE_MEMORY_MILLIS = 1_000L

@@ -45,7 +45,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Gimbal
 
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
-- ✅ Following starts by raising a hand
+- 🔄 Hand signs: a palm steers the gimbal, a peace sign starts following
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - 🔄 Following with a neural network, as an experiment to choose
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and hardly late. Only an idea
@@ -75,4 +75,5 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Android 10 and 11
 - 🔄 Ready for translations. See [how to translate](docs/translating.md)
 - ⬜ Tablets
+- ⬜ A small app for Wear OS watches that works through the phone: shutter, recording, notes on takes, ISO and other settings, starting an import. Only an idea
 - ⬜ A page in an app store
