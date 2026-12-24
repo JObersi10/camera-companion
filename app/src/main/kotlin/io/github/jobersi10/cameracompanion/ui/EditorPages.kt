@@ -79,6 +79,8 @@ import io.github.jobersi10.cameracompanion.edit.HUES
 import io.github.jobersi10.cameracompanion.edit.HueChange
 import io.github.jobersi10.cameracompanion.edit.PartFinder
 import io.github.jobersi10.cameracompanion.edit.Tone
+import io.github.jobersi10.cameracompanion.edit.matchLook
+import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -109,6 +111,14 @@ fun EditSlider(
     }
 }
 
+private const val MATCH_SIZE = 640
+
+private fun Bitmap.smallPixels(size: Int): IntArray {
+    val scale = minOf(1f, size / maxOf(width, height).toFloat())
+    val small = Bitmap.createScaledBitmap(this, maxOf(1, (width * scale).toInt()), maxOf(1, (height * scale).toInt()), true)
+    return IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
+}
+
 /** What most photos need, one tap each: automatic changes, the subject and the sky, and looks to choose from. */
 @Composable
 fun QuickPage(photo: Bitmap, state: EditorState, store: EditStore, tools: PartTools, finder: PartFinder, onPickThing: () -> Unit) {
@@ -117,6 +127,14 @@ fun QuickPage(photo: Bitmap, state: EditorState, store: EditStore, tools: PartTo
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Button({ scope.launch { val better = withContext(Dispatchers.Default) { oneTap(photo, state.edits) }; state.offer(R.string.edit_auto, better) } }) { Text(stringResource(R.string.edit_auto)) }
         FilledTonalButton(onPickThing) { Text(stringResource(R.string.part_select)) }
+        val picker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+            if (uri != null) scope.launch {
+                val wanted = PhotoDecoder.decode(context, uri, MATCH_SIZE)
+                if (wanted == null) Toast.makeText(context, R.string.edit_match_failed, Toast.LENGTH_LONG).show()
+                else state.offer(R.string.edit_match, state.edits.withLookOf(withContext(Dispatchers.Default) { matchLook(photo.smallPixels(MATCH_SIZE), wanted.smallPixels(MATCH_SIZE)) }))
+            }
+        }
+        FilledTonalButton({ picker.launch(arrayOf("image/*", "application/octet-stream")) }) { Text(stringResource(R.string.edit_match)) }
         listOf(AutoPart.Subject to R.string.quick_subject, AutoPart.Sky to R.string.quick_sky, AutoPart.Background to R.string.part_blur_background).forEach { (part, title) ->
             FilledTonalButton({ scope.launch { tools.improve(context, part, state, photo, finder) } }, enabled = !tools.isWorking) { Text(stringResource(title)) }
         }

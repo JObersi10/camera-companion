@@ -22,6 +22,12 @@ import io.github.jobersi10.cameracompanion.FaceFinder
 import io.github.jobersi10.cameracompanion.LeaveMode
 import io.github.jobersi10.cameracompanion.MonitorOptions
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.RemoteAction
+import io.github.jobersi10.cameracompanion.RemoteKeys
+import io.github.jobersi10.cameracompanion.Signal
+import io.github.jobersi10.cameracompanion.outlinesOf
+import io.github.jobersi10.cameracompanion.stepped
+import io.github.jobersi10.cameracompanion.core.takes.MarkerKind
 import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.VECTOR_SIZE
 import io.github.jobersi10.cameracompanion.VolumeKeys
@@ -126,8 +132,8 @@ enum class SeriesKind { TimeLapse, Panorama }
 /** A running time lapse or panorama. [progress] is null while the gimbal turns to the first place. */
 data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val secondsPerPhoto: Float)
 
-/** Who finds the subject: the camera with its autofocus, this phone by its looks, or a neural network on this phone, which is an experiment. */
-enum class TrackingSource { Camera, Phone, Network }
+/** Who finds the subject: the camera with its autofocus, or this phone by its looks. */
+enum class TrackingSource { Camera, Phone }
 
 /** Slow is for smooth pictures, fast for a subject that moves a lot. */
 enum class TrackingSpeed(val limit: Float, val vigour: Float) { Slow(0.35f, 0.3f), Normal(0.5f, 0.44f), Fast(1f, 1f) }
@@ -358,7 +364,22 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableIsLocked.value = isLocked
     }
 
-    val overlay = repository.overlay.picture
+    val overlay = combine(repository.overlay.picture, monitor.map { it.overlayEdges && !it.greenScreen }.distinctUntilChanged()) { picture, isOutlined -> picture to isOutlined }
+        .mapLatest { (picture, isOutlined) -> if (picture != null && isOutlined) outlinesOf(picture) else picture }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The last picture of the live view, and how it has to be turned. */
+    @Volatile
+    private var lastPicture: Pair<Bitmap, Turn>? = null
+
+    /** Lays what the camera sees right now over the live view, to match it with the next shot. */
+    fun keepOnionSkin() {
+        val (picture, turn) = lastPicture ?: return messageQueue.trySend(R.string.onion_nothing).let { }
+        viewModelScope.launch {
+            repository.overlay.set(withContext(Dispatchers.Default) { picture.upright(turn) })
+            if (monitor.value.overlay == 0f) setMonitor(monitor.value.copy(overlay = 0.4f))
+        }
+    }
     fun setOverlay(uri: Uri) {
         viewModelScope.launch {
             if (!repository.overlay.set(uri)) messageQueue.send(R.string.overlay_failed)
@@ -368,6 +389,80 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun clearOverlay() {
         viewModelScope.launch { repository.overlay.clear() }
         setMonitor(monitor.value.copy(overlay = 0f, greenScreen = false))
+    }
+
+    private val isSoundOn = repository.preferences.isSoundOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val isVibrationOn = repository.preferences.isVibrationOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val feedbackOptions = combine(isSoundOn, isVibrationOn) { sound, vibration -> sound to vibration }.stateIn(viewModelScope, SharingStarted.Eagerly, false to false)
+    fun setSound(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setSound(isOn) }
+    }
+    fun setVibration(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setVibration(isOn) }
+    }
+    private val feedback by lazy { repository.createFeedback(viewModelScope, { isSoundOn.value }, { isVibrationOn.value }) }
+
+    /** The camera's microphone would hear the beeps, and so would the phone's while it records. */
+    private fun signal(signal: Signal) = feedback.give(signal, isQuiet = status.value.isRecording || repository.recorder.since.value != null)
+
+    val remoteKeys = repository.preferences.remoteKeys.stateIn(viewModelScope, SharingStarted.Eagerly, RemoteKeys.usual)
+    fun setRemoteKeys(keys: RemoteKeys) {
+        viewModelScope.launch { repository.preferences.setRemoteKeys(keys) }
+    }
+
+    /** The name of the set of buttons that was just switched to. */
+    private val mutableKeySet = MutableStateFlow<Int?>(null)
+    val shownKeySet = mutableKeySet.asStateFlow()
+
+    /** A button of a controller or a pedal. [isDown] is false when it is let go. */
+    fun press(action: RemoteAction, isDown: Boolean) {
+        val turn = when (action) {
+            RemoteAction.Left -> -KEY_SPEED to 0f
+            RemoteAction.Right -> KEY_SPEED to 0f
+            RemoteAction.Up -> 0f to KEY_SPEED
+            RemoteAction.Down -> 0f to -KEY_SPEED
+            else -> null
+        }
+        when {
+            turn != null -> if (isDown) steerGimbal(turn.first, turn.second) else steerGimbal(0f, 0f)
+            action == RemoteAction.Shutter -> if (isDown) pressShutter() else releaseShutter()
+            action == RemoteAction.ZoomIn -> zoom(if (isDown) 1 else 0)
+            action == RemoteAction.ZoomOut -> zoom(if (isDown) -1 else 0)
+            !isDown -> Unit
+            action.step != null -> {
+                val (kind, isUp) = action.step
+                val option = status.value.settings.firstOrNull { it.kind == kind }?.stepped(isUp)
+                signal(if (option == null) Signal.Refused else Signal.Step)
+                if (option != null) change(kind, option)
+            }
+            else -> when (action) {
+                RemoteAction.Record -> setRecording(!status.value.isRecording)
+                RemoteAction.Follow -> toggleFollowing()
+                RemoteAction.Pause -> if (mutableTracking.value.isOn) setFollowingPaused(!mutableTracking.value.isPaused)
+                RemoteAction.Center -> centerGimbal()
+                RemoteAction.Good -> mark(MarkerKind.Good)
+                RemoteAction.Bad -> mark(MarkerKind.Bad)
+                RemoteAction.Favourite -> mark(MarkerKind.Favourite)
+                RemoteAction.OnionSkin -> keepOnionSkin().also { signal(Signal.Step) }
+                RemoteAction.Peaking -> setMonitor(monitor.value.run { copy(peaking = !peaking) })
+                RemoteAction.Grid -> setMonitor(monitor.value.run { copy(grid = !grid) })
+                RemoteAction.NextSet -> {
+                    val next = remoteKeys.value.next()
+                    setRemoteKeys(next)
+                    signal(Signal.Step)
+                    mutableKeySet.value = RemoteKeys.titles[next.current]
+                    viewModelScope.launch {
+                        delay(1_500)
+                        mutableKeySet.compareAndSet(RemoteKeys.titles[next.current], null)
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun mark(kind: MarkerKind) {
+        signal(if (repository.takes.mark(kind) == null) Signal.Refused else Signal.Step)
     }
 
     val volumeKeys = repository.preferences.volumeKeys.stateIn(viewModelScope, SharingStarted.Eagerly, VolumeKeys.Shutter)
@@ -410,7 +505,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val message = when (shoot()) {
+                val result = shoot()
+                if (result == CaptureResult.Captured) {
+                    signal(Signal.Photo)
+                    if (monitor.value.overlayFollows) keepOnionSkin()
+                } else if (result != CaptureResult.Cancelled) signal(Signal.Refused)
+                val message = when (result) {
                     CaptureResult.Cancelled -> return@launch
                     CaptureResult.Captured -> R.string.captured
                     CaptureResult.NotSaved -> R.string.capture_not_saved
@@ -674,9 +774,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     @Volatile
     private var mustStopLooking = false
     private val visualTracker = VisualTracker()
-    private val subjectFinder by lazy { repository.createSubjectFinder() }
-    private val contrast = Contrast()
-    private var isNetworkOn = false
 
     private fun forgetSubject() {
         newChoice = null
@@ -932,7 +1029,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val zoomed = zoomWatch.next(measuredZoom, headHeight, status.value.run { this.focalLength?.times(zoomScale ?: 1f) }, now)
         if (zoomed != 1f) synchronized(tracker) { tracker.onZoom(zoomed) }
         zoomedSinceLog *= zoomed
-        val inPicture = if (state.followsHand) handNow(now) else if (state.source == TrackingSource.Camera) null else look(withFaces, picture, small, state.source == TrackingSource.Network)
+        val inPicture = if (state.followsHand) handNow(now) else if (state.source == TrackingSource.Camera) null else look(withFaces, small)
         lastInPicture = inPicture ?: lastInPicture
         if (!state.followsHand) watchPeople(picture, state.turn, inPicture, now)
         val seen = inPicture?.let(state.turn::toShown)
@@ -1162,19 +1259,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     /** Finds the chosen subject by its looks, in the picture as the camera sends it. */
-    private fun look(boxes: List<FocusBox>, picture: Bitmap, small: TrackingPicture, withNetwork: Boolean): FocusBox? {
+    private fun look(boxes: List<FocusBox>, small: TrackingPicture): FocusBox? {
         if (mustStopLooking) {
             mustStopLooking = false
-            isNetworkOn = false
             visualTracker.stop()
         }
         val choice = newChoice
-        if (choice == null && !visualTracker.isActive && !isNetworkOn) return null
-        if (choice == null && isNetworkOn) {
-            // Unsure means that the subject is hidden or gone. It looks on around the place where it was.
-            val seen = subjectFinder.find(contrast.of(picture))
-            return seen?.takeIf { it.certainty > if (isSubjectLocked.value) NETWORK_LOCKED else NETWORK_SURE }?.box
-        }
+        if (choice == null && !visualTracker.isActive) return null
         visualTracker.isLocked = isSubjectLocked.value
         val faces = boxes.filter { it.kind == BoxKind.Face }
         val room = Framing(backgroundShift.x, backgroundShift.y)
@@ -1201,12 +1292,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }
             .minByOrNull { it.width * it.height }
         Log.i("Follow", "Chosen for ${mutableTracking.value.source}: ${outline?.let { "${it.kind}, ${(it.width * 100).toInt()} x ${(it.height * 100).toInt()} % of the picture" } ?: "a square"}${if (body != null) ", somebody" else ""}")
-        if (withNetwork) {
-            val box = outline ?: FocusBox(BoxKind.Tracking, false, choice.x, choice.y, DEFAULT_SUBJECT * picture.height / picture.width, DEFAULT_SUBJECT)
-            subjectFinder.start(contrast.of(picture), box)
-            isNetworkOn = true
-            return box
-        }
         if (outline != null) {
             visualTracker.start(small, outline.centerX, outline.centerY, outline.width, outline.height, body)
         } else {
@@ -1267,6 +1352,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         updateTurn(frame.tilt)
         mutableIsPictureWide.value = (bitmap.width > bitmap.height) != mutableTracking.value.turn.isSideways
         mutablePictureSize.value = if (mutableTracking.value.turn.isSideways) bitmap.height to bitmap.width else bitmap.width to bitmap.height
+        lastPicture = bitmap to mutableTracking.value.turn
         follow(frame.boxes, bitmap)
         watchForHand(frame.boxes, bitmap)
         val table = lutTable.value
@@ -1302,6 +1388,20 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             mutableTracking.update { it.copy(speed = speed, framing = framing) }
         }
         viewModelScope.launch { repository.overlay.load() }
+        // The beeps come right after the recording and not into it.
+        viewModelScope.launch {
+            client.status.map { it.isRecording }.distinctUntilChanged().drop(1).collect { isOn -> feedback.give(if (isOn) Signal.RecordStart else Signal.RecordStop, isQuiet = isOn) }
+        }
+        viewModelScope.launch {
+            // Somebody who is only hidden for a moment is not worth a beep.
+            tracking.map { (it.isOn && !it.followsHand) to (it.subject != null) }.distinctUntilChanged().mapLatest { (follows, isSeen) ->
+                if (follows && !isSeen) delay(LOST_SIGNAL_MILLIS)
+                follows to isSeen
+            }.distinctUntilChanged().collect { (follows, isSeen) ->
+                if (follows && isSeen) signal(Signal.Found) else if (follows && wasFollowing) signal(Signal.Lost)
+                wasFollowing = follows && isSeen
+            }
+        }
         viewModelScope.launch {
             tracking.map { it.isOn }.distinctUntilChanged().collectLatest { isOn ->
                 synchronized(recentreWatch) { recentreWatch.reset() }
@@ -1360,13 +1460,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         .mapLatest { name -> name?.let { repository.luts.table(it) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private var wasFollowing = false
+
     private companion object {
+        /** For buttons that are either pressed or not. */
+        const val KEY_SPEED = 0.35f
+        const val LOST_SIGNAL_MILLIS = 1_200L
+
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
 
-        /** From 0 to 1. Below this, the network looks at nothing in particular. */
-        const val NETWORK_SURE = 0.4f
-        const val NETWORK_LOCKED = 0.55f
         /** Gone for longer than this, the camera has probably focused on something else. */
         const val REFOCUS_MILLIS = 700L
         const val FOCUS_BEGIN_MILLIS = 300L

@@ -209,7 +209,8 @@ fun AccessoriesSheet(viewModel: CameraViewModel, onOpenGimbal: () -> Unit, onClo
                 Column {
                     Text(stringResource(R.string.gimbal), style = MaterialTheme.typography.titleMedium)
                     val isReady = state == GimbalState.Ready
-                    StatusLine(stringResource(if (isReady) R.string.connected else R.string.failed_title), isReady)
+                    val battery = gimbalBattery(viewModel)?.let { " · " + stringResource(R.string.gimbal_battery, it) }.orEmpty()
+                    StatusLine(stringResource(if (isReady) R.string.connected else R.string.failed_title) + battery, isReady)
                 }
             }
         }
@@ -246,7 +247,6 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
                 val title = when (source) {
                     TrackingSource.Camera -> R.string.tracking_camera
                     TrackingSource.Phone -> R.string.tracking_phone
-                    TrackingSource.Network -> R.string.tracking_network
                 }
                 FilterChip(tracking.source == source, { viewModel.setTrackingSource(source) }, { Text(stringResource(title)) })
             }
@@ -254,7 +254,6 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         val body = when (tracking.source) {
             TrackingSource.Camera -> R.string.tracking_camera_body
             TrackingSource.Phone -> R.string.tracking_phone_body
-            TrackingSource.Network -> R.string.tracking_network_body
         }
         Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

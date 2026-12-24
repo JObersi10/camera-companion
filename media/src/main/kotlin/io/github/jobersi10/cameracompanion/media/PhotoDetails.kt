@@ -6,6 +6,10 @@ import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +39,23 @@ suspend fun readPhotoDetails(context: Context, uri: Uri): PhotoDetails? = withCo
         null
     }
 }
+
+/** When a photo was taken by the clock of its camera, or null if it does not say so. Only good for comparing photos with each other. */
+suspend fun readTakenMillis(context: Context, uri: Uri): Long? = withContext(Dispatchers.IO) {
+    try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+            ExifInterface(FileInputStream(descriptor.fileDescriptor)).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+        }?.let { LocalDateTime.parse(it.trim(), EXIF_TIME).toInstant(ZoneOffset.UTC).toEpochMilli() }
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: DateTimeParseException) {
+        null
+    }
+}
+
+private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
 
 /** Copies how and when a photo was taken into a new JPEG or PNG, and where if [withPlace]. */
 fun copyPhotoDetails(context: Context, from: Uri, to: File, withPlace: Boolean = true) {

@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -80,8 +81,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import io.github.jobersi10.cameracompanion.ColorTable
+import io.github.jobersi10.cameracompanion.CompanionApplication
 import io.github.jobersi10.cameracompanion.Inspection
 import io.github.jobersi10.cameracompanion.InspectionOptions
+import io.github.jobersi10.cameracompanion.PhotoEdits
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.Rating
 import io.github.jobersi10.cameracompanion.SavedPhoto
@@ -97,6 +102,7 @@ import io.github.jobersi10.cameracompanion.saveOriginalTo
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -112,6 +118,8 @@ fun PhotoViewer(
     onDelete: ((SavedPhoto) -> Unit)? = null,
     ratings: Map<String, Rating> = emptyMap(),
     onRate: ((Uri, Rating?) -> Unit)? = null,
+    /** The sharpest of a stack. They are found a moment after it was opened. */
+    stars: Set<Uri> = emptySet(),
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -129,11 +137,16 @@ fun PhotoViewer(
     var options by remember { mutableStateOf(InspectionOptions()) }
     var result by remember { mutableStateOf<Inspection?>(null) }
     val zoom = remember { ZoomState() }
+    // Goes up when the editor closes, so that the page looks for new edits.
+    var editRound by remember { mutableIntStateOf(0) }
     val current = items[pager.currentPage]
     LaunchedEffect(pager.settledPage) {
         zoom.reset()
         result = null
     }
+    var hasSwiped by remember { mutableStateOf(false) }
+    LaunchedEffect(pager) { pager.interactionSource.interactions.collect { hasSwiped = true } }
+    LaunchedEffect(startIndex, stars) { if (stars.isNotEmpty() && !hasSwiped && startIndex in items.indices) pager.scrollToPage(startIndex) }
     BackHandler(onBack = if (isComparing) ({ isComparing = false; other = null }) else onClose)
 
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }) {
@@ -145,7 +158,7 @@ fun PhotoViewer(
             val isCurrent = page == pager.currentPage
             if (item.isVideo) VideoPage(item.uri) { playing = item }
             else PhotoPage(
-                item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = isCurrent,
+                item.uri, load = { PhotoDecoder.decode(context, item.uri, it) }, isCurrent = isCurrent, editsOf = { savedEdits(context, item.uri) }, editRound = editRound,
                 zoom = if (isCurrent) zoom else remember { ZoomState() },
                 options = if (isCurrent && isInspecting) options else InspectionOptions(), onInspected = { if (isCurrent) result = it },
                 onTap = { showsControls = !showsControls },
@@ -155,6 +168,7 @@ fun PhotoViewer(
             Row(Modifier.fillMaxWidth().background(Shade).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
                 Text(current.saved?.name.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                if (current.uri in stars) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.sharpest), tint = StarYellow)
                 IconButton({ showsDetails = true }) { Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White) }
                 ViewerMenu(
                     current, isInspecting, isRejected = ratings[current.uri.toString()] == Rating.Rejected, onInspect = { isInspecting = !isInspecting },
@@ -183,7 +197,10 @@ fun PhotoViewer(
     }
 
     playing?.let { video -> VideoPlayer(video.uri, video.saved?.name, items.filter { it.isVideo && it.uri != video.uri }) { playing = null } }
-    if (isEditing) PhotoEditor(current.uri, current.saved?.name) { isEditing = false }
+    if (isEditing) PhotoEditor(current.uri, current.saved?.name) {
+        isEditing = false
+        editRound++
+    }
     if (showsDetails) FactsSheet(current.uri, current.saved?.name) { showsDetails = false }
     if (asksToDelete) {
         AlertDialog(
@@ -245,7 +262,16 @@ private sealed interface Picture {
     data class Ready(val bitmap: Bitmap) : Picture
 }
 
-/** One zoomable picture. [load] gets the wanted length of the longer side. */
+/** How the user edited this photo, or null if they did not. */
+private suspend fun savedEdits(context: Context, uri: Uri): Pair<PhotoEdits, ColorTable?>? {
+    val cameras = (context.applicationContext as CompanionApplication).cameras
+    // The editor writes a moment after it closes.
+    delay(150)
+    val edits = cameras.edits.record(uri)?.let { it.versions[it.current].edits }?.takeUnless { it.isUnchanged } ?: return null
+    return edits to edits.lut?.let { cameras.luts.table(it) }
+}
+
+/** One zoomable picture. [load] gets the wanted length of the longer side. With [editsOf], it is shown the way it was edited, and as it was while a finger rests on it. */
 @Composable
 fun PhotoPage(
     key: Any,
@@ -255,8 +281,11 @@ fun PhotoPage(
     unreadable: Int = R.string.photo_unreadable,
     options: InspectionOptions = InspectionOptions(),
     onInspected: (Inspection?) -> Unit = { },
+    editsOf: (suspend () -> Pair<PhotoEdits, ColorTable?>?)? = null,
+    editRound: Int = 0,
     onTap: () -> Unit,
 ) {
+    var showsBefore by remember(key) { mutableStateOf(false) }
     var needsFullSize by remember { mutableStateOf(false) }
     // A screen-sized version appears first. The original replaces it once the user zooms in or picks colours.
     val original by produceState<Picture>(Picture.Loading, key, needsFullSize) {
@@ -273,13 +302,26 @@ fun PhotoPage(
             Picture.Loading -> CircularProgressIndicator(color = Color.White)
             Picture.Unreadable -> Text(stringResource(unreadable), color = Color.White)
             is Picture.Ready -> {
-                val shown = state.bitmap
+                val source = state.bitmap
+                val edited by produceState<Pair<Bitmap, Bitmap>?>(null, key, source, editRound) {
+                    val (edits, table) = editsOf?.invoke() ?: return@produceState run { value = null }
+                    value = withContext(Dispatchers.Default) {
+                        try {
+                            // Before and after have the same shape, so that nothing jumps.
+                            edits.shapeOnly.applyTo(source) to edits.applyTo(source, table)
+                        } catch (_: OutOfMemoryError) {
+                            null
+                        }
+                    }
+                }
+                val shown = edited?.let { (before, after) -> if (showsBefore) before else after } ?: source
                 LaunchedEffect(shown) { if (isCurrent) zoom.pixelsAcross = shown.width.toFloat() }
                 val inspected by produceState<Inspection?>(null, shown, options) {
                     value = if (!options.needsPixels) null else withContext(Dispatchers.Default) { inspect(shown.forInspection(), options) }
                     onInspected(value)
                 }
-                Zoomable(shown, zoom, Modifier.fillMaxSize(), inspected?.marks) { point ->
+                if (edited != null) Label(stringResource(if (showsBefore) R.string.edited_before else R.string.edited), Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp).zIndex(1f))
+                Zoomable(shown, zoom, Modifier.fillMaxSize(), inspected?.marks, onHold = if (edited != null) ({ showsBefore = it }) else null) { point ->
                     if (options.sampling) sampled = zoom.placeInPhoto(point) else onTap()
                 }
                 val place = sampled

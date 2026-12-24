@@ -42,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -75,7 +76,6 @@ import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.SeriesKind
-import io.github.jobersi10.cameracompanion.core.groupSeries
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -97,12 +97,21 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
     val choice by viewModel.choice.collectAsStateWithLifecycle()
     val shots = (card as? CardState.Listed)?.shots.orEmpty()
     var previewed by remember { mutableStateOf<Long?>(null) }
-    val areGrouped by viewModel.areBurstsGrouped.collectAsStateWithLifecycle()
-    val tiles = remember(shots, areGrouped) { if (areGrouped) groupSeries(shots) else shots.map(::listOf) }
+    val tiles by viewModel.tiles.collectAsStateWithLifecycle()
+    val sharpest by viewModel.sharpest.collectAsStateWithLifecycle()
+    if ((card as? CardState.Listed)?.isComplete == true) LaunchedEffect(shots) { viewModel.comparePictures(shots) }
     var openedSeries by rememberSaveable { mutableStateOf<Long?>(null) }
     val series = tiles.firstOrNull { tile -> tile.size > 1 && tile.any { it.id == openedSeries } }
     val overview = rememberLazyGridState()
     BackHandler(enabled = series != null) { openedSeries = null }
+    // A stack opens at once with its sharpest picture. Until that is known, with the one that stood on top.
+    var opensBest by remember { mutableStateOf(false) }
+    val stars = series?.let { sharpest[it.first().id] }.orEmpty()
+    if (series != null) LaunchedEffect(series.first().id) { viewModel.findSharpest(series) }
+    LaunchedEffect(stars) {
+        if (opensBest && stars.isNotEmpty()) previewed = stars.first()
+        if (stars.isNotEmpty()) opensBest = false
+    }
 
     Scaffold(
         topBar = {
@@ -111,7 +120,7 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
                     Text(
                         when {
                             selection.isNotEmpty() -> stringResource(R.string.import_selected, selection.size)
-                            series != null -> stringResource(series.first().series!!.kind.title, series.size)
+                            series != null -> stackTitle(series)
                             else -> stringResource(R.string.tab_import)
                         },
                     )
@@ -155,14 +164,19 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
                 series != null -> ShotGrid(
                     series.map(::listOf), isComplete = true, rememberLazyGridState(), insets, viewModel, selection,
                     isImported = { shot -> remember(shot, imported, choice) { viewModel.isImported(shot) } },
-                    onPreview = { previewed = it.id },
+                    onPreview = { previewed = it.id }, stars = stars,
                 )
 
                 state.shots.isNotEmpty() -> ShotGrid(
                     tiles, state.isComplete, overview, insets, viewModel, selection,
                     isImported = { shot -> remember(shot, imported, choice) { viewModel.isImported(shot) } },
                     onPreview = { previewed = it.id },
-                    onOpenSeries = { openedSeries = it.id },
+                    onOpenSeries = { stack ->
+                        openedSeries = stack.first().id
+                        opensBest = true
+                        val front = sharpest[stack.first().id]?.firstOrNull() ?: stack.firstOrNull { it.series?.isRepresentative == true }?.id
+                        previewed = front ?: stack.first().id
+                    },
                     header = { ImportHeader(viewModel) },
                 )
 
@@ -179,8 +193,8 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
             swiped, previewIndex, viewModel,
             isBusy = progress.isRunning,
             onImport = { viewModel.import(viewModel.filesToImport(shots, setOf(it.id))) },
-            onClose = { previewed = null },
-            selection = selection,
+            onClose = { previewed = null; opensBest = false },
+            selection = selection, stars = stars, onSwipe = { opensBest = false },
         )
     }
 }
@@ -262,7 +276,8 @@ private fun ShotGrid(
     selection: Set<Long>,
     isImported: @Composable (CameraShot) -> Boolean,
     onPreview: (CameraShot) -> Unit,
-    onOpenSeries: (CameraShot) -> Unit = { },
+    onOpenSeries: (List<CameraShot>) -> Unit = { },
+    stars: List<Long> = emptyList(),
     header: (@Composable () -> Unit)? = null,
 ) {
     val days = remember(tiles) { tiles.groupBy { it.first().day } }
@@ -291,7 +306,7 @@ private fun ShotGrid(
                 val shot = tile.first()
                 if (tile.size > 1) SeriesCell(
                     tile, viewModel, tile.count { it.id in selection }, tile.all { isImported(it) },
-                ) { onOpenSeries(shot) } else ShotCell(shot, viewModel, shot.id in selection, isImported(shot)) {
+                ) { onOpenSeries(tile) } else ShotCell(shot, viewModel, shot.id in selection, isImported(shot), shot.id in stars) {
                     if (selection.isEmpty()) onPreview(shot) else viewModel.toggle(shot)
                 }
             }
@@ -320,6 +335,7 @@ private fun ShotCell(
     viewModel: ImportViewModel,
     isSelected: Boolean,
     isImported: Boolean,
+    isSharpest: Boolean,
     onClick: () -> Unit,
 ) {
     val thumbnail by produceState(viewModel.cachedThumbnail(shot), shot.id) { value = viewModel.thumbnail(shot) }
@@ -349,13 +365,23 @@ private fun ShotCell(
         Label(shot.typeLabel, Modifier.align(Alignment.BottomStart))
         if (isImported) Label(stringResource(R.string.imported), Modifier.align(Alignment.TopStart))
         SelectCircle(isSelected, shot.files.first().name, Modifier.align(Alignment.TopEnd)) { viewModel.toggle(shot) }
+        if (isSharpest) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.sharpest), Modifier.align(Alignment.BottomEnd).padding(6.dp).size(20.dp), tint = StarYellow)
     }
+}
+
+internal val StarYellow = Color(0xffffd54a)
+
+@Composable
+private fun stackTitle(shots: List<CameraShot>): String {
+    val series = shots.first().series
+    return if (series != null && shots.all { it.series?.id == series.id && it.series?.kind == series.kind }) stringResource(series.kind.title, shots.size)
+    else pluralStringResource(R.plurals.moment, shots.size, shots.size)
 }
 
 /** Three photos of the burst on top of each other, like the symbol for burst shooting. */
 @Composable
 private fun SeriesCell(shots: List<CameraShot>, viewModel: ImportViewModel, selectedCount: Int, isImported: Boolean, onClick: () -> Unit) {
-    val description = stringResource(shots.first().series!!.kind.title, shots.size)
+    val description = stackTitle(shots)
     val isSelected = selectedCount == shots.size
     val front = shots.firstOrNull { it.series?.isRepresentative == true } ?: shots.last()
     val stack = (listOf(front) + shots.filter { it !== front }.asReversed()).take(3)

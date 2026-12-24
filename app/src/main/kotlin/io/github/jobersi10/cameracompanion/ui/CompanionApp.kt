@@ -204,7 +204,7 @@ fun CompanionApp(
         val viewer by library.viewer.collectAsStateWithLifecycle()
         viewer?.let { open ->
             val ratings by library.ratings.collectAsStateWithLifecycle()
-            PhotoViewer(open.items, open.startIndex, library::delete, ratings, library::rate) { library.open(null) }
+            PhotoViewer(open.items, open.startIndex, library::delete, ratings, library::rate, open.stars) { library.open(null) }
         }
         if (openedPhotos.isNotEmpty()) {
             // Its own buttons are all that can be pressed while it is open.

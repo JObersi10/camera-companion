@@ -58,6 +58,10 @@ data class MonitorOptions(
     val overlay: Float = 0f,
     /** Shows the overlay picture instead of everything green. */
     val greenScreen: Boolean = false,
+    /** Shows only the outlines of the overlay picture. */
+    val overlayEdges: Boolean = false,
+    /** Every photo becomes the overlay for the next one. */
+    val overlayFollows: Boolean = false,
     /** Draws fewer pictures, which keeps the phone cooler. Following a subject always uses all of them. */
     val isSaving: Boolean = false,
 )
@@ -121,6 +125,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
             vectorscope = saved[VECTORSCOPE] == true,
             overlay = saved[OVERLAY]?.takeIf { it in 0f..1f } ?: 0f,
             greenScreen = saved[GREEN_SCREEN] == true,
+            overlayEdges = saved[OVERLAY_EDGES] == true,
+            overlayFollows = saved[OVERLAY_FOLLOWS] == true,
             isSaving = saved[SAVING] == true,
         )
     }
@@ -162,6 +168,20 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     val lastImportTry: Flow<Long> = store.data.map { it[LAST_IMPORT_TRY] ?: 0L }
     suspend fun setLastImportTry(millis: Long) {
         store.edit { it[LAST_IMPORT_TRY] = millis }
+    }
+
+    val remoteKeys: Flow<RemoteKeys> = store.data.map { saved -> saved[REMOTE_KEYS]?.let(RemoteKeys::ofJson) ?: RemoteKeys.usual }.distinctUntilChanged()
+    suspend fun setRemoteKeys(keys: RemoteKeys) {
+        store.edit { it[REMOTE_KEYS] = keys.toJson().toString() }
+    }
+
+    val isSoundOn: Flow<Boolean> = store.data.map { it[SOUND] != false }
+    suspend fun setSound(isOn: Boolean) {
+        store.edit { it[SOUND] = isOn }
+    }
+    val isVibrationOn: Flow<Boolean> = store.data.map { it[VIBRATION] != false }
+    suspend fun setVibration(isOn: Boolean) {
+        store.edit { it[VIBRATION] = isOn }
     }
 
     val shutterMode: Flow<ShutterMode> = store.data.map { saved ->
@@ -228,6 +248,11 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     suspend fun setBurstsGrouped(isOn: Boolean) {
         store.edit { it[GROUP_BURSTS] = isOn }
+    }
+
+    val areMomentsGrouped: Flow<Boolean> = store.data.map { it[GROUP_MOMENTS] != false }
+    suspend fun setMomentsGrouped(isOn: Boolean) {
+        store.edit { it[GROUP_MOMENTS] = isOn }
     }
 
     val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
@@ -315,6 +340,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
             it[VECTORSCOPE] = options.vectorscope
             it[OVERLAY] = options.overlay
             it[GREEN_SCREEN] = options.greenScreen
+            it[OVERLAY_EDGES] = options.overlayEdges
+            it[OVERLAY_FOLLOWS] = options.overlayFollows
             it[SAVING] = options.isSaving
         }
     }
@@ -359,12 +386,18 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val RAISED_HAND = booleanPreferencesKey("raised_hand")
+        val GROUP_MOMENTS = booleanPreferencesKey("group_moments")
         val GROUP_BURSTS = booleanPreferencesKey("group_bursts")
         val LOCATION_CAMERAS = stringSetPreferencesKey("location_cameras")
         val LOCATION = booleanPreferencesKey("location")
         val BACKGROUND_MODE = stringPreferencesKey("background_mode")
         val BACKGROUND_IMPORT = booleanPreferencesKey("background_import")
         val LAST_IMPORTED = stringSetPreferencesKey("last_imported")
+        val REMOTE_KEYS = stringPreferencesKey("remote_keys")
+        val SOUND = booleanPreferencesKey("sound")
+        val VIBRATION = booleanPreferencesKey("vibration")
+        val OVERLAY_EDGES = booleanPreferencesKey("overlay_edges")
+        val OVERLAY_FOLLOWS = booleanPreferencesKey("overlay_follows")
         val LAST_IMPORT_TRY = longPreferencesKey("last_import_try")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")

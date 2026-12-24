@@ -296,4 +296,25 @@ class EditorToolsTest {
         val sunset = PhotoEdits.automatic(IntArray(1000) { val level = 60 + it % 150; Color.rgb(level, level * 85 / 100, level * 72 / 100) })
         assertTrue("$sunset", sunset.warmth in -0.35f..-0.05f)
     }
+
+    @Test
+    fun `a photo takes over the light and colours of another one`() {
+        val random = kotlin.random.Random(3)
+        fun picture(change: (Int) -> Int) = IntArray(20_000) { change(random.nextInt(10, 245)) }
+        fun rgb(r: Int, g: Int, b: Int) = 0xff shl 24 or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+        val plain = picture { rgb(it, it, it) }
+        // Warm, soft and a bit darker.
+        val warm = picture { rgb(it * 80 / 100 + 30, it * 72 / 100 + 20, it * 55 / 100 + 15) }
+        val edits = io.github.jobersi10.cameracompanion.edit.matchLook(plain, warm)
+        val photo = Bitmap.createBitmap(3, 1, Bitmap.Config.ARGB_8888).apply { setPixels(intArrayOf(rgb(40, 40, 40), rgb(128, 128, 128), rgb(210, 210, 210)), 0, 3, 0, 0, 3, 1) }
+        val result = edits.applyTo(photo)
+        for ((x, light) in listOf(40, 128, 210).withIndex()) {
+            val color = result.getPixel(x, 0)
+            assertEquals("red of $light", light * 80 / 100 + 30f, (color shr 16 and 0xff).toFloat(), 14f)
+            assertEquals("blue of $light", light * 55 / 100 + 15f, (color and 0xff).toFloat(), 18f)
+        }
+        // The same look changes hardly anything.
+        val same = io.github.jobersi10.cameracompanion.edit.matchLook(plain, picture { rgb(it, it, it) }).applyTo(photo)
+        assertEquals(128f, (same.getPixel(1, 0) shr 8 and 0xff).toFloat(), 4f)
+    }
 }

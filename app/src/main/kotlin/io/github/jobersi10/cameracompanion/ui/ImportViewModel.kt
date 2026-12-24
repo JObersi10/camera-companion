@@ -10,12 +10,22 @@ import io.github.jobersi10.cameracompanion.ImportSize
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.LONGEST_BREAK
+import io.github.jobersi10.cameracompanion.core.LookPrint
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.core.groupMoments
+import io.github.jobersi10.cameracompanion.core.groupSeries
+import io.github.jobersi10.cameracompanion.core.rankSharpness
+import io.github.jobersi10.cameracompanion.core.sharpest
+import io.github.jobersi10.cameracompanion.detailOf
 import io.github.jobersi10.cameracompanion.filesOf
+import io.github.jobersi10.cameracompanion.lookPrintOf
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.previewName
 import java.io.IOException
 import io.github.jobersi10.cameracompanion.video.CameraVideo
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,12 +34,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface CardState {
     data object NotConnected : CardState
@@ -141,6 +154,44 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     fun refresh() = refreshes.update { it + 1 }
 
     val areBurstsGrouped = repository.preferences.areBurstsGrouped.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    private val prints = MutableStateFlow(emptyMap<Long, LookPrint>())
+
+    /** What the page shows as one: a photo, a burst, or everything that was taken of the same thing. */
+    val tiles = combine(card.map { it as? CardState.Listed }, areBurstsGrouped, repository.preferences.areMomentsGrouped, prints) { listed, bursts, moments, looks ->
+        val shots = listed?.shots.orEmpty()
+        val stacks = if (bursts) groupSeries(shots) else shots.map(::listOf)
+        // Together only once all looks are known. Otherwise tiles would jump about while one is looking at them.
+        if (moments && listed?.isComplete == true) groupMoments(stacks, { it.takenAtMillis }, { looks[it.id] }) else stacks
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Looks at the photos that were taken shortly after another, because only those could belong together. Call it while the page is open. */
+    suspend fun comparePictures(shots: List<CameraShot>) {
+        if (!repository.preferences.areMomentsGrouped.first()) return
+        val stacks = groupSeries(shots).map { it.first() }
+        val near = stacks.zipWithNext().filter { (a, b) -> abs(a.takenAtMillis - b.takenAtMillis) <= LONGEST_BREAK }.flatMap { listOf(it.first, it.second) }.distinct()
+        val found = HashMap(prints.value)
+        for (shot in near) {
+            if (shot.id in found || importer.state.value.isRunning) continue
+            thumbnail(shot)?.let { found[shot.id] = withContext(Dispatchers.Default) { lookPrintOf(it) } }
+        }
+        if (found.size != prints.value.size) prints.value = found
+    }
+
+    private val mutableSharpest = MutableStateFlow(emptyMap<Long, List<Long>>())
+
+    /** The sharpest shots of the stacks that were opened, best first, by the number of the first shot in the stack. */
+    val sharpest = mutableSharpest.asStateFlow()
+
+    /** Compares all pictures of a stack in the size of the screen. */
+    suspend fun findSharpest(stack: List<CameraShot>) {
+        val key = stack.first().id
+        val photos = stack.filter { shot -> shot.files.none { it.kind == MediaKind.Video } }
+        if (key in mutableSharpest.value || photos.size < 2) return
+        val details = photos.map { shot -> load(shot, isLarge = true, SCREEN_SIZE)?.let { withContext(Dispatchers.Default) { detailOf(it) } } }
+        if (details.count { it != null } < 2) return
+        mutableSharpest.update { it + (key to sharpest(rankSharpness(details)).map { index -> photos[index].id }) }
+    }
 
     val isAutoImportOn = repository.preferences.isAutoImportOn
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)

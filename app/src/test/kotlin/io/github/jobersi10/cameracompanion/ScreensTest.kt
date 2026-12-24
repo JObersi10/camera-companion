@@ -160,7 +160,7 @@ class ScreensTest {
 
     private fun openGimbal() {
         compose.onNodeWithContentDescription("Accessories").performClick()
-        compose.onNodeWithText("DJI Ronin gimbal").performClick()
+        compose.onNodeWithText("DJI Ronin Gimbal").performClick()
     }
 
     private fun connect() {
@@ -190,6 +190,22 @@ class ScreensTest {
 
     private fun waitForPicture() = compose.waitUntil(10_000) {
         compose.onAllNodes(hasContentDescription("Live view from the camera")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun `buttons of a controller can be given another meaning`() {
+        val repository = show()
+        openTab("Settings")
+        compose.onNodeWithText("Choose what each button does").performScrollTo().performClick()
+        waitFor("Take a photo")
+        save("keys")
+        compose.onNodeWithText("Video").performClick()
+        waitFor("Mark the take as good")
+        compose.onAllNodesWithText("Mark the take as good").onFirst().performClick()
+        waitFor("Remove")
+        compose.onNodeWithText("Peaking on or off").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.waitForIdle(); runBlocking { repository.preferences.remoteKeys.first() }.let { it.current == 1 && RemoteAction.Peaking in it.keys.values } }
+        finish { repository.preferences.setRemoteKeys(RemoteKeys.usual) }
     }
 
     @Test
@@ -416,7 +432,7 @@ class ScreensTest {
         assertEquals(compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.width, picture.width, 2f)
         save("upright-large")
         compose.onNodeWithContentDescription("Accessories").performClick()
-        waitFor("DJI Ronin gimbal")
+        waitFor("DJI Ronin Gimbal")
     }
 
     @Test
@@ -781,6 +797,9 @@ class ScreensTest {
         save("burst")
         compose.onNodeWithContentDescription("Select Burst of 7").performClick()
         compose.onNodeWithContentDescription("Burst of 7").performClick()
+        // It opens with one picture in full, and the others lie behind it.
+        waitFor("Import this photo")
+        compose.onAllNodes(hasContentDescription("Back")).onLast().performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("BURST3.JPG")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Select BURST3.JPG").performClick()
         waitFor("1 selected")

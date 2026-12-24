@@ -44,10 +44,15 @@ fun ShotPreview(
     onImport: (CameraShot) -> Unit,
     onClose: () -> Unit,
     selection: Set<Long> = emptySet(),
+    stars: List<Long> = emptyList(),
+    onSwipe: () -> Unit = { },
 ) {
     val pager = rememberPagerState(startIndex) { shots.size }
     val zoom = remember { ZoomState() }
     var playing by remember { mutableStateOf<Long?>(null) }
+    // The sharpest one is found a moment after the stack was opened.
+    LaunchedEffect(startIndex) { if (pager.currentPage != startIndex) pager.scrollToPage(startIndex) }
+    LaunchedEffect(pager) { pager.interactionSource.interactions.collect { onSwipe() } }
     LaunchedEffect(pager.settledPage) {
         zoom.reset()
         playing = null
@@ -73,6 +78,7 @@ fun ShotPreview(
         ) {
             IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
             Text(shot.files.joinToString("  ") { it.name }, Modifier.weight(1f), color = Color.White, maxLines = 1)
+            if (shot.id in stars) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.sharpest), tint = StarYellow)
             if (selection.isNotEmpty()) Text(stringResource(R.string.import_selected, selection.size), color = Color.White)
             SelectCircle(shot.id in selection, shot.files.first().name, Modifier) { viewModel.toggle(shot) }
         }

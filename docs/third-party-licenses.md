@@ -29,7 +29,6 @@ They run on the phone. No picture leaves it.
 
 | File | Source | Licence | Used for |
 |---|---|---|---|
-| `vittrack.onnx` | [OpenCV Zoo, VitTrack](https://github.com/opencv/opencv_zoo/tree/main/models/object_tracking_vittrack) | Apache-2.0 | Following a subject |
 | `u2netp.onnx` | [U²-Net](https://github.com/xuebinqin/U-2-Net) by Xuebin Qin and others, as converted for [rembg](https://github.com/danielgatis/rembg) | Apache-2.0, MIT | Selecting the subject of a photo |
 | `skyseg.onnx` | [Sky segmentation](https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing), © 2021 xiongzhu666, [converted](../tools/convert_sky_network.py) | MIT | Selecting the sky |
 | `magic_touch.tflite` | [MediaPipe interactive segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter) | Apache-2.0 | Selecting what was tapped |

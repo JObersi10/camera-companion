@@ -20,8 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -35,10 +36,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.Rating
 import io.github.jobersi10.cameracompanion.SavedPhoto
+import kotlinx.coroutines.launch
 
 private enum class RatingFilter(val title: Int, val accepts: (Rating?) -> Boolean) {
     All(R.string.filter_all, { true }), Favourites(R.string.filter_favourites, { it == Rating.Favourite }),
@@ -64,13 +68,16 @@ private enum class RatingFilter(val title: Int, val accepts: (Rating?) -> Boolea
 }
 
 /** What the viewer shows. It lies over the whole app, so that no other button can close it by accident. */
-class OpenViewer(val items: List<ViewerItem>, val startIndex: Int)
+class OpenViewer(val items: List<ViewerItem>, val startIndex: Int, val stars: Set<Uri> = emptySet())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(viewModel: LibraryViewModel) {
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val ratings by viewModel.ratings.collectAsStateWithLifecycle()
+    val stacks by viewModel.stacks.collectAsStateWithLifecycle()
+    photos?.let { all -> LaunchedEffect(all) { viewModel.comparePictures(all) } }
+    val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(RatingFilter.All) }
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) viewModel.open(OpenViewer(uris.map { ViewerItem(it) }, 0))
@@ -134,11 +141,27 @@ fun LibraryScreen(viewModel: LibraryViewModel) {
                         RatingFilter.entries.forEach { FilterChip(filter == it, { filter = it }, { Text(stringResource(it.title)) }) }
                     }
                 }
-                val shown = saved.filter { filter.accepts(ratings[it.uri.toString()]) }
-                itemsIndexed(shown, key = { _, photo -> photo.uri.toString() }) { index, photo ->
-                    val toggle = { chosen = if (photo.uri in chosen) chosen - photo.uri else chosen + photo.uri }
-                    PhotoCell(photo, ratings[photo.uri.toString()], viewModel, photo.uri in chosen, toggle) {
-                        if (chosen.isNotEmpty()) toggle() else viewModel.open(OpenViewer(shown.map { ViewerItem(it.uri, it.isVideo, it) }, index))
+                val shown = (stacks ?: saved.map(::listOf)).mapNotNull { stack -> stack.filter { filter.accepts(ratings[it.uri.toString()]) }.ifEmpty { null } }
+                val flat = shown.flatten()
+                items(shown, key = { it.first().uri.toString() }) { stack ->
+                    val uris = stack.map { it.uri }.toSet()
+                    val isChosen = chosen.containsAll(uris)
+                    val toggle = { chosen = if (isChosen) chosen - uris else chosen + uris }
+                    val best by viewModel.sharpest.collectAsStateWithLifecycle()
+                    val front = best[stack.first().uri]?.firstOrNull()?.let { uri -> stack.find { it.uri == uri } } ?: stack.first()
+                    PhotoCell(front, ratings[front.uri.toString()], viewModel, isChosen, toggle, stack.size) {
+                        if (chosen.isNotEmpty()) toggle()
+                        else if (stack.size == 1) viewModel.open(OpenViewer(flat.map { ViewerItem(it.uri, it.isVideo, it) }, flat.indexOf(front)))
+                        else {
+                            // Opens at once, and goes on to the sharpest as soon as that is known.
+                            val items = stack.map { ViewerItem(it.uri, it.isVideo, it) }
+                            val open = OpenViewer(items, stack.indexOf(front))
+                            viewModel.open(open)
+                            scope.launch {
+                                val stars = viewModel.findSharpest(stack)
+                                if (stars.isNotEmpty() && viewModel.viewer.value === open) viewModel.open(OpenViewer(items, stack.indexOfFirst { it.uri == stars.first() }, stars.toSet()))
+                            }
+                        }
                     }
                 }
             }
@@ -168,7 +191,7 @@ private fun MoveCard(count: Int, viewModel: LibraryViewModel, onMove: () -> Unit
 }
 
 @Composable
-private fun PhotoCell(photo: SavedPhoto, rating: Rating?, viewModel: LibraryViewModel, isChosen: Boolean, onHold: () -> Unit, onClick: () -> Unit) {
+private fun PhotoCell(photo: SavedPhoto, rating: Rating?, viewModel: LibraryViewModel, isChosen: Boolean, onHold: () -> Unit, count: Int = 1, onClick: () -> Unit) {
     val thumbnail by produceState(viewModel.cachedThumbnail(photo.uri), photo.uri) {
         value = viewModel.thumbnail(photo.uri, photo.isVideo)
     }
@@ -187,6 +210,13 @@ private fun PhotoCell(photo: SavedPhoto, rating: Rating?, viewModel: LibraryView
             null -> Unit
         }
         Label(photo.name.substringAfterLast('.').uppercase(), Modifier.align(Alignment.BottomStart))
+        if (count > 1) Row(
+            Modifier.align(Alignment.BottomEnd).padding(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_burst), pluralStringResource(R.plurals.moment, count, count), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            Text(count.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium)
+        }
         if (isChosen) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)).border(4.dp, MaterialTheme.colorScheme.primary))
     }
 }

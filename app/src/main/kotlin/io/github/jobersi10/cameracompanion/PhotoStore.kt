@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-data class SavedPhoto(val uri: Uri, val name: String, val mimeType: String, val size: Long, val addedAtSeconds: Long) {
+data class SavedPhoto(val uri: Uri, val name: String, val mimeType: String, val size: Long, val addedAtSeconds: Long, /** Null if Android does not know it. */ val takenAtMillis: Long? = null) {
     val isVideo get() = mimeType.startsWith("video/")
 
     /** Saved where galleries show it, although they cannot draw it. */
@@ -190,7 +190,7 @@ class PhotoStore(private val context: Context) {
 
     private fun query(collection: Uri, folder: String = FOLDER): List<SavedPhoto> = buildList {
         val columns = arrayOf(
-            MediaColumns._ID, MediaColumns.DISPLAY_NAME, MediaColumns.MIME_TYPE, MediaColumns.SIZE, MediaColumns.DATE_ADDED,
+            MediaColumns._ID, MediaColumns.DISPLAY_NAME, MediaColumns.MIME_TYPE, MediaColumns.SIZE, MediaColumns.DATE_ADDED, MediaColumns.DATE_TAKEN,
         )
         resolver.query(
             collection, columns, "${MediaColumns.RELATIVE_PATH} = ? AND ${MediaColumns.OWNER_PACKAGE_NAME} = ?",
@@ -205,6 +205,7 @@ class PhotoStore(private val context: Context) {
                     mimeType = if (name.isHeif) MediaKind.Heif.mimeType else cursor.getString(2).orEmpty(),
                     size = cursor.getLong(3),
                     addedAtSeconds = cursor.getLong(4),
+                    takenAtMillis = cursor.getLong(5).takeIf { it > 0 },
                 ))
             }
         }

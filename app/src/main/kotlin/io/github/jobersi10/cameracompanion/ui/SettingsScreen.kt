@@ -74,6 +74,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
     val shutterMode by viewModel.shutterMode.collectAsStateWithLifecycle()
     val connection by camera.connection.collectAsStateWithLifecycle()
     var isSupportOpen by rememberSaveable { mutableStateOf(false) }
+    var areKeysOpen by rememberSaveable { mutableStateOf(false) }
+    if (areKeysOpen) return KeysScreen(camera) { areKeysOpen = false }
     if (isSupportOpen) {
         val status by camera.status.collectAsStateWithLifecycle()
         return SupportScreen(connection, status) { isSupportOpen = false }
@@ -133,6 +135,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
             Group(R.string.settings_import_page) {
                 val areGrouped by viewModel.areBurstsGrouped.collectAsStateWithLifecycle()
                 SwitchRow(R.string.group_bursts, R.string.group_bursts_body, areGrouped, viewModel::setBurstsGrouped)
+                val areMomentsGrouped by viewModel.areMomentsGrouped.collectAsStateWithLifecycle()
+                SwitchRow(R.string.group_moments, R.string.group_moments_body, areMomentsGrouped, viewModel::setMomentsGrouped)
             }
             Group(R.string.settings_shutter) {
                 Choices(ShutterMode.entries, shutterMode, viewModel::setShutterMode) {
@@ -166,6 +170,12 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                         VolumeKeys.Volume -> R.string.volume_volume to R.string.volume_volume_body
                     }
                 }
+            }
+            Group(R.string.settings_keys) { LinkRow(R.string.keys_open, R.string.keys_open_body) { areKeysOpen = true } }
+            Group(R.string.settings_feedback) {
+                val (sound, vibration) = camera.feedbackOptions.collectAsStateWithLifecycle().value
+                SwitchRow(R.string.feedback_sound, R.string.feedback_sound_body, sound, camera::setSound)
+                SwitchRow(R.string.feedback_vibration, R.string.feedback_vibration_body, vibration, camera::setVibration)
             }
             Group(R.string.settings_help) {
                 LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }

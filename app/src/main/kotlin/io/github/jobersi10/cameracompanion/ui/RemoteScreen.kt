@@ -157,7 +157,7 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
                     }
                 },
                 actions = {
-                    if (state is ConnectionState.Connected) StatusText(status)
+                    if (state is ConnectionState.Connected) StatusText(status, gimbalBattery(viewModel))
                 },
                 navigationIcon = {
                     IconButton(goBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
@@ -196,7 +196,7 @@ fun StatusLine(text: String, isGood: Boolean) = Row(
 }
 
 @Composable
-fun StatusText(status: CameraStatus) = Row(
+fun StatusText(status: CameraStatus, gimbalPercent: Int? = null) = Row(
     Modifier.padding(end = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -224,6 +224,18 @@ fun StatusText(status: CameraStatus) = Row(
         val color = if (it <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
         StatusItem(R.drawable.ic_battery, stringResource(R.string.battery, it), stringResource(R.string.battery_description, it), color)
     }
+    gimbalPercent?.let {
+        val color = if (it <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
+        StatusItem(R.drawable.ic_gimbal, stringResource(R.string.battery, it), stringResource(R.string.gimbal_battery_description, it), color)
+    }
+}
+
+/** Null while no gimbal is connected. */
+@Composable
+fun gimbalBattery(viewModel: CameraViewModel): Int? {
+    val state by viewModel.gimbalState.collectAsStateWithLifecycle()
+    val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
+    return report.batteryPercent.takeIf { state == GimbalState.Ready }
 }
 
 private val HeatOrange = Color(0xffffa726)
@@ -333,7 +345,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 if (isWide) Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         IconButton(onBack, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                        StatusText(status)
+                        StatusText(status, gimbalBattery(viewModel))
                     }
                     if (status.isRecording) MarkRow(viewModel.takes)
                     settings(tools)
@@ -461,6 +473,13 @@ fun LiveView(
             phoneSince?.let { RecordingTime(stringResource(R.string.live_recording_short), secondsSince(it)) }
             if (status.isRecording) RecordingTime(null, status.recordingSeconds ?: cameraSince?.let { secondsSince(it) } ?: 0)
             GimbalNotice(viewModel, tracking, Modifier)
+            val keySet by viewModel.shownKeySet.collectAsStateWithLifecycle()
+            keySet?.let {
+                Text(
+                    stringResource(R.string.keys_now, stringResource(it)), Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
+                    color = Color.White, style = MaterialTheme.typography.labelMedium,
+                )
+            }
             series?.let { SeriesNotice(it, viewModel::stopSeries) }
             if (focusPoint == null && status.canTouchFocus && !hasTapped && !isFullScreen && !tracking.isOn) Text(
                 stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
@@ -685,7 +704,10 @@ private fun OverlayPicker(viewModel: CameraViewModel, options: MonitorOptions, o
     Text(stringResource(R.string.overlay_body), style = MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuietButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.overlay_choose)) }
+        QuietButton(viewModel::keepOnionSkin) { Text(stringResource(R.string.onion_now)) }
         if (overlay != null) QuietButton(viewModel::clearOverlay) { Text(stringResource(R.string.overlay_remove)) }
+        FilterChip(options.overlayFollows, { onChange(options.copy(overlayFollows = !options.overlayFollows)) }, { Text(stringResource(R.string.onion_after)) })
+        FilterChip(options.overlayEdges, { onChange(options.copy(overlayEdges = !options.overlayEdges)) }, { Text(stringResource(R.string.onion_edges)) })
     }
     if (overlay == null) return
     Slider(options.overlay, { onChange(options.copy(overlay = it)) }, Modifier.semantics { contentDescription = title })

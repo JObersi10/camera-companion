@@ -45,7 +45,6 @@ import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
 import io.github.jobersi10.cameracompanion.sony.SonyCameraSetup
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
-import io.github.jobersi10.cameracompanion.tracking.SubjectFinder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -155,7 +154,7 @@ class CameraRepository(
         if (files.isEmpty()) unfinished.set(left.cameraId, emptyList()) else importer.add(client, files)
     }
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
-    fun createSubjectFinder() = SubjectFinder(context)
+    fun createFeedback(scope: CoroutineScope, isSoundOn: () -> Boolean, isVibrationOn: () -> Boolean) = Feedback(context, scope, isSoundOn, isVibrationOn)
     fun createHandFinder(): (Bitmap) -> List<Hand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
     fun createBodyFinder() = BodyFinder(context)
     fun createCloseFaceFinder() = CloseFaceFinder(context)

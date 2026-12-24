@@ -84,7 +84,7 @@ fun FullScreenLive(viewModel: CameraViewModel, state: ConnectionState.Connected,
             }
             if (showsButtons) {
                 if (status.isRecording) Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).width(400.dp)) { MarkRow(viewModel.takes) }
-                Row(Modifier.align(Alignment.TopStart).padding(12.dp).background(Glass, CircleShape).padding(horizontal = 14.dp, vertical = 10.dp)) { StatusText(status) }
+                Row(Modifier.align(Alignment.TopStart).padding(12.dp).background(Glass, CircleShape).padding(horizontal = 14.dp, vertical = 10.dp)) { StatusText(status, gimbalBattery(viewModel)) }
                 val record = @Composable { if (state.capabilities.canRecord) RecordButton(status.isRecording) { viewModel.setRecording(!status.isRecording) } else Box(Modifier.size(56.dp)) }
                 val shutter = @Composable { if (state.capabilities.canCapture) Shutter(isCapturing, viewModel) }
                 val settings = @Composable { modifier: Modifier ->

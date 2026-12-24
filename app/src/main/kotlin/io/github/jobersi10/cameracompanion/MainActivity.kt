@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -103,36 +104,44 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Buttons work the camera while the live view is on screen, and normally otherwise. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val action = actionOf(keyCode) ?: return super.onKeyDown(keyCode, event)
-        if (event.repeatCount == 0) when (action) {
-            KeyAction.Shutter -> camera.pressShutter()
-            KeyAction.Follow -> camera.toggleFollowing()
-            KeyAction.Record -> camera.setRecording(!camera.status.value.isRecording)
-        }
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // The page where buttons are assigned wants to know which one it was.
+        keyListener?.let { listener -> if (event.isAssignable) return (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0 || listener(event.keyCode)) }
+        val action = actionOf(event.keyCode) ?: return super.dispatchKeyEvent(event)
+        if (event.repeatCount == 0) camera.press(action, isDown = event.action == KeyEvent.ACTION_DOWN)
         return true
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        val action = actionOf(keyCode) ?: return super.onKeyUp(keyCode, event)
-        if (action == KeyAction.Shutter) camera.releaseShutter()
-        return true
-    }
-
-    private enum class KeyAction { Shutter, Follow, Record }
-
-    /** Buttons of the phone, of headsets, and of game controllers. */
-    private fun actionOf(keyCode: Int): KeyAction? = if (!camera.isLiveViewShown) null else when (keyCode) {
+    private fun actionOf(keyCode: Int): RemoteAction? = if (!camera.isLiveViewShown) null else when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> when (camera.volumeKeys.value) {
-            VolumeKeys.Shutter -> KeyAction.Shutter
-            VolumeKeys.Follow -> KeyAction.Follow
+            VolumeKeys.Shutter -> RemoteAction.Shutter
+            VolumeKeys.Follow -> RemoteAction.Follow
             VolumeKeys.Volume -> null
         }
-        KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
-        KeyEvent.KEYCODE_BUTTON_X -> KeyAction.Follow
-        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_R1 -> KeyAction.Shutter
-        KeyEvent.KEYCODE_BUTTON_Y -> KeyAction.Record
-        else -> null
+        else -> camera.remoteKeys.value.keys[keyCode]
+    }
+
+    /** Everything but the buttons that the phone itself needs. */
+    private val KeyEvent.isAssignable get() = keyCode !in listOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN)
+
+    /** Set by the page where buttons are assigned. Returns whether it took the key. */
+    var keyListener: ((Int) -> Boolean)? = null
+
+    private var heldCross = emptySet<Int>()
+
+    /** Most controllers report their cross like a stick, and not as buttons. */
+    private fun crossKeys(event: MotionEvent) {
+        val x = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        val held = setOfNotNull(
+            if (x < -0.5f) KeyEvent.KEYCODE_DPAD_LEFT else if (x > 0.5f) KeyEvent.KEYCODE_DPAD_RIGHT else null,
+            if (y < -0.5f) KeyEvent.KEYCODE_DPAD_UP else if (y > 0.5f) KeyEvent.KEYCODE_DPAD_DOWN else null,
+        )
+        val before = heldCross
+        heldCross = held
+        (before - held).forEach { key -> actionOf(key)?.let { camera.press(it, isDown = false) } }
+        (held - before).forEach { key -> actionOf(key)?.let { camera.press(it, isDown = true) } }
     }
 
     /** The left stick of a game controller turns the gimbal. */
@@ -140,10 +149,16 @@ class MainActivity : ComponentActivity() {
         if (!camera.isLiveViewShown || !event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) {
             return super.onGenericMotionEvent(event)
         }
+        crossKeys(event)
         fun stick(axis: Int) = event.getAxisValue(axis).let { if (abs(it) < DEAD_ZONE) 0f else it }
-        camera.steerGimbal(stick(MotionEvent.AXIS_X), -stick(MotionEvent.AXIS_Y))
+        // The cross reports its place together with the stick, and must not be stopped by it.
+        val stick = stick(MotionEvent.AXIS_X) to -stick(MotionEvent.AXIS_Y)
+        if (stick != lastStick) camera.steerGimbal(stick.first, stick.second)
+        lastStick = stick
         return true
     }
+
+    private var lastStick = 0f to 0f
 
     private fun connectFrom(intent: Intent) {
         val id = intent.getStringExtra(CameraNotifier.EXTRA_CONNECT) ?: return
