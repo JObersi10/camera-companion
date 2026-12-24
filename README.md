@@ -111,11 +111,13 @@ Everyone who helps to make a camera work is named in the release notes, if they 
 
 ## Get it
 
-Version 1.0 is [being prepared](ROADMAP.md#before-10). Until then there is a test build, replaced after every change. You need **Android 10 or newer** with a 64-bit processor.
+You need **Android 10 or newer** with a 64-bit processor. What has not been tried on a real device yet is marked in the [roadmap](ROADMAP.md).
 
-1. Download **[cc-debug.apk](https://github.com/JObersi10/camera-companion/releases/download/dev/cc-debug.apk)** from the [dev release](https://github.com/JObersi10/camera-companion/releases/tag/dev).
-2. Open it on your phone. Android asks once whether you trust the source. Newer test builds install over older ones, except those from before 24 December 2026, which had another package name. Remove them by hand.
+1. Download `camera-companion-….apk` from the **[latest release](https://github.com/JObersi10/camera-companion/releases/latest)**. The one with `watch` in its name is for Wear OS watches.
+2. Open it on your phone. Android asks once whether you trust the source. Remove a test build first, because it is signed with another key.
 3. On the camera, start pairing with a smartphone in its network or connections menu. Then pick the camera in the app.
+
+Want every change right away? The [test build](https://github.com/JObersi10/camera-companion/releases/tag/dev) is replaced after each one.
 
 <details>
 <summary><b>Build it yourself</b></summary>

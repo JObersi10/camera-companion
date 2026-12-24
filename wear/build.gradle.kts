@@ -11,8 +11,8 @@ android {
         applicationId = "app.jobersi10.cameracompanion"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1027
-        versionName = "0.20.0"
+        versionCode = 1028
+        versionName = "1.0.0"
     }
     val keyFile = providers.environmentVariable("SIGNING_KEY_FILE").orNull
     if (keyFile != null) signingConfigs.create("private") {

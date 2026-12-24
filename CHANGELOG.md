@@ -3,7 +3,9 @@
 What changed for people who use the app. Technical details are in the
 [commits](https://github.com/JObersi10/camera-companion/commits).
 
-## 0.20.0 – not released
+## 1.0.0 – 24 December 2026
+
+The first release.
 
 **The app has a new package name, `app.jobersi10.cameracompanion`.** Android takes it for a new app: it installs beside older test builds and
 begins empty. Remove the old one, or both will look for your camera. Photos stay on the phone, but the library only lists what the new app
@@ -123,7 +125,7 @@ imported.
 - The gimbal swung up and down while following, above all with long lenses
 - Leaving the editor while it was still looking for the subject could crash the app
 
-## 0.19.0 – not released
+## 0.19.0 – test build only
 
 ### Added
 - New photo editor with masks, automatic selection, curves, mixer, grading, perspective, presets, history, versions and batch editing

@@ -4,14 +4,14 @@
 
 What was tried with which camera is in [docs/camera-compatibility.md](docs/camera-compatibility.md).
 
-## Before 1.0
+## Still open after 1.0
 
 - ⬜ Dynamic mode, background import, editor and takes tried on a phone with a real camera, for a few days
 - ✅ An export opened in DaVinci Resolve. ⬜ Its marks compared one by one
 - ⬜ Reports from at least one other Sony and one other GoPro
 - ✅ Logo
 - ⬜ The name checked against existing apps and trademarks
-- ⬜ [Battery use](docs/battery.md) of 0.20.0, measured over a day
+- ⬜ [Battery use](docs/battery.md) of 1.0.0, measured over a day
 - ⬜ A private signing key, kept by the owner. The workflow for it is ready: [how to release](docs/releasing.md)
 
 ## Connecting

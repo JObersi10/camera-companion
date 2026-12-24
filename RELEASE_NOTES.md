@@ -1,6 +1,12 @@
 # Release notes
 
-## 0.20.0
+## 1.0.0
+
+The first release. Tried so far on one phone with a Sony α6700, a GoPro HERO7 Black and a DJI RS 4 Mini. Some of what follows is built and tested on a
+computer, but has not met a real device yet: [the roadmap](https://github.com/JObersi10/camera-companion/blob/main/ROADMAP.md) marks it with 🔄.
+Please [tell us](https://github.com/JObersi10/camera-companion/issues) what works with your camera and what does not.
+
+`camera-companion-1.0.0.apk` is for the phone, `camera-companion-watch-1.0.0.apk` for a Wear OS watch. Remove older test builds first.
 
 **The app sleeps when your camera does.** Until now, sending locations ran all day. In the new **Dynamic** mode, the app
 sleeps until your Sony camera is switched on nearby. Then a notification offers to connect, import new photos, or send the

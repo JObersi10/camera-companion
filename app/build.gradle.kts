@@ -12,8 +12,8 @@ android {
         applicationId = "app.jobersi10.cameracompanion"
         minSdk = 29
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.20.0"
+        versionCode = 28
+        versionName = "1.0.0"
     }
     // Only the release workflow knows the private key. See docs/releasing.md.
     val keyFile = providers.environmentVariable("SIGNING_KEY_FILE").orNull

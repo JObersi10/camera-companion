@@ -1275,8 +1275,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val eyes = if (shown != null && !state.followsHand && visualTracker.isPerson && state.source == TrackingSource.Phone) synchronized(tracker) { tracker.aimedAt } else null
         mutableTracking.update { it.copy(subject = shown, eyes = eyes) }
         followedFrames++
-        // Enough to replay it in the simulator.
-        if (followedFrames % 4 == 0) Log.d("FollowRaw", "$now ${subject?.centerX} ${subject?.centerY} ${speed.pan} ${speed.tilt}")
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }

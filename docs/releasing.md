@@ -10,13 +10,13 @@ key of real releases: going from a test build to a real release, or to one you b
 
 ## A real release
 
-1. Check the list "Before 1.0" in the [roadmap](../ROADMAP.md).
+1. Look at "Still open" in the [roadmap](../ROADMAP.md).
 2. Set `versionName` in `app/build.gradle.kts`, and raise `versionCode`.
 3. Give the version a heading in `RELEASE_NOTES.md` and `CHANGELOG.md`, and merge everything.
 4. Tag it on `main` and push the tag:
 
    ```bash
-   git tag v1.0.0 && git push origin v1.0.0
+   git tag v1.1.0 && git push origin v1.1.0
    ```
 
 5. GitHub tests, builds and signs it, and prepares a **draft**. Install its APK once, then press *Publish*.

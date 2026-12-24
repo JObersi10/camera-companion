@@ -15,7 +15,7 @@ body:
     id: device
     attributes:
       label: Phone, Android version and app version
-      placeholder: Galaxy S25, Android 16, app 0.19.0
+      placeholder: Galaxy S25, Android 16, app 1.0.0
     validations: { required: true }
   - type: input
     id: camera
