@@ -27,6 +27,7 @@ What changed for people who use the app. Technical details are in the
 - Somebody who comes very close is followed by the face alone, which a network made for close faces finds, and coming close no longer passes for zooming in, after which the gimbal hardly tilted any more
 - The camera no longer hangs up again and again when the phone remembers its Wi-Fi by itself
 - Whoever is about to leave the picture is followed faster
+- Somebody close to the camera is no longer swapped for a small face on a poster behind them, and a hand counts although somebody else is followed
 - In landscape, values are no longer cut off, and messages no longer cover the shutter button
 - One picture that cannot be looked at no longer switches off finding hands or people
 - The zoom button shows the focal length, and how much the camera enlarges by itself

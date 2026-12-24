@@ -51,4 +51,15 @@ class EyeAimTest {
             assertEquals("$step", eyes(step).y, point.y, 0.01f)
         }
     }
+
+    @Test
+    fun `the eyes stay with a large face, although a small one is seen inside its box`() {
+        val aim = EyeAim()
+        val box = FocusBox(BoxKind.Tracking, false, 0.5f, 0.6f, 0.8f, 0.9f)
+        aim.onFaces(listOf(FocusBox(BoxKind.Face, false, 0.5f, 0.45f, 0.3f, 0.5f)), box, 1_000)
+        val before = aim.of(box, 1_000)
+        aim.onFaces(listOf(FocusBox(BoxKind.Face, false, 0.7f, 0.5f, 0.03f, 0.05f)), box, 1_500, isExact = true)
+        assertEquals(before, aim.of(box, 1_500))
+        assertEquals(0.5f, aim.faceHeight)
+    }
 }

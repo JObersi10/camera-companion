@@ -223,10 +223,10 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
 
-    /** The camera that said it wants to send photos, although there were none. */
-    val falseSender: Flow<String?> = store.data.map { it[FALSE_SENDER] }
+    /** The camera that said it wants to send photos, although there were none, and when. */
+    val falseSender: Flow<Pair<String, Long>?> = store.data.map { stored -> stored[FALSE_SENDER]?.split('|')?.takeIf { it.size == 2 }?.let { it[0] to (it[1].toLongOrNull() ?: 0L) } }
     suspend fun setFalseSender(id: String?) {
-        store.edit { if (id == null) it.remove(FALSE_SENDER) else it[FALSE_SENDER] = id }
+        store.edit { if (id == null) it.remove(FALSE_SENDER) else it[FALSE_SENDER] = "$id|${System.currentTimeMillis()}" }
     }
 
     /** Whether the camera is switched to 5 GHz before its Wi-Fi starts. */

@@ -726,9 +726,17 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             // Close to the camera, the hand is large enough to be found by itself, which is quicker than looking for faces first.
             val alone = if (state.followsHand && last == null) handFinder(upright) else null
             var faces = if (last != null || !alone.isNullOrEmpty()) emptyList() else listOfNotNull(followed).ifEmpty { facesForHands(boxes, upright, turn, now) }
+            // Whoever holds a hand up that is much larger than the one who is followed stands closer to the camera and means it,
+            // for example when somebody on a poster is followed by mistake.
+            var isOther = false
+            val nearest = if (followed == null) null else handFinder(upright)?.filter { it.sign == HandSign.Palm || it.sign == HandSign.Peace }?.filter { it.box.height > followed.height * 1.8f }
+            if (!nearest.isNullOrEmpty()) {
+                isOther = true
+                faces = facesForHands(boxes, upright, turn, now)
+            }
             // Around the hand that steers, or else around the faces.
             val near = if (last != null) listOf(last.copy(width = last.width * 0.7f, height = last.height * 0.7f)) else faces
-            val hands = if (!alone.isNullOrEmpty()) alone else if (near.isEmpty()) handFinder(upright) else handsNear(near, upright, handFinder)
+            val hands = if (!nearest.isNullOrEmpty()) nearest else if (!alone.isNullOrEmpty()) alone else if (near.isEmpty()) handFinder(upright) else handsNear(near, upright, handFinder)
             if (hands == null) {
                 setRaisedHand(false)
                 messageQueue.send(R.string.hand_unavailable)
@@ -779,8 +787,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     // Whoever is followed already need not ask.
                     is HandSigns.Wish.Follow -> {
                         val face = wish.face
-                        wantedSince = if (face == null && followed == null) now else 0L
-                        if (face != null && followed == null) followFace(turn.toPicture(Offset(face.centerX, face.centerY)))
+                        wantedSince = if (face == null && (followed == null || isOther)) now else 0L
+                        if (face != null && (followed == null || isOther)) followFace(turn.toPicture(Offset(face.centerX, face.centerY)))
                     }
                 }
             }

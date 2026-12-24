@@ -149,7 +149,8 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
                 // What it says flickers, and it goes on saying so after every connection. Asking once is enough.
                 if (stoppedWanting.let { it != null && now - it > REALLY_STOPPED_MILLIS }) forgetQuestion()
                 stoppedWanting = null
-                if (camera == null || !repository.client.state.value.isOver || asked == id || preferences.falseSender.first() == id) return@launch
+                if (camera == null || !repository.client.state.value.isOver || asked == id && now - askedMillis < ASK_AGAIN_MILLIS || preferences.falseSender.first()?.let { it.first == id && System.currentTimeMillis() - it.second < BELIEVE_AGAIN_MILLIS } == true) return@launch
+                askedMillis = now
                 asked = id
                 Log.i(TAG, "The camera wants to send photos")
                 notifier.wantsToSend(camera, isQuiet = isVisible?.value == true)
@@ -163,6 +164,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
     /** The camera that was asked about, and when it stopped wanting to send. */
     private var asked: String? = null
     private var stoppedWanting: Long? = null
+    private var askedMillis = 0L
 
     private suspend fun forgetQuestion() {
         asked = null
@@ -231,8 +233,12 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
     companion object {
         private const val TAG = "BackgroundCameras"
         /** Shorter than that, only its message was missed. */
+        private const val ASK_AGAIN_MILLIS = 10 * 60_000L
+
+        /** Long enough not to be a nuisance, but a real transfer must not be kept back for good. */
+        private const val BELIEVE_AGAIN_MILLIS = 60 * 60_000L
         private const val CHOSEN_KNOWN_MILLIS = 5_000L
-        private const val REALLY_STOPPED_MILLIS = 20_000L
+        private const val REALLY_STOPPED_MILLIS = 3_000L
         const val IDLE_MINUTES = 30
 
         /** The camera is busy while it is read, so it is left alone for a while after that. */

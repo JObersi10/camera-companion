@@ -792,6 +792,7 @@
     <string name="background_import_nothing">No new photos on the camera</string>
     <string name="channel_nearby">Camera nearby</string>
     <string name="sending_body">Wants to send photos to this phone</string>
+    <string name="sending_connect">Wants to send photos. Connect to receive them.</string>
     <string name="sending_receive">Receive</string>
     <string name="sending_later">Not now</string>
     <string name="channel_sending">Photos from the camera</string>

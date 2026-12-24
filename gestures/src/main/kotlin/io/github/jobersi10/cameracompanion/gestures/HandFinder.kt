@@ -81,7 +81,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
 
     private companion object {
         const val MIN_SCORE = 0.5f
-        const val CLEAR_SCORE = 0.65f
+        const val CLEAR_SCORE = 0.5f
         const val MOST_FAILURES = 3
 
         /** Numbers of points in MediaPipe's model of a hand. */

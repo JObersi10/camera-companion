@@ -184,6 +184,31 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `somebody close to the camera is never swapped for a small face on the wall behind them`() {
+        for (clothes in listOf(subject, other)) staysOnMe(clothes)
+    }
+
+    private fun staysOnMe(clothes: Texture) {
+        val tracker = VisualTracker().apply { isLocked = true }
+        fun scene(isThere: Boolean) = Scene().put(other, 190f, 90f, 12f).put(clothes, 190f, 106f, 24f).also { if (isThere) it.putSomebody(150f, 90f, 80f) }
+        val poster = Body(head(190f, 90f, 12f), head(190f, 90f, 12f))
+        val me = Body(head(150f, 90f, 80f), head(150f, 90f, 80f))
+        tracker.start(scene(true).picture(), 150f / WIDTH, 138f / HEIGHT, 190f / WIDTH, 190f / HEIGHT, me)
+        repeat(20) { tracker.update(scene(true).picture(), people = people(me)) }
+        // The network misses the large face, and sees only the poster, as it did in the log.
+        repeat(60) { step ->
+            val box = tracker.update(scene(true).picture(), people = if (step % 10 == 9) people(me, poster) else people(poster))
+            assertNotNull("lost at $step", box)
+            assertEquals("at $step", 150f, box!!.centerX * WIDTH, 20f)
+        }
+        // In the same clothes it cannot be told by them, only by its size.
+        assertEquals(if (clothes === subject) 0 else 1, tracker.strangerCount)
+        // They leave, and the poster still hangs there.
+        repeat(150) { step -> assertNull("on the poster at $step", tracker.update(scene(false).picture(), people = people(poster))) }
+        assertNotNull((1..20).firstNotNullOfOrNull { tracker.update(scene(true).picture(), people = people(me, poster)) })
+    }
+
+    @Test
     fun `somebody on a poster is not taken for the one who was lost`() {
         val tracker = startedOnSomebody(80f)
         fun scene() = Scene().put(subject, 220f, 100f)

@@ -163,7 +163,7 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
             item(key = device.id) {
                 CameraMenu(device, onSetup, viewModel::forget) {
                     MainCamera(
-                        device, presence, models[device.id] ?: device.name,
+                        device, presence, models[device.id] ?: device.name, wantsToSend = active == null && search.cameras.any { it.id == device.id && it.wantsToSend },
                         onConnect = { viewModel.connect(device) }, onDisconnect = viewModel::disconnect, onOpen = onOpen,
                     )
                 }
@@ -266,7 +266,7 @@ private fun SectionTitle(text: String) = Text(
 
 @Composable
 private fun MainCamera(
-    device: CameraDevice, presence: CameraPresence, model: String, onConnect: () -> Unit, onDisconnect: () -> Unit, onOpen: () -> Unit,
+    device: CameraDevice, presence: CameraPresence, model: String, wantsToSend: Boolean, onConnect: () -> Unit, onDisconnect: () -> Unit, onOpen: () -> Unit,
 ) {
     val isActive = presence == CameraPresence.Connected || presence == CameraPresence.Reconnecting
     Card(
@@ -281,6 +281,8 @@ private fun MainCamera(
                     StatusLine(stringResource(presence.text), isGood = presence == CameraPresence.Connected || presence == CameraPresence.Nearby)
                     device.note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) } ?: LocationLine(device.id)
                     BatteryLine(device.id)
+                    // Always here, also when the question does not pop up any more.
+                    if (wantsToSend) Text(stringResource(R.string.sending_connect), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (isActive) {

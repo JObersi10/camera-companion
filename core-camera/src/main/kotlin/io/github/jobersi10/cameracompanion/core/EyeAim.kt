@@ -36,7 +36,9 @@ class EyeAim {
 
     /** [isExact] says that [faces] and [subject] come from the same picture. Otherwise [faces] may be a bit older than [subject]. The tap may have hit a shirt, so the face can also lie above the box. */
     fun onFaces(faces: List<FocusBox>, subject: FocusBox, nowMillis: Long, isExact: Boolean = false) {
-        val face = faces.filter {
+        // Somebody on a poster behind them is much smaller.
+        val isFresh = isKnown && nowMillis - seenMillis < SIZE_MILLIS
+        val face = faces.filter { !isFresh || it.height in faceHeight * 0.5f..faceHeight * 2f }.filter {
             abs(it.centerX - subject.centerX) < subject.width * 0.8f && it.centerY - subject.centerY in -subject.height * 1.6f..subject.height * 0.6f
         }.minByOrNull { abs(it.centerX - subject.centerX) + abs(it.centerY - subject.centerY) } ?: return
         val newX = face.centerX - subject.centerX
@@ -63,6 +65,7 @@ class EyeAim {
     private companion object {
         /** Part of the height of a face from its middle up to the eyes. */
         const val EYES_ABOVE = 0.125f
+        const val SIZE_MILLIS = 2_000L
         const val MEMORY_MILLIS = 4_000L
     }
 }

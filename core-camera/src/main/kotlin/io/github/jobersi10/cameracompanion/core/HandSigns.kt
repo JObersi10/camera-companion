@@ -118,10 +118,13 @@ class HandSigns {
 
     private fun wishOf(hand: Hand, faces: List<FocusBox>): Wish? = when (hand.sign) {
         // Steering needs no face. But a small hand without anybody it belongs to is probably something else.
-        HandSign.Palm -> Wish.Steer(hand).takeIf { hand.isClear && (ownerOf(hand, faces) != null || faces.isEmpty() && hand.box.height > LARGE_HAND) }
-        HandSign.Peace -> Wish.Follow(ownerOf(hand, faces) ?: faces.filter { it.kind == BoxKind.Face }.maxByOrNull { it.height })
+        HandSign.Palm -> Wish.Steer(hand).takeIf { hand.isClear && (ownerOf(hand, faces) != null || hand.box.height > LARGE_HAND) }
+        HandSign.Peace -> Wish.Follow(ownerOf(hand, faces) ?: faces.filter { it.kind == BoxKind.Face && belongsTo(it, hand) }.maxByOrNull { it.height })
         HandSign.Closed, HandSign.Other -> null
     }
+
+    /** A hand is about as long as a face is high. A small face beside a large hand is on a poster, or far behind. */
+    private fun belongsTo(face: FocusBox, hand: Hand) = face.height in hand.box.height * 0.4f..hand.box.height * 3.5f
 
     private fun pointsUp(hand: Hand): Boolean {
         val up = hand.wristY - hand.tipY
@@ -132,18 +135,18 @@ class HandSigns {
     /** The nearest face that is not further away than an arm, and not above the hand's own height by much. */
     private fun ownerOf(hand: Hand, faces: List<FocusBox>): FocusBox? = faces
         .filter { it.kind == BoxKind.Face && it.height > 0 }
-        .filter { hand.tipY < it.centerY + it.height * 0.5f }
+        .filter { hand.tipY < it.centerY + it.height * 0.5f && belongsTo(it, hand) }
         .map { it to hypot((hand.wristX - it.centerX) / it.width, (hand.wristY - it.centerY) / it.height) }
         .filter { (_, distance) -> distance < ARM_IN_FACES }.minByOrNull { it.second }?.first
 
     private companion object {
         /** Longer, because an open palm also happens while talking. */
-        const val PALM_MILLIS = 1_200L
-        const val PALM_UP_MILLIS = 500L
-        const val PALM_FORGIVEN_MILLIS = 400L
+        const val PALM_MILLIS = 900L
+        const val PALM_UP_MILLIS = 400L
+        const val PALM_FORGIVEN_MILLIS = 650L
 
         /** Of the size of the hand. */
-        const val STILL = 0.6f
+        const val STILL = 0.9f
         const val PEACE_MILLIS = 450L
         const val UNCLEAR_MILLIS = 500L
         const val FORGIVEN_MILLIS = 900L

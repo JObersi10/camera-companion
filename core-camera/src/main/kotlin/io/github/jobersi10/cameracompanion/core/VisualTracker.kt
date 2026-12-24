@@ -136,6 +136,7 @@ class VisualTracker {
         current.width = (current.width * factor).coerceAtLeast(MIN_SIZE)
         current.height = (current.height * factor).coerceAtLeast(MIN_SIZE)
         chosenHeight *= factor
+        headHeight *= factor
         // They are remembered by their place in the room, which is somewhere else now.
         doubles.clear()
     }
@@ -150,6 +151,8 @@ class VisualTracker {
         target?.let { before -> if (person != null && isPerson && !isLost && proof != null && distance(before, chosen) > maxOf(before.width, before.height) * 0.6f) rememberStranger(picture, before) }
         proof = null
         closeUp = null
+        headHeight = person?.let { it.head.height * picture.height } ?: 0f
+        headFrame = frame
         walkers.clear()
         target = chosen
         chosenHeight = chosen.height
@@ -184,6 +187,21 @@ class VisualTracker {
     private class CloseUp(val x: Float, val y: Float, val width: Float, val height: Float, val colors: FloatArray, val usualColorMatch: Float)
 
     private var closeUp: CloseUp? = null
+
+    /** How high the head of the subject was when it was seen last, in pixels, and when. 0 if it never was. */
+    private var headHeight = 0f
+    private var headFrame = 0
+
+    /**
+     * Whether this can be the head of the subject by its size alone. Nobody shrinks to a tenth from one moment to the next,
+     * but whoever is found on a poster behind somebody does. The longer they were not seen, the more they may have changed.
+     */
+    private fun hasPossibleSize(head: FocusBox, picture: TrackingPicture): Boolean {
+        if (headHeight <= 0f) return true
+        val change = head.height * picture.height / headHeight
+        val most = (1.9f + (frame - headFrame) * GROWTH_PER_FRAME).coerceAtMost(if (isAlive(head, picture)) 12f else 4f)
+        return change < most && change > 1 / most
+    }
 
     /** The head that was seen in this picture and belongs to the subject. */
     private var ownHead: FocusBox? = null
@@ -232,9 +250,12 @@ class VisualTracker {
     /** For the log. */
     val strangerCount get() = strangers.size
 
-    private fun rememberStranger(picture: TrackingPicture, place: Target) {
-        if (visibleShare(picture, whole(place)) < 0.6f) return
-        val colors = colorsOf(picture, whole(place))
+    private fun rememberStranger(picture: TrackingPicture, place: Target) = rememberColors(picture, whole(place))
+
+    /** [place] is their head and shoulders. */
+    private fun rememberColors(picture: TrackingPicture, place: Target) {
+        if (visibleShare(picture, place) < 0.6f) return
+        val colors = colorsOf(picture, place)
         // In the same clothes, nobody could tell them apart by this.
         if (alike(colors, closeUp?.colors ?: chosenColors) > 0.9f) return
         strangers.removeAll { alike(it, colors) > 0.95f }
@@ -346,6 +367,8 @@ class VisualTracker {
             (head.centerX * picture.width - current.x) / current.width, (head.centerY * picture.height - current.y) / current.height,
             head.height * picture.height / current.height, MIN_FACE_SIGHTINGS,
         )
+        headHeight = head.height * picture.height
+        headFrame = frame
     }
 
     /** Where the followed box would be if this were the head of the subject. */
@@ -448,13 +471,28 @@ class VisualTracker {
     fun update(picture: TrackingPicture, faces: List<FocusBox> = emptyList(), room: Framing = Framing(0f, 0f), people: People? = null): FocusBox? {
         val current = target ?: return null
         frame++
+        if (isLost && isPerson && people != null && people.isNew) {
+            roomX = room.x * picture.width
+            roomY = room.y * picture.height
+            watchWalkers(people, picture)
+        }
+        // While the subject is in plain view, whoever cannot be them by their size is somebody else, and stays that wherever they are seen.
+        if (isPerson && !isLost && proof == null && people != null && people.isNew && headFrame > frame - 15) {
+            for (head in people.heads) if (!hasPossibleSize(head, picture)) Body.ofFace(head).chest.let {
+                rememberColors(picture, Target(it.centerX * picture.width, it.centerY * picture.height, it.width * picture.width, it.height * picture.height))
+            }
+        }
+        return updateWith(current, picture, faces, room, if (isPerson) people?.let { all -> People(all.heads.filter { hasPossibleSize(it, picture) }, all.isNew) } else people)
+    }
+
+    private fun updateWith(current: Target, picture: TrackingPicture, faces: List<FocusBox>, room: Framing, people: People?): FocusBox? {
         ownHead = null
         roomX = room.x * picture.width
         roomY = room.y * picture.height
         lostFrames = if (isLost) lostFrames + 1 else 0
         nobodyFrames = if (people == null || people.heads.isEmpty()) nobodyFrames + 1 else 0
         val heads = if (isPerson && people != null) people.heads else faces
-        if (!isLost) walkers.clear() else if (isPerson && people != null && people.isNew) watchWalkers(people, picture)
+        if (!isLost) walkers.clear()
         val found = if (isLost) (returnByFace(picture, current, heads) ?: searchEverywhere(picture, current)?.takeIf { isSomebody(it, picture, current, people) }).confirmed(picture, current)
         else checked(follow(picture, current), picture, current, people) ?: returnByFace(picture, current, heads)
         val wasLost = isLost
@@ -503,7 +541,11 @@ class VisualTracker {
             }
         }
         if (!isPerson) learnFace(picture, current, faces)
-        ownHead?.let { reframe(picture, current, it) }
+        ownHead?.let {
+            headHeight = it.height * picture.height
+            headFrame = frame
+            reframe(picture, current, it)
+        }
         return whole(current).run { FocusBox(BoxKind.Tracking, true, x / picture.width, y / picture.height, width / picture.width, height / picture.height) }
     }
 
@@ -890,6 +932,9 @@ class VisualTracker {
         const val CLOSE_UP = 0.25f
         const val CLOSE_UP_ENDS = 0.18f
         const val AROUND_HEAD = 1.2f
+
+        /** Within a second, somebody can come from three steps away to one. */
+        const val GROWTH_PER_FRAME = 0.035f
         const val NOBODY_FRAMES = 90
 
         /** After this, the only one in the picture is most likely the one who was lost, even if the light changed. */

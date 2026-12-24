@@ -45,7 +45,7 @@ class HandSignsTest {
 
     @Test
     fun `a palm steers after a second, and a peace sign right after it asks to be followed`() {
-        assertEquals(listOf(null, null, null, null, null, HandSigns.Wish.Steer(palm)), hold(listOf(palm), listOf(me), 1_000, 6))
+        assertEquals(listOf(null, null, null, null, HandSigns.Wish.Steer(palm), null), hold(listOf(palm), listOf(me), 1_000, 6))
         assertEquals(listOf(null, null, wish, null), hold(listOf(hand), listOf(me), 2_500, 4))
     }
 
@@ -152,5 +152,13 @@ class HandSignsTest {
         assertEquals(false, isClosedHand(points(1.5f, 1.5f, 1.5f, 1.4f), 1f))
         assertEquals(false, isClosedHand(points(1.5f, 1.5f, 0.8f, 0.7f), 1f))
         assertEquals("bent a little", false, isClosedHand(points(1.1f, 1.1f, 1.1f, 1.1f), 1f))
+    }
+
+    @Test
+    fun `a large hand has nothing to do with a small face on the wall`() {
+        val poster = FocusBox(BoxKind.Face, false, 0.5f, 0.3f, 0.03f, 0.05f)
+        val large = Hand(0.5f, 0.7f, 0.5f, 0.4f)
+        assertEquals("steers all the same", HandSigns.Wish.Steer(large), hold(listOf(large), listOf(poster), 1_000, 6).filterNotNull().single())
+        assertEquals("looks for the right face", HandSigns.Wish.Follow(null), hold(listOf(large.copy(sign = HandSign.Peace)), listOf(poster), 10_000, 6).filterNotNull().single())
     }
 }
