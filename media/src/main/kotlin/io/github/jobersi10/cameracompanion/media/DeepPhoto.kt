@@ -56,9 +56,16 @@ class DeepPhoto(val width: Int, val height: Int, private val memory: ByteBuffer)
 /** Opens Sony's RAW and HIF files with everything that is in them. */
 object DeepDecoder {
     /** Null for files that hold no more than a normal picture, and for those that cannot be read. */
-    suspend fun preview(context: Context, uri: Uri, maxSize: Int): DeepPhoto? = decode(context, uri, maxSize) { it.detached() }
+    suspend fun preview(context: Context, uri: Uri, maxSize: Int): DeepPhoto? = try {
+        decode(context, uri, maxSize) { it.detached() }
+    } catch (_: OutOfMemoryError) {
+        null
+    }
 
-    /** Lends the photo in full size to [use]. It takes 160 MB, which are given back straight afterwards. */
+    /**
+     * Lends the photo in full size to [use]. It takes 160 MB, which are given back straight afterwards. Throws an
+     * [OutOfMemoryError] if the phone does not have them, because null means that the file has nothing more to give.
+     */
     suspend fun <T> full(context: Context, uri: Uri, use: (DeepPhoto) -> T): T? = decode(context, uri, PhotoDecoder.FULL_SIZE, use)
 
     private suspend fun <T> decode(context: Context, uri: Uri, maxSize: Int, use: (DeepPhoto) -> T): T? = withContext(Dispatchers.IO) {
@@ -76,8 +83,6 @@ object DeepDecoder {
             Log.w(TAG, "Not readable", error)
             null
         } catch (_: SecurityException) {
-            null
-        } catch (_: OutOfMemoryError) {
             null
         }
     }

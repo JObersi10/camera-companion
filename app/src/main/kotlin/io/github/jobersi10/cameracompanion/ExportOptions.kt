@@ -44,12 +44,16 @@ fun Bitmap.writeAs(format: ExportFormat, quality: Int, output: OutputStream) = w
     ExportFormat.Tiff -> writeTiff(output)
 }
 
+/** Everything in our TIFF files that comes before the pixels, in bytes. */
+internal const val TIFF_HEAD = 180
+
 /** The plainest kind of TIFF, which every program reads: one strip, 8 bits per colour, not compressed. */
 private fun Bitmap.writeTiff(output: OutputStream) {
     val tags = 12
     val directory = 8
     val extras = directory + 2 + tags * 12 + 4
     val pixels = extras + 6 + 16
+    check(pixels == TIFF_HEAD)
     val head = ByteBuffer.allocate(pixels).order(ByteOrder.LITTLE_ENDIAN)
     head.put('I'.code.toByte()).put('I'.code.toByte()).putShort(42).putInt(directory).putShort(tags.toShort())
     fun tag(number: Int, type: Int, count: Int, value: Int) {

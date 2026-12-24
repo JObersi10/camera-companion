@@ -1,10 +1,13 @@
 package io.github.jobersi10.cameracompanion
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +17,9 @@ import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.SyncFailedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
@@ -46,12 +51,12 @@ class PhotoStore(private val context: Context) {
                 MediaKind.Heif -> HIDDEN.also { hideFolder() }
                 else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
-            create(collection, file.name, file.kind.mimeType, download)
+            create(collection, file.name, file.kind.mimeType, file.size, download)
         }
 
     /** Puts a finished copy next to the imported photos. */
     suspend fun add(copy: File, mimeType: String): Uri = withContext(Dispatchers.IO) {
-        create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, copy.name, mimeType) { write ->
+        create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, copy.name, mimeType, copy.length()) { write ->
             copy.inputStream().use { input ->
                 val buffer = ByteArray(256 * 1024)
                 while (true) {
@@ -63,7 +68,8 @@ class PhotoStore(private val context: Context) {
         }
     }
 
-    private suspend fun create(collection: Uri, name: String, mimeType: String, download: suspend (write: suspend (ByteArray) -> Unit) -> Unit): Uri {
+    /** [size] is how many bytes have to arrive. A file with fewer or more of them is never shown. */
+    private suspend fun create(collection: Uri, name: String, mimeType: String, size: Long, download: suspend (write: suspend (ByteArray) -> Unit) -> Unit): Uri {
         val uri = resolver.insert(collection, ContentValues().apply {
             put(MediaColumns.DISPLAY_NAME, name)
             put(MediaColumns.MIME_TYPE, mimeType)
@@ -72,8 +78,23 @@ class PhotoStore(private val context: Context) {
         }) ?: throw IOException("Android refused to create the file")
         var isSaved = false
         try {
-            val stream = resolver.openOutputStream(uri, "w") ?: throw IOException("Cannot write the file")
-            stream.use { output -> download { bytes -> withContext(Dispatchers.IO) { output.write(bytes) } } }
+            var written = 0L
+            val file = resolver.openFileDescriptor(uri, "w") ?: throw IOException("Cannot write the file")
+            file.use {
+                FileOutputStream(file.fileDescriptor).use { output ->
+                    download { bytes ->
+                        withContext(Dispatchers.IO) { output.write(bytes) }
+                        written += bytes.size
+                    }
+                    if (written != size) throw IOException("$written of $size bytes arrived")
+                    // It really lies on the phone before it counts as imported. Otherwise an empty battery could leave an empty file.
+                    try {
+                        file.fileDescriptor.sync()
+                    } catch (_: SyncFailedException) {
+                        // Not every kind of storage can say so.
+                    }
+                }
+            }
             val published = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
             if (published != 1) throw IOException("Android did not publish the file")
             isSaved = true
@@ -81,6 +102,31 @@ class PhotoStore(private val context: Context) {
             if (!isSaved) withContext(NonCancellable) { resolver.delete(uri, null, null) }
         }
         return uri
+    }
+
+    /**
+     * Removes the halves of files that were on their way when the app was ended by force. Nobody can see them, but they
+     * take up space for a week. Call it before anything new is saved.
+     */
+    suspend fun removeHalves(): Int = withContext(Dispatchers.IO) {
+        listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to FOLDER, MediaStore.Video.Media.EXTERNAL_CONTENT_URI to FOLDER, HIDDEN to HIDDEN_FOLDER).sumOf { (collection, folder) ->
+            try {
+                val which = Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaColumns.IS_PENDING} = 1 AND ${MediaColumns.RELATIVE_PATH} = ? AND ${MediaColumns.OWNER_PACKAGE_NAME} = ?")
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(folder, context.packageName))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
+                }
+                @Suppress("DEPRECATION")
+                val place = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) MediaStore.setIncludePending(collection) else collection
+                val halves = resolver.query(place, arrayOf(MediaColumns._ID), which, null)?.use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(ContentUris.withAppendedId(collection, cursor.getLong(0))) }
+                }.orEmpty()
+                halves.count { resolver.delete(it, null, null) > 0 }
+            } catch (error: RuntimeException) {
+                Log.w("PhotoStore", "Could not look for halves", error)
+                0
+            }
+        }
     }
 
     /** Everything this installation imported, newest first. Needs no permission. */

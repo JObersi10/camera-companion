@@ -61,6 +61,7 @@ class GoProClient(
     private val context: Context,
     private val scope: CoroutineScope,
     private val shouldSetClock: suspend () -> Boolean = { false },
+    private val isNeeded: () -> Boolean = { false },
 ) : CameraClient {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val state = mutableState.asStateFlow()
@@ -85,7 +86,7 @@ class GoProClient(
         job = scope.launch {
             previous?.cancelAndJoin()
             val publish = { state: ConnectionState -> if (isActive) mutableState.value = state }
-            ConnectionSupervisor().run(device, publish) { onConnected -> runSession(device, publish, onConnected) }
+            ConnectionSupervisor(isNeeded = isNeeded).run(device, publish) { onConnected -> runSession(device, publish, onConnected) }
         }
     }
 

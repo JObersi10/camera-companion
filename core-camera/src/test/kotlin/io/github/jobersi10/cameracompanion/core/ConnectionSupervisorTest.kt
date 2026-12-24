@@ -59,4 +59,17 @@ class ConnectionSupervisorTest {
         assertEquals(4, calls)
         assertTrue(states.last() is ConnectionState.Failed)
     }
+
+    @Test
+    fun `while files are on their way it tries longer, but not for a camera that was never there`() = runTest {
+        var calls = 0
+        ConnectionSupervisor(isNeeded = { true }).run(camera, states::add) { onConnected ->
+            if (++calls == 1) onConnected(capabilities)
+            else throw CameraException(CameraFailure.CameraNotFound, "gone")
+        }
+        assertEquals(6, calls)
+        calls = 0
+        ConnectionSupervisor(isNeeded = { true }).run(camera, states::add) { calls++; throw CameraException(CameraFailure.CameraNotFound, "gone") }
+        assertEquals(1, calls)
+    }
 }

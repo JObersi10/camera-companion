@@ -19,9 +19,12 @@ import kotlin.math.sqrt
 object PhotoDecoder {
     const val FULL_SIZE = 16384
 
-    /** [maxSize] is the wanted length of the longer side. Returns null if the photo cannot be read. */
-    suspend fun decode(context: Context, uri: Uri, maxSize: Int): Bitmap? = withContext(Dispatchers.IO) {
-        guarded {
+    /**
+     * [maxSize] is the wanted length of the longer side. Returns null if the photo cannot be read. Android cannot draw
+     * photos of 27 megapixels and more, so they are made smaller, unless this one is only [forFile].
+     */
+    suspend fun decode(context: Context, uri: Uri, maxSize: Int, forFile: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
+        guarded(forFile) {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 FileInputStream(descriptor.fileDescriptor).channel.use { decode(it, maxSize) }
             }
@@ -29,11 +32,11 @@ object PhotoDecoder {
     }
 
     suspend fun decode(data: ByteArray, maxSize: Int): Bitmap? = withContext(Dispatchers.Default) {
-        guarded { decodeEncoded(data, maxSize) }
+        guarded(forFile = false) { decodeEncoded(data, maxSize) }
     }
 
-    private inline fun guarded(block: () -> Bitmap?): Bitmap? = try {
-        block()?.drawable()
+    private inline fun guarded(forFile: Boolean, block: () -> Bitmap?): Bitmap? = try {
+        block()?.let { if (forFile) it else it.drawable() }
     } catch (_: IOException) {
         null
     } catch (_: SecurityException) {

@@ -1,6 +1,7 @@
 package io.github.jobersi10.cameracompanion
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -10,6 +11,8 @@ import io.github.jobersi10.cameracompanion.media.copyPhotoDetails
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,7 +37,7 @@ suspend fun saveCopyTo(context: Context, photo: Uri, target: Uri, edits: PhotoEd
     return try {
         copyTo(context, target) { copy.inputStream() }
     } finally {
-        copy.delete()
+        copy.parentFile?.deleteRecursively()
     }
 }
 
@@ -66,7 +69,7 @@ private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: 
         Log.w(TAG, "Copy not saved", error)
         null
     } finally {
-        copy.delete()
+        copy.parentFile?.deleteRecursively()
     }
 }
 
@@ -77,29 +80,73 @@ suspend fun exportCopy(context: Context, photo: Uri, name: String?, edits: Photo
 
 private const val TAG = "JpegExport"
 
-private suspend fun writeCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits, options: ExportOptions): File? {
-    val table = edits.lut?.let { LutStore(context).table(it) }
-    // An untouched copy looks best the way the camera made it. Edits start from everything the file holds.
-    val developed = if (edits.isUnchanged) null else DeepDecoder.full(context, photo) { edits.applyTo(it, table).limitedTo(options.maxSize) }
-    val bitmap = developed ?: PhotoDecoder.decode(context, photo, PhotoDecoder.FULL_SIZE) ?: return null
-    return withContext(Dispatchers.IO) {
-        try {
-            val edited = if (developed != null || edits.isUnchanged) bitmap else edits.applyTo(bitmap, table)
-            val folder = File(context.cacheDir, "shared")
-            folder.deleteRecursively()
-            folder.mkdirs()
-            val file = File(folder, "$name.${options.format.ending}")
-            file.outputStream().buffered().use { edited.limitedTo(options.maxSize).writeAs(options.format, options.quality, it) }
-            // Android can write details into all formats but TIFF.
-            if (options.keepsDetails && options.format != ExportFormat.Tiff) copyPhotoDetails(context, photo, file, options.keepsPlace)
-            file
-        } catch (error: IOException) {
-            Log.w(TAG, "Conversion failed", error)
-            null
-        } catch (error: OutOfMemoryError) {
-            // Editing needs two full-size copies in memory, which small phones may not have.
-            Log.w(TAG, "Photo too large to convert", error)
-            null
-        }
+/** Android may still read what was shared before, and several copies can be made at once, so each gets a folder of its own. Old ones go after a day. */
+internal fun freshSharedFolder(context: Context): File {
+    val shared = File(context.cacheDir, "shared")
+    val now = System.currentTimeMillis()
+    shared.listFiles().orEmpty().forEach { if (now - it.lastModified() > KEPT_MILLIS) it.deleteRecursively() }
+    return File(shared, UUID.randomUUID().toString()).apply { mkdirs() }
+}
+
+private suspend fun writeCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits, options: ExportOptions): File? = withContext(Dispatchers.IO) {
+    var folder: File? = null
+    try {
+        val table = edits.lut?.let { LutStore(context).table(it) }
+        // An untouched copy looks best the way the camera made it. Edits start from everything the file holds.
+        val developed = if (edits.isUnchanged) null else DeepDecoder.full(context, photo) { edits.applyTo(it, table).limitedTo(options.maxSize) }
+        val finished = developed ?: PhotoDecoder.decode(context, photo, PhotoDecoder.FULL_SIZE, forFile = true)
+            ?.let { (if (edits.isUnchanged) it else edits.applyTo(it, table)).limitedTo(options.maxSize) } ?: return@withContext null
+        folder = freshSharedFolder(context)
+        val file = File(folder, "$name.${options.format.ending}")
+        file.outputStream().buffered().use { finished.writeAs(options.format, options.quality, it) }
+        // Android can write details into all formats but TIFF.
+        if (options.keepsDetails && options.format != ExportFormat.Tiff) keepDetails(context, photo, file, options)
+        file.check(finished.width, finished.height, options.format)
+        file
+    } catch (error: IOException) {
+        Log.w(TAG, "Conversion failed", error)
+        folder?.deleteRecursively()
+        null
+    } catch (error: OutOfMemoryError) {
+        // Editing needs two full-size copies in memory, which small phones may not have. Saying so beats a copy of lower quality.
+        Log.w(TAG, "Photo too large to convert", error)
+        folder?.deleteRecursively()
+        null
     }
 }
+
+/** Without its details, a copy is still worth having. They are written into a second file, so that a failure cannot break the first one. */
+private fun keepDetails(context: Context, photo: Uri, file: File, options: ExportOptions) {
+    val withDetails = File(file.parentFile, "details-" + file.name)
+    try {
+        file.copyTo(withDetails, overwrite = true)
+        copyPhotoDetails(context, photo, withDetails, options.keepsPlace)
+        if (!withDetails.renameTo(file)) throw IOException("Cannot replace the copy")
+    } catch (error: IOException) {
+        Log.w(TAG, "Details not kept", error)
+        withDetails.delete()
+    }
+}
+
+/** Opens the finished file once more. A copy that is broken or has another size must not count as saved. */
+internal fun File.check(width: Int, height: Int, format: ExportFormat) {
+    if (format == ExportFormat.Tiff) {
+        // Nothing is compressed, so its length says everything. Android cannot open it.
+        if (length() != TIFF_HEAD + width.toLong() * height * 3) throw IOException("The TIFF has ${length()} bytes")
+        return
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth != width || bounds.outHeight != height) throw IOException("The copy is ${bounds.outWidth} x ${bounds.outHeight} instead of $width x $height")
+    if (format == ExportFormat.Jpeg && !endsWith(JPEG_END) || format == ExportFormat.Png && !endsWith(PNG_END)) throw IOException("The copy ends too early")
+}
+
+private fun File.endsWith(end: ByteArray): Boolean = RandomAccessFile(this, "r").use { file ->
+    if (file.length() < end.size) return false
+    file.seek(file.length() - end.size)
+    ByteArray(end.size).also(file::readFully).contentEquals(end)
+}
+
+private const val KEPT_MILLIS = 24 * 60 * 60_000L
+private val JPEG_END = byteArrayOf(0xff.toByte(), 0xd9.toByte())
+private val PNG_END = byteArrayOf(0x49, 0x45, 0x4e, 0x44, 0xae.toByte(), 0x42, 0x60, 0x82.toByte())

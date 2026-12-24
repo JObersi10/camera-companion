@@ -189,6 +189,14 @@
     <string name="import_done">%1$d imported</string>
     <string name="import_done_failed">%1$d imported, %2$d failed</string>
     <string name="import_retry">Retry</string>
+    <plurals name="import_left">
+        <item quantity="one">%1$d file did not arrive last time</item>
+        <item quantity="other">%1$d files did not arrive last time</item>
+    </plurals>
+    <string name="import_left_body">The import was interrupted. It can go on where it stopped.</string>
+    <string name="import_left_continue">Continue</string>
+    <string name="import_left_drop">Forget them</string>
+    <string name="import_phone_full">The phone’s storage is full. Make some room and try again.</string>
     <string name="imported">Imported</string>
     <string name="library_empty">Imported photos appear here. You can also open HIF, RAW and other photos already on this phone.</string>
     <string name="library_open">Open photos</string>

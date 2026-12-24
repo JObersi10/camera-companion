@@ -8,6 +8,7 @@ import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.core.downloadResuming
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -30,18 +31,27 @@ data class ImportState(
     /** Chosen on the camera, and not in this app. */
     val isFromCamera: Boolean = false,
     val bytesPerSecond: Long = 0,
+    /** The rest did not fit on the phone. */
+    val isPhoneFull: Boolean = false,
 ) {
     val isRunning get() = current != null
+
+    /** Everything arrived. An import that was stopped has fewer files, although none of them failed. */
+    val isComplete get() = !isRunning && saved == total
 }
 
-/** Copies files one after another. It outlives the screen that started it. */
-/** [makePreview] turns what the camera sends for viewing into a JPEG. */
+/**
+ * Copies files one after another. It outlives the screen that started it. [makePreview] turns what the camera sends for
+ * viewing into a JPEG. [save] keeps a file on the phone. [freeBytes] says how much still fits on the phone. [onLeft] hears what is still missing after every file.
+ */
 class Importer(
     private val scope: CoroutineScope,
-    private val store: PhotoStore,
+    private val save: suspend (CameraFile, suspend (write: suspend (ByteArray) -> Unit) -> Unit) -> Any,
     private val importSize: Flow<ImportSize> = flowOf(ImportSize.Full),
     private val decode: suspend (ByteArray, maxSize: Int) -> Bitmap? = { _, _ -> null },
     private val makePreview: suspend (ByteArray) -> ByteArray? = { it },
+    private val freeBytes: () -> Long = { Long.MAX_VALUE },
+    private val onLeft: suspend (List<CameraFile>) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(ImportState())
     val state = mutableState.asStateFlow()
@@ -69,8 +79,12 @@ class Importer(
         mutablePreviews.value = emptyMap()
         job = scope.launch {
             try {
+                onLeft(queue.toList())
                 queue.take(FIRST_PREVIEWS).forEach { loadPreview(client, it) }
-                while (true) copy(client, queue.removeFirstOrNull() ?: break)
+                while (true) {
+                    copy(client, queue.removeFirstOrNull() ?: break)
+                    onLeft(state.value.failed + queue)
+                }
             } finally {
                 queue.clear()
                 mutableLargePreview.value = null
@@ -91,7 +105,11 @@ class Importer(
                 mutableState.update { it.copy(saved = it.saved + 1) }
                 return
             }
-            store.save(file) { write ->
+            if (freeBytes() < file.size + SPARE_BYTES) {
+                mutableState.update { it.copy(isPhoneFull = true) }
+                throw IOException("The phone is full")
+            }
+            save(file) { write ->
                 client.downloadResuming(file) { bytes ->
                     write(bytes)
                     mutableState.update {
@@ -102,9 +120,18 @@ class Importer(
             }
             mutableState.update { it.copy(saved = it.saved + 1) }
         } catch (error: IOException) {
-            Log.w("Importer", "File not imported", error)
-            mutableState.update { it.copy(failed = it.failed + file) }
+            fail(file, error)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: RuntimeException) {
+            // Android's storage throws these too, for example when it is asked for a card that was taken out. The other files may still work.
+            fail(file, error)
         }
+    }
+
+    private fun fail(file: CameraFile, error: Exception) {
+        Log.w("Importer", "File not imported", error)
+        mutableState.update { it.copy(failed = it.failed + file) }
     }
 
     private suspend fun loadPreview(client: CameraClient, file: CameraFile) {
@@ -122,7 +149,7 @@ class Importer(
 
     private suspend fun savePreview(client: CameraClient, file: CameraFile) {
         val jpeg = client.thumbnail(file, isLarge = true)?.let { makePreview(it) } ?: throw IOException("No preview of ${file.kind}")
-        store.save(CameraFile(file.id, previewName(file.name), MediaKind.Jpeg, jpeg.size.toLong())) { write -> write(jpeg) }
+        save(CameraFile(file.id, previewName(file.name), MediaKind.Jpeg, jpeg.size.toLong())) { write -> write(jpeg) }
     }
 
     fun cancel() {
@@ -138,6 +165,9 @@ class Importer(
     private companion object {
         /** So many are shown at once, before the first photo begins. */
         const val FIRST_PREVIEWS = 6
+
+        /** Phones misbehave when nothing at all is left. */
+        const val SPARE_BYTES = 100L * 1024 * 1024
         const val SMALL_PREVIEW = 240
         const val LARGE_PREVIEW = 1080
     }

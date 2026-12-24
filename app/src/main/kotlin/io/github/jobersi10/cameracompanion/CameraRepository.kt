@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.os.Environment
 import android.util.Base64
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -18,6 +19,7 @@ import io.github.jobersi10.cameracompanion.blackmagic.isBlackmagic
 import io.github.jobersi10.cameracompanion.core.CameraClient
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraDiscovery
+import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraSetup
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.ConnectionState
@@ -92,8 +94,9 @@ class CameraRepository(
         val sony = SonyCameraClient(
             context, scope, clientName = "Camera Companion", clientId = ::clientId,
             shouldSetClock = { preferences.isClockSyncOn.first() }, prefersFastWifi = { preferences.isFastWifiPreferred.first() },
+            isNeeded = ::areFilesComing,
         )
-        val goPro = GoProClient(context, scope, shouldSetClock = { preferences.isClockSyncOn.first() })
+        val goPro = GoProClient(context, scope, shouldSetClock = { preferences.isClockSyncOn.first() }, isNeeded = ::areFilesComing)
         val blackmagic = BlackmagicClient(context, scope)
         AnyCameraClient(scope, sony) {
             when {
@@ -113,12 +116,43 @@ class CameraRepository(
     val overlay = OverlayStore(context)
     val recorder = LiveRecorder(context)
     val photos = PhotoStore(context)
-    val importer = Importer(scope, photos, preferences.importSize, { bytes, size -> PhotoDecoder.decode(bytes, size) }) { bytes ->
-        PhotoDecoder.decode(bytes, PREVIEW_SIZE)?.let { bitmap ->
-            withContext(Dispatchers.Default) {
-                ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+    val unfinished = UnfinishedImport(context)
+    val importer = Importer(
+        scope, photos::save, preferences.importSize, { bytes, size -> PhotoDecoder.decode(bytes, size) },
+        makePreview = { bytes ->
+            PhotoDecoder.decode(bytes, PREVIEW_SIZE)?.let { bitmap ->
+                withContext(Dispatchers.Default) {
+                    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+                }
             }
-        }
+        },
+        freeBytes = { Environment.getExternalStorageDirectory().usableSpace.takeIf { it > 0 } ?: Long.MAX_VALUE },
+        onLeft = ::rememberLeft,
+    )
+
+    /** A connection that drops meanwhile is worth more patience. */
+    private fun areFilesComing() = importer.state.value.isRunning
+
+    /** What was chosen on the camera is not kept, because the camera offers it again by itself. */
+    private suspend fun rememberLeft(files: List<CameraFile>) {
+        val camera = client.state.value.deviceId ?: return
+        if (!importer.state.value.isFromCamera) unfinished.set(camera, files)
+    }
+
+    /** The user does not want the rest of it. */
+    fun cancelImport() {
+        val camera = unfinished.state.value?.cameraId
+        importer.cancel()
+        if (camera != null) scope.launch { unfinished.set(camera, emptyList()) }
+    }
+
+    /** Goes on with what did not arrive the last time. */
+    suspend fun continueImport() {
+        val left = unfinished.state.value ?: return
+        if ((client.state.value as? ConnectionState.Connected)?.device?.id != left.cameraId) return
+        val onPhone = photos.photos.first().mapTo(HashSet()) { it.name to it.size }
+        val files = left.files.filterNot { (it.name to it.size) in onPhone }
+        if (files.isEmpty()) unfinished.set(left.cameraId, emptyList()) else importer.add(client, files)
     }
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
     fun createSubjectFinder() = SubjectFinder(context)
@@ -181,6 +215,12 @@ class CameraRepository(
 
     init {
         background.begin()
+        scope.launch {
+            unfinished.load()
+            // Only what an earlier run of the app left behind.
+            if (!importer.state.value.isRunning) photos.removeHalves().let { if (it > 0) Log.i("CameraRepository", "Removed $it halves of files") }
+        }
+        scope.launch { keepAwakeWhile(importer.state) }
         scope.launch { autoImporter.run() }
         scope.launch { chosenPhotos.run() }
         scope.launch { takes.run(client.state, client.status) }
@@ -197,6 +237,23 @@ class CameraRepository(
                     }
                     it[KNOWN] = others.toSet() + "${connected.device.id}|${connected.device.name}"
                 }
+            }
+        }
+    }
+
+    /** With the screen off, the phone would otherwise fall asleep in the middle of a file, and the camera would hang up. */
+    private suspend fun keepAwakeWhile(imports: Flow<ImportState>) {
+        val awake = context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CameraCompanion:Import")?.apply { setReferenceCounted(false) } ?: return
+        var renewed = 0L
+        imports.collect { state ->
+            val now = SystemClock.elapsedRealtime()
+            if (!state.isRunning) {
+                if (awake.isHeld) awake.release()
+                renewed = 0L
+            } else if (renewed == 0L || now - renewed > AWAKE_MILLIS / 4) {
+                // It runs out by itself, in case nothing arrives any more.
+                awake.acquire(AWAKE_MILLIS)
+                renewed = now
             }
         }
     }
@@ -290,7 +347,8 @@ class CameraRepository(
             if (files.isNotEmpty()) {
                 importer.add(client, files)
                 importer.state.first { !it.isRunning }
-                if (importer.state.value.failed.isNotEmpty()) return files.size
+                // Whatever is missing, also because it was stopped, has to be found again next time.
+                if (!importer.state.value.isComplete) return files.size
             }
             shots.maxOfOrNull { it.takenAtMillis }?.let { preferences.setLastImported(id, it) }
             return files.size
@@ -364,6 +422,7 @@ class CameraRepository(
     private companion object {
         const val CONNECT_TIMEOUT_MILLIS = 120_000L
         const val CARD_TIMEOUT_MILLIS = 15_000L
+        const val AWAKE_MILLIS = 120_000L
 
         /** Larger than any preview a camera sends. */
         const val PREVIEW_SIZE = 4096

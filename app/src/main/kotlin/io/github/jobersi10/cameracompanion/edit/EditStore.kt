@@ -2,10 +2,10 @@ package io.github.jobersi10.cameracompanion.edit
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import io.github.jobersi10.cameracompanion.ExportOptions
 import io.github.jobersi10.cameracompanion.PhotoEdits
 import io.github.jobersi10.cameracompanion.R
+import io.github.jobersi10.cameracompanion.writeSafely
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -61,14 +61,16 @@ class EditStore(private val context: Context) {
         if (versions.isEmpty()) null else PhotoRecord(versions, json.optInt("current").coerceIn(versions.indices))
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** One after the other, so that an older state never overwrites a newer one. */
+    private val saving = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + saving)
 
     /** For when nobody can wait for it, such as when the screen closes. */
     fun saveSoon(photo: Uri, record: PhotoRecord) {
         scope.launch { save(photo, record) }
     }
 
-    suspend fun save(photo: Uri, record: PhotoRecord) = withContext(Dispatchers.IO) {
+    suspend fun save(photo: Uri, record: PhotoRecord) = withContext(saving) {
         val file = fileOf(photo)
         if (record.versions.all { it.edits.isUnchanged }) file.delete()
         else file.write(JSONObject().put("current", record.current).put("versions", JSONArray(record.versions.map {
@@ -142,17 +144,7 @@ class EditStore(private val context: Context) {
         null
     }
 
-    /** Written beside the old file first, so that a dead battery cannot leave half of it. */
-    private fun File.write(json: JSONObject) {
-        try {
-            parentFile?.mkdirs()
-            val fresh = File(parentFile, "$name.new")
-            fresh.writeText(json.toString())
-            if (!fresh.renameTo(this)) throw IOException("Cannot replace $name")
-        } catch (error: IOException) {
-            Log.w("EditStore", "Not kept", error)
-        }
-    }
+    private fun File.write(json: JSONObject) = writeSafely(json.toString())
 
     private companion object {
         const val MAX_TEXT = 4_000_000

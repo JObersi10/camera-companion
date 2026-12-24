@@ -51,7 +51,6 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
 
     /** The camera that waits for an answer whether this phone takes the photos that were chosen on it. */
     val sending = mutableSending.asStateFlow()
-    private var lastImport = Long.MIN_VALUE / 2
 
     private val bluetooth = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -108,15 +107,17 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
 
     /** Ends a connection that nobody uses. */
     private suspend fun disconnectAfter(minutes: Int, mode: BackgroundMode) {
-        var idle = 0
+        // Counted by the clock and not by the rounds, which come late while the phone sleeps.
+        var usedAt = SystemClock.elapsedRealtime()
         while (true) {
             delay(60_000)
             val isUsed = repository.isBusy || mode == BackgroundMode.Dynamic && preferences.isAutoImportOn.first()
-            idle = if (isUsed || repository.client.state.value !is ConnectionState.Connected) 0 else idle + 1
-            if (idle >= minutes) {
-                Log.i(TAG, "Disconnecting after $idle quiet minutes")
+            val now = SystemClock.elapsedRealtime()
+            if (isUsed || repository.client.state.value !is ConnectionState.Connected) usedAt = now
+            if (now - usedAt >= minutes * 60_000L) {
+                Log.i(TAG, "Disconnecting after ${(now - usedAt) / 60_000} quiet minutes")
                 repository.disconnect()
-                idle = 0
+                usedAt = now
             }
         }
     }
@@ -183,14 +184,17 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
         val wantsLocation = id in preferences.locationCameras.first()
         var isFeeding = GpsTaggingService.states.value.isNotEmpty()
         if (wantsLocation && !isFeeding && canLocateInBackground(context)) isFeeding = start(Intent(context, GpsTaggingService::class.java))
-        val now = SystemClock.elapsedRealtime()
-        if (isNew && isVisible?.value != true && preferences.isBackgroundImportOn.first() && now - lastImport > IMPORT_PAUSE_MILLIS) {
-            lastImport = now
+        val now = System.currentTimeMillis()
+        if (isNew && isVisible?.value != true && preferences.isBackgroundImportOn.first() && isImportDue(now, preferences.lastImportTry.first())) {
+            preferences.setLastImportTry(now)
             if (start(ConnectionService.importIntent(context, id))) return
         }
         // While locations are sent, that notification has the same buttons.
         if (isNew && !isFeeding && isVisible?.value != true) notifier.nearby(camera, offersLocation = wantsLocation)
     }
+
+    /** The camera could not be read, for example because it was switched off again. The next time it is seen, that should not count. */
+    suspend fun onImportFailed() = preferences.setLastImportTry(System.currentTimeMillis() - IMPORT_PAUSE_MILLIS + IMPORT_RETRY_MILLIS)
 
     private suspend fun onGone(id: String) {
         watch.forget(id)
@@ -230,6 +234,10 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
 
         /** The camera is busy while it is read, so it is left alone for a while after that. */
         private const val IMPORT_PAUSE_MILLIS = 30 * 60_000L
+        private const val IMPORT_RETRY_MILLIS = 3 * 60_000L
+
+        /** Kept on the phone, because Android ends the app between two sightings of the camera. A clock that was set back must not stop it for long. */
+        internal fun isImportDue(now: Long, last: Long) = now - last > IMPORT_PAUSE_MILLIS || last > now
 
         fun canLocateInBackground(context: Context) = GpsTaggingService.hasPermissions(context) &&
             context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED

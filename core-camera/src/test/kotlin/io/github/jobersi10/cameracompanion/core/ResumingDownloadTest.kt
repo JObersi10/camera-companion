@@ -96,4 +96,22 @@ class ResumingDownloadTest {
             assertEquals(message, error.message)
         }
     }
+
+    @Test
+    fun `a camera that says it is finished without sending anything is not asked for ever`() = runTest {
+        val larger = file.copy(size = 200)
+        val client = Client(mutableListOf())
+        val silent = object : CameraClient by client {
+            override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) {
+                offsets += offset
+                if (offset == 0L) write(content)
+            }
+        }
+        try {
+            silent.downloadResuming(larger) { }
+            fail("Half a file counts as a whole one")
+        } catch (_: IOException) {
+            assertEquals(listOf(0L, 100L, 100L, 100L), offsets)
+        }
+    }
 }

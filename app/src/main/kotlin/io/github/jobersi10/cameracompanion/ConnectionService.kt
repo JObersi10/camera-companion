@@ -65,6 +65,7 @@ class ConnectionService : LifecycleService() {
 
     private suspend fun importFrom(id: String) {
         val count = cameras.importNew(id)
+        if (count == null) cameras.background.onImportFailed()
         val text = if (count == null) R.string.background_import_failed else if (count == 0) R.string.background_import_nothing else null
         // Finished imports have a notification of their own.
         if (text != null) Toast.makeText(this, text, Toast.LENGTH_LONG).show()

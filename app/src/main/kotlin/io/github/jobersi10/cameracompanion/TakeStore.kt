@@ -48,14 +48,7 @@ class TakeStore(context: Context) : SessionStore {
     }
 
     override suspend fun save(session: RecordingSession) = withContext(Dispatchers.IO) {
-        try {
-            folder.mkdirs()
-            val fresh = File(folder, session.id + ".new")
-            fresh.writeText(jsonOf(session).toString())
-            if (!fresh.renameTo(File(folder, session.id + ".json"))) throw IOException("Cannot replace the file")
-        } catch (error: IOException) {
-            Log.w("TakeStore", "Take not kept", error)
-        }
+        File(folder, session.id + ".json").writeSafely(jsonOf(session).toString())
         Unit
     }
 
@@ -109,7 +102,7 @@ suspend fun saveZip(context: Context, target: Uri, files: List<ExportFile>): Boo
 /** Puts the files where other apps may read them. Only the latest ones are kept. */
 suspend fun shareFiles(context: Context, files: List<ExportFile>): List<Uri> = withContext(Dispatchers.IO) {
     try {
-        val folder = File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }
+        val folder = freshSharedFolder(context)
         files.map { file ->
             FileProvider.getUriForFile(context, "${context.packageName}.shared", File(folder, file.name).apply { writeText(file.content) })
         }

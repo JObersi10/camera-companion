@@ -59,7 +59,7 @@ class TransferNotifier(private val context: Context) {
             if (state.failed.isEmpty()) context.getString(R.string.import_done, state.saved)
             else context.getString(R.string.import_done_failed, state.saved, state.failed.size),
         )
-        .setContentText(context.getString(if (state.failed.isEmpty()) R.string.transfer_done_body else R.string.transfer_failed_body))
+        .setContentText(context.getString(if (state.failed.isEmpty()) R.string.transfer_done_body else if (state.isPhoneFull) R.string.import_phone_full else R.string.transfer_failed_body))
         .setAutoCancel(true)
         .build()
 

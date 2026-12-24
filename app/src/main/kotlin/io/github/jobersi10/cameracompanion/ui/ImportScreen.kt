@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -195,6 +196,17 @@ private val SeriesKind.title
 private fun ImportHeader(viewModel: ImportViewModel) = Column {
     val isAutomatic by viewModel.isAutoImportOn.collectAsStateWithLifecycle()
     val isFast by viewModel.isFastWifiPreferred.collectAsStateWithLifecycle()
+    val left by viewModel.leftCount.collectAsStateWithLifecycle()
+    if (left > 0) Surface(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(pluralStringResource(R.plurals.import_left, left, left), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.import_left_body), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                QuietButton(viewModel::cancelImport) { Text(stringResource(R.string.import_left_drop)) }
+                QuietButton(viewModel::continueImport) { Text(stringResource(R.string.import_left_continue)) }
+            }
+        }
+    }
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, viewModel::setAutoImport)
@@ -440,6 +452,7 @@ private fun ImportProgress(state: ImportState, viewModel: ImportViewModel, onOpe
                 }
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 if (current != null) Text(current.name, style = MaterialTheme.typography.bodySmall)
+                else if (state.isPhoneFull) Text(stringResource(R.string.import_phone_full), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             if (current != null) {
                 QuietButton(viewModel::cancelImport) { Text(stringResource(R.string.cancel)) }

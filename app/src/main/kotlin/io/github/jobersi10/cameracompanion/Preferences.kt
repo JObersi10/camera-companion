@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.jobersi10.cameracompanion.core.CameraFile
@@ -155,6 +156,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     suspend fun setLastImported(cameraId: String, takenAtMillis: Long) {
         store.edit { it[LAST_IMPORTED] = it[LAST_IMPORTED].orEmpty().filterNot { entry -> entry.substringBefore('|') == cameraId }.toSet() + "$cameraId|$takenAtMillis" }
+    }
+
+    /** When the app last connected by itself to fetch photos. */
+    val lastImportTry: Flow<Long> = store.data.map { it[LAST_IMPORT_TRY] ?: 0L }
+    suspend fun setLastImportTry(millis: Long) {
+        store.edit { it[LAST_IMPORT_TRY] = millis }
     }
 
     val shutterMode: Flow<ShutterMode> = store.data.map { saved ->
@@ -358,6 +365,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val BACKGROUND_MODE = stringPreferencesKey("background_mode")
         val BACKGROUND_IMPORT = booleanPreferencesKey("background_import")
         val LAST_IMPORTED = stringSetPreferencesKey("last_imported")
+        val LAST_IMPORT_TRY = longPreferencesKey("last_import_try")
         val THEME = stringPreferencesKey("theme")
         val IMPORT_CHOICE = stringPreferencesKey("import_choice")
     }

@@ -128,7 +128,15 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     fun retry() = importer.add(client, progress.value.failed)
-    fun cancelImport() = importer.cancel()
+    fun cancelImport() = repository.cancelImport()
+
+    /** How many files of the connected camera did not arrive the last time. 0 while an import is shown. */
+    val leftCount = combine(repository.unfinished.state, client.state, progress) { left, state, current ->
+        if (current.total > 0 || left == null || (state as? ConnectionState.Connected)?.device?.id != left.cameraId) 0 else left.files.size
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    fun continueImport() {
+        viewModelScope.launch { repository.continueImport() }
+    }
     fun dismissProgress() = importer.dismiss()
     fun refresh() = refreshes.update { it + 1 }
 

@@ -10,10 +10,12 @@
 #include <sys/stat.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <mutex>
+#include <new>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -218,18 +220,39 @@ bool toDeepPicture(const heif_image* image, const Rect& area, DeepPicture& resul
     return true;
 }
 
+/** Lent to Java until it gives them back, so that a photo never has to be in memory twice. */
+std::mutex lentLock;
+std::unordered_map<void*, std::vector<uint16_t>> lent;
+
+void giveBack(void* memory) {
+    std::vector<uint16_t> last;
+    const std::lock_guard<std::mutex> guard(lentLock);
+    if (const auto found = lent.find(memory); found != lent.end()) {
+        last = std::move(found->second);
+        lent.erase(found);
+    }
+}
+
 /** The numbers stay outside Java's memory, which is too small for them on many phones. */
-jobject toDeepPhoto(JNIEnv* env, const DeepPicture& picture) {
+jobject toDeepPhoto(JNIEnv* env, DeepPicture& picture) {
     const size_t bytes = picture.rgb.size() * sizeof(uint16_t);
-    void* memory = std::malloc(bytes);
-    if (memory == nullptr) return nullptr;
-    std::memcpy(memory, picture.rgb.data(), bytes);
+    void* memory = picture.rgb.data();
+    {
+        const std::lock_guard<std::mutex> guard(lentLock);
+        lent.emplace(memory, std::move(picture.rgb));
+    }
     jobject buffer = env->NewDirectByteBuffer(memory, static_cast<jlong>(bytes));
     jclass type = env->FindClass("io/github/jobersi10/cameracompanion/media/DeepPhoto");
     jobject photo = buffer == nullptr || type == nullptr ? nullptr
         : env->NewObject(type, env->GetMethodID(type, "<init>", "(IILjava/nio/ByteBuffer;)V"), picture.width, picture.height, buffer);
-    if (photo == nullptr) std::free(memory);
+    if (photo == nullptr) giveBack(memory);
     return photo;
+}
+
+/** Too little memory is something else than a file that cannot be read, so Java hears of it. */
+jobject outOfMemory(JNIEnv* env) {
+    if (jclass type = env->FindClass("java/lang/OutOfMemoryError"); type != nullptr) env->ThrowNew(type, "Photo too large");
+    return nullptr;
 }
 
 std::vector<int> toVector(JNIEnv* env, jintArray values) {
@@ -289,6 +312,8 @@ Java_io_github_jobersi10_cameracompanion_media_HeifDecoder_decode(
         Rect area{};
         Image image = pick(data, maxSize, heif_chroma_interleaved_RGBA, area);
         return image ? toBitmap(env, image.get(), area) : nullptr;
+    } catch (const std::bad_alloc&) {
+        return outOfMemory(env);
     } catch (const std::exception&) {
         return nullptr;
     }
@@ -303,6 +328,8 @@ Java_io_github_jobersi10_cameracompanion_media_DeepNative_heif(JNIEnv* env, jobj
         Image image = pick(data, maxSize, heif_chroma_interleaved_RRGGBB_LE, area);
         DeepPicture picture;
         return image && toDeepPicture(image.get(), area, picture) ? toDeepPhoto(env, picture) : nullptr;
+    } catch (const std::bad_alloc&) {
+        return outOfMemory(env);
     } catch (const std::exception&) {
         return nullptr;
     }
@@ -322,6 +349,8 @@ Java_io_github_jobersi10_cameracompanion_media_DeepNative_raw(
         shrink(picture, maxSize);
         matchLook(picture, toReference(env, look));
         return toDeepPhoto(env, picture);
+    } catch (const std::bad_alloc&) {
+        return outOfMemory(env);
     } catch (const std::exception&) {
         return nullptr;
     }
@@ -329,5 +358,5 @@ Java_io_github_jobersi10_cameracompanion_media_DeepNative_raw(
 
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_jobersi10_cameracompanion_media_DeepNative_free(JNIEnv* env, jobject, jobject buffer) {
-    std::free(env->GetDirectBufferAddress(buffer));
+    giveBack(env->GetDirectBufferAddress(buffer));
 }

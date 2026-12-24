@@ -26,6 +26,8 @@ suspend fun CameraClient.downloadResuming(
                 }
                 received += bytes.size
             }
+            // A camera that says it is finished too early would otherwise be asked for ever.
+            if (received == before) throw IOException("The camera sent nothing")
         } catch (error: StorageException) {
             throw error.reason
         } catch (error: IOException) {
