@@ -27,6 +27,13 @@ fun isPeaceSign(points: List<Framing>, shape: Float): Boolean {
     return stretch(8) > 1.15f && stretch(12) > 1.15f && stretch(16) < 1.02f && stretch(20) < 1.02f && distance(8, 12) > distance(5, 9) * 1.2f
 }
 
+/** Whether all four fingers are stretched, whichever way the hand is turned. See [isPeaceSign] for the parameters. */
+fun isOpenHand(points: List<Framing>, shape: Float): Boolean {
+    if (points.size < 21) return false
+    fun distance(a: Int, b: Int) = hypot((points[a].x - points[b].x) * shape, points[a].y - points[b].y)
+    return listOf(8, 12, 16, 20).all { distance(it, 0) > distance(it - 2, 0) * 1.12f }
+}
+
 /**
  * Decides what somebody asks for with a raised hand: an open palm to steer with it, or a peace sign to be followed. All
  * places must be given the way the picture is shown, upright.
@@ -45,6 +52,9 @@ class HandSigns {
     private var lastSeenMillis = 0L
     private var lastWish: Wish? = null
     private var sightings = 0
+
+    /** Whether a palm is up that was not answered yet. Whoever raises it wants the gimbal to wait. */
+    val isPalmUp get() = held == HandSign.Palm && sightings >= 2
 
     /** Returns the wish once per raised hand, after it was held up for a moment. */
     fun update(hands: List<Hand>, faces: List<FocusBox>, nowMillis: Long): Wish? {
@@ -84,7 +94,8 @@ class HandSigns {
 
     private fun pointsUp(hand: Hand): Boolean {
         val up = hand.wristY - hand.tipY
-        return up > 0 && up > abs(hand.tipX - hand.wristX)
+        // It may lean far to the side. Only a hand that lies or hangs down means nothing.
+        return up > 0 && up > abs(hand.tipX - hand.wristX) * 0.35f
     }
 
     /** The nearest face that is not further away than an arm, and not above the hand's own height by much. */
@@ -96,7 +107,7 @@ class HandSigns {
 
     private companion object {
         /** Longer, because an open palm also happens while talking. */
-        const val PALM_MILLIS = 1_000L
+        const val PALM_MILLIS = 800L
         const val PEACE_MILLIS = 450L
         const val UNCLEAR_MILLIS = 500L
         const val FORGIVEN_MILLIS = 900L

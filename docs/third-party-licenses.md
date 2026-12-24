@@ -34,6 +34,7 @@ They run on the phone. No picture leaves it.
 | `skyseg.onnx` | [Sky segmentation](https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing), © 2021 xiongzhu666, [converted](../tools/convert_sky_network.py) | MIT | Selecting the sky |
 | `magic_touch.tflite` | [MediaPipe interactive segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter) | Apache-2.0 | Selecting what was tapped |
 | `gesture_recognizer.task` | [MediaPipe gesture recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) | Apache-2.0 | Hand signs |
+| `blaze_face_short_range.tflite` | [MediaPipe face detector](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) | Apache-2.0 | Following faces close to the camera |
 | `pose_landmarker_lite.task` | [MediaPipe pose landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) | Apache-2.0 | Telling people from things while following |
 
 ## Only for tests

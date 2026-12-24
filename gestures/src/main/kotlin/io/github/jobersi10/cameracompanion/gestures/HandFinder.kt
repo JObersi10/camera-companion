@@ -10,6 +10,7 @@ import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizer
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.Hand
 import io.github.jobersi10.cameracompanion.core.HandSign
+import io.github.jobersi10.cameracompanion.core.isOpenHand
 import io.github.jobersi10.cameracompanion.core.isPeaceSign
 
 /**
@@ -30,9 +31,11 @@ class HandFinder(private val context: Context) : AutoCloseable {
             val shape = picture.width / picture.height.toFloat()
             result.gestures().zip(result.landmarks()).map { (gestures, points) ->
                 val best = gestures.firstOrNull()
+                val places = points.map { Framing(it.x(), it.y()) }
+                // The network wants to see a hand straight from the front. The fingers alone tell enough.
                 val sign = when {
-                    best?.categoryName() == "Victory" && best.score() > MIN_SCORE || isPeaceSign(points.map { Framing(it.x(), it.y()) }, shape) -> HandSign.Peace
-                    best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE -> HandSign.Palm
+                    best?.categoryName() == "Victory" && best.score() > MIN_SCORE || isPeaceSign(places, shape) -> HandSign.Peace
+                    best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE || isOpenHand(places, shape) -> HandSign.Palm
                     else -> HandSign.Other
                 }
                 Hand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y(), sign)

@@ -46,6 +46,17 @@ class SubjectTracker {
     /** Keeps an eye on the subject, but lets the gimbal stand still. */
     var isPaused = false
 
+    /** A hand steers the gimbal. It means every movement, so it is followed at full speed, up and down as well, and without waiting. */
+    var isSteered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            for (axis in listOf(panAxis, tiltAxis)) {
+                axis.isDirect = value
+                axis.forgetSubject()
+            }
+        }
+
     private var position: Framing? = null
     private var lastSeenMillis = 0L
 
@@ -201,7 +212,7 @@ class SubjectTracker {
         position = Framing(found.centerX, found.centerY)
         lastSeenMillis = nowMillis
         lostSide = 0
-        val point = aim.of(found, nowMillis)
+        val point = if (isSteered) Framing(found.centerX, found.centerY) else aim.of(found, nowMillis)
         aimedAt = point
         giveRoom()
         speed = GimbalSpeed(

@@ -711,9 +711,18 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     @Volatile
     private var steeringHand: SteeringHand? = null
 
+    /** When a palm was seen that is about to steer. Until then the gimbal waits. */
+    @Volatile
+    private var palmMillis = -PALM_WAIT_MILLIS
+
     /** Where that hand is by now, because the gimbal turned since. Null if it is gone, and then the gimbal stays where it is. */
-    private fun handNow(now: Long) = steeringHand?.takeIf { now - it.millis < HAND_GONE_MILLIS }?.run {
-        box.copy(centerX = box.centerX + backgroundShift.x - roomX, centerY = box.centerY + backgroundShift.y - roomY)
+    private fun handNow(now: Long): FocusBox? {
+        val hand = steeringHand ?: return null
+        val place = hand.box.copy(centerX = hand.box.centerX + backgroundShift.x - hand.roomX, centerY = hand.box.centerY + backgroundShift.y - hand.roomY)
+        val shown = mutableTracking.value.turn.toShown(place)
+        // Half a hand at the edge is not recognised, but the gimbal is on its way there. At the bottom it was only lowered.
+        val isAtEdge = shown.centerX !in 0.22f..0.78f || shown.centerY < 0.22f
+        return place.takeIf { now - hand.millis < if (isAtEdge) HAND_AT_EDGE_MILLIS else HAND_GONE_MILLIS }
     }
 
     /** The head of whoever is followed, the way the picture is shown. */
@@ -739,16 +748,18 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             val turn = state.turn
             // Hands and faces are only recognised the right way up.
             val upright = handContrast.of(picture.upright(turn))
-            var faces = if (last != null) emptyList() else listOfNotNull(followed).ifEmpty { facesForHands(boxes, upright, turn, now) }
+            // Close to the camera, the hand is large enough to be found by itself, which is quicker than looking for faces first.
+            val alone = if (state.followsHand && last == null) handFinder(upright) else null
+            var faces = if (last != null || !alone.isNullOrEmpty()) emptyList() else listOfNotNull(followed).ifEmpty { facesForHands(boxes, upright, turn, now) }
             // Around the hand that steers, or else around the faces.
             val near = if (last != null) listOf(last.copy(width = last.width * 0.7f, height = last.height * 0.7f)) else faces
-            val hands = if (near.isEmpty()) handFinder(upright) else handsNear(near, upright, handFinder)
+            val hands = if (!alone.isNullOrEmpty()) alone else if (near.isEmpty()) handFinder(upright) else handsNear(near, upright, handFinder)
             if (hands == null) {
                 setRaisedHand(false)
                 messageQueue.send(R.string.hand_unavailable)
                 return@launch
             }
-            if (last != null && hands.any { it.sign == HandSign.Peace }) faces = facesForHands(boxes, upright, turn, now)
+            if (faces.isEmpty() && state.followsHand && hands.any { it.sign == HandSign.Peace }) faces = facesForHands(boxes, upright, turn, now)
             val seen = "${faces.size} faces, ${hands.joinToString { it.sign.name }.ifEmpty { "no" }} hands"
             if (seen != lastHandsSeen) Log.i("Hands", seen)
             lastHandsSeen = seen
@@ -757,7 +768,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             else if (state.followsHand) {
                 // While it moves, the sign is often not clear. Nobody else's hand is that near.
                 hands.filter { it.sign == HandSign.Palm || last != null && it.sign == HandSign.Other }.minByOrNull { hand -> hand.box.let { if (last == null) -it.height else hypot(it.centerX - last.centerX, it.centerY - last.centerY) } }
-                    ?.let { steeringHand = SteeringHand(now, it.box.inPicture(turn), roomX, roomY) }
+                    ?.let { hand ->
+                        val seconds = (now - (steeringHand?.millis ?: 0L)) / 1000f
+                        // Whoever takes the hand down does not want to look at the floor.
+                        val isLowered = last != null && (hand.box.centerY - last.centerY) / seconds > LOWERED_SPEED
+                        steeringHand = if (isLowered) null else SteeringHand(now, hand.box.inPicture(turn), roomX, roomY)
+                    }
             }
             // A peace sign without a face leaves nobody to follow. Saying so beats doing nothing.
             if (hands.any { it.sign == HandSign.Peace }) handsAlone = if (faces.isEmpty()) handsAlone + 1 else 0
@@ -768,7 +784,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             // Somebody asked before, but nobody was to be seen.
             if (wantedSince != 0L && now - wantedSince > WANTED_MILLIS) wantedSince = 0L
             val late = if (wantedSince != 0L) faces.maxByOrNull { it.height }?.let(HandSigns.Wish::Follow) else null
-            val wish = handSigns.update(hands, faces, now) ?: late ?: return@launch
+            val asked = handSigns.update(hands, faces, now)
+            if (handSigns.isPalmUp && canTurn) palmMillis = SystemClock.elapsedRealtime()
+            val wish = asked ?: late ?: return@launch
             withContext(Dispatchers.Main) {
                 when (wish) {
                     is HandSigns.Wish.Steer -> if (!mutableTracking.value.followsHand || wantedSince != 0L) followHand(SteeringHand(now, wish.hand.box.inPicture(turn), roomX, roomY))
@@ -790,7 +808,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private fun facesForHands(boxes: List<FocusBox>, upright: Bitmap, turn: Turn, now: Long): List<FocusBox> {
         val cameraFaces = boxes.filter { it.kind == BoxKind.Face && it.height > 0 }.map(turn::toShown)
         // Whoever is seen from head to shoulders is found much more reliably than a face alone.
-        return cameraFaces.ifEmpty { freshBodies()?.map { turn.toShown(it.head) }.orEmpty() }.ifEmpty { findBodies(upright)?.map { it.head }.orEmpty() }
+        val people = cameraFaces.ifEmpty { freshBodies()?.map { turn.toShown(it.head) }.orEmpty() }.ifEmpty { findBodies(upright)?.map { it.head }.orEmpty() }
+        // Of somebody close to the camera the network often sees nothing, but instead a small face on the wall behind them.
+        val close = findCloseFaces(upright).filter { face -> people.none { abs(it.centerX - face.centerX) < face.width / 2 && abs(it.centerY - face.centerY) < face.height / 2 && it.height > face.height * 0.5f } }
+        return (close + people)
             .ifEmpty { faceFinder.find(upright) }.ifEmpty { bodiesFromFurther(upright)?.map { it.head }.orEmpty() }.also { if (it.isNotEmpty()) lastFaces = now to it }
             // The phone misses a face now and then, although nobody moved.
             .ifEmpty { lastFaces?.takeIf { now - it.first < FACE_MEMORY_MILLIS }?.second.orEmpty() }
@@ -848,7 +869,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val (speed, subject) = synchronized(tracker) {
             tracker.framing = state.framing
             // A hand that is gone is not searched. The gimbal stays where it was left.
-            tracker.isPaused = state.isPaused || state.followsHand && seen == null || composingSince != 0L
+            tracker.isPaused = state.isPaused || state.followsHand && seen == null || composingSince != 0L || !state.followsHand && now - palmMillis < PALM_WAIT_MILLIS
+            tracker.isSteered = state.followsHand
             tracker.maxSpeed = state.speed.limit
             tracker.vigour = state.speed.vigour
             val moved = state.turn.toShown(0.5f + backgroundShift.x, 0.5f + backgroundShift.y)
@@ -947,6 +969,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Following and watching for a hand both look for people, but the network does one picture at a time. */
     private fun findBodies(upright: Bitmap) = synchronized(lazyBodyFinder) { bodyFinder.find(upright) }
 
+    private val lazyCloseFaceFinder = lazy { repository.createCloseFaceFinder() }
+
+    /** Made for faces close to the camera, and very quick. */
+    private fun findCloseFaces(upright: Bitmap) = synchronized(lazyCloseFaceFinder) { lazyCloseFaceFinder.value.find(upright) }
+
     /**
      * The network expects to see whole people. A face that fills the picture is only recognised as if from further away,
      * with room around it. If that does not help either, the face alone has to do. Small ones could be on a poster.
@@ -954,6 +981,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private fun bodiesCloseUp(upright: Bitmap, subject: FocusBox?): List<Body>? {
         if (!visualTracker.isPerson) return emptyList()
         fun FocusBox.isTheirs() = height > CLOSE_UP && (subject == null || abs(centerX - subject.centerX) < subject.width / 2 && abs(centerY - subject.centerY) < subject.height * 0.7f)
+        val faces = findCloseFaces(upright).filter { it.isTheirs() }
+        if (faces.isNotEmpty()) return faces.map(Body::ofFace).also { closeUpsSeen++ }
         val found = bodiesFromFurther(upright) ?: return null
         return found.filter { it.head.isTheirs() }.also { if (it.isNotEmpty()) closeUpsSeen++ }
             .ifEmpty { followedFaces.find(upright).filter { it.isTheirs() }.map(Body::ofFace) }
@@ -1222,6 +1251,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             looking?.join()
             bodyFinder.close()
         }
+        val lookingForHand = lookingForHands
+        if (lazyCloseFaceFinder.isInitialized()) CoroutineScope(Dispatchers.Default).launch {
+            looking?.join()
+            lookingForHand?.join()
+            synchronized(lazyCloseFaceFinder) { lazyCloseFaceFinder.value.close() }
+        }
     }
 
     val luts = repository.luts.files
@@ -1262,9 +1297,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val HAND_INTERVAL_MILLIS = 250L
 
         /** Finding people needs the phone more while somebody is followed. */
-        const val HAND_FOLLOWING_MILLIS = 400L
+        const val HAND_FOLLOWING_MILLIS = 300L
         const val HAND_STEERING_MILLIS = 60L
         const val HAND_GONE_MILLIS = 700L
+        const val HAND_AT_EDGE_MILLIS = 1_600L
+        const val PALM_WAIT_MILLIS = 700L
+
+        /** Pictures a second. */
+        const val LOWERED_SPEED = 0.9f
 
         /** For how long somebody is looked for after a peace sign. */
         const val WANTED_MILLIS = 5_000L

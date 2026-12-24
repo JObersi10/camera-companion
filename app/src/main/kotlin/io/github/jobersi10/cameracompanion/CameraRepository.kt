@@ -32,6 +32,7 @@ import io.github.jobersi10.cameracompanion.edit.EditStore
 import io.github.jobersi10.cameracompanion.edit.MaskFinder
 import io.github.jobersi10.cameracompanion.edit.PartFinder
 import io.github.jobersi10.cameracompanion.gestures.BodyFinder
+import io.github.jobersi10.cameracompanion.gestures.CloseFaceFinder
 import io.github.jobersi10.cameracompanion.gestures.HandFinder
 import io.github.jobersi10.cameracompanion.gimbal.DjiGimbal
 import io.github.jobersi10.cameracompanion.gopro.GoProClient
@@ -123,6 +124,7 @@ class CameraRepository(
     fun createSubjectFinder() = SubjectFinder(context)
     fun createHandFinder(): (Bitmap) -> List<Hand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
     fun createBodyFinder() = BodyFinder(context)
+    fun createCloseFaceFinder() = CloseFaceFinder(context)
 
     /** Android slows everything down soon, so the app should do less before that. */
     val isHot get() = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let { it.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE } == true

@@ -92,4 +92,32 @@ class HandSignsTest {
         assertEquals("fingers together", false, isPeaceSign(points(1.5f, 1.5f, 0.8f, 0.7f, spread = 0.02f), 1f))
         assertEquals(false, isPeaceSign(emptyList(), 1f))
     }
+
+    @Test
+    fun `a palm may lean to the side, and says at once that it is up`() {
+        val leaning = Hand(0.5f, 0.4f, 0.62f, 0.34f)
+        assertEquals(HandSigns.Wish.Steer(leaning), hold(listOf(leaning), listOf(me), 1_000, 6).filterNotNull().single())
+        val quick = HandSigns()
+        quick.update(listOf(palm), listOf(me), 1_000)
+        assertEquals(false, quick.isPalmUp)
+        quick.update(listOf(palm), listOf(me), 1_250)
+        assertEquals(true, quick.isPalmUp)
+    }
+
+    @Test
+    fun `an open hand has all fingers stretched, also when it lies on its side`() {
+        val open = points(1.5f, 1.5f, 1.5f, 1.4f)
+        assertEquals(true, isOpenHand(open, 1f))
+        assertEquals(true, isOpenHand(open.map { Framing(1 - it.y, it.x) }, 1f))
+        assertEquals(false, isOpenHand(points(1.5f, 1.5f, 0.8f, 0.7f), 1f))
+        assertEquals(false, isOpenHand(points(0.8f, 0.8f, 0.8f, 0.7f), 1f))
+    }
+
+    @Test
+    fun `a peace sign beside a large face means that one, although there is a small one on the wall`() {
+        val close = FocusBox(BoxKind.Face, false, 0.45f, 0.4f, 0.25f, 0.45f)
+        val poster = FocusBox(BoxKind.Face, false, 0.9f, 0.2f, 0.03f, 0.05f)
+        val leaning = Hand(0.75f, 0.7f, 0.85f, 0.55f, HandSign.Peace)
+        assertEquals(HandSigns.Wish.Follow(close), hold(listOf(leaning), listOf(poster, close), 1_000, 4).filterNotNull().single())
+    }
 }

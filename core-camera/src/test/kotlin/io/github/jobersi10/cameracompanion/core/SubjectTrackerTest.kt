@@ -36,6 +36,36 @@ class SubjectTrackerTest {
         repeat(30) { assertEquals(GimbalSpeed.Stop, follow(box(0.8f), frames = 1)) }
     }
 
+    /** Turns a gimbal whose picture comes late, and returns where a hand that is held still ends up, and how far it swung past. */
+    private fun steer(x: Float, y: Float, reach: Float, isSteered: Boolean): List<Framing> {
+        val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f; this.isSteered = isSteered }
+        val places = mutableListOf(Framing(x, y))
+        var pan = 0f
+        var tilt = 0f
+        repeat(150) { step ->
+            // Held in front of the room, so it moves through the picture as the gimbal turns.
+            val late = places[maxOf(0, places.size - 22)]
+            val speed = tracker.follow(FocusBox(BoxKind.Tracking, false, late.x, late.y, 0.1f, 0.15f), 1_000L + step * 33)
+            pan += speed.pan * reach * 0.033f
+            tilt += speed.tilt * reach * 0.033f
+            places += Framing(x - pan, y + tilt)
+        }
+        return places
+    }
+
+    @Test
+    fun `a hand turns the gimbal quicker than a face, up and down just as much, and does not swing far`() {
+        for (reach in listOf(0.7f, 1.5f, 2.5f)) {
+            val hand = steer(0.9f, 0.15f, reach, isSteered = true)
+            val face = steer(0.9f, 0.15f, reach, isSteered = false)
+            // After a second.
+            assertTrue("reach $reach: ${hand[30].x} and ${face[30].x}", hand[30].x < face[30].x - 0.03f)
+            assertTrue("reach $reach up: ${hand[30].y} and ${face[30].y}", hand[30].y > face[30].y + 0.03f)
+            assertTrue("swings at $reach: ${hand.minOf { it.x }} ${hand.maxOf { it.y }}", hand.minOf { it.x } > 0.3f && hand.maxOf { it.y } < 0.7f)
+            assertTrue("rests at $reach: ${hand.last()}", hand.last().x in 0.4f..0.6f && hand.last().y in 0.4f..0.6f)
+        }
+    }
+
     @Test
     fun `while paused, the subject is watched but nothing turns`() {
         tracker.isPaused = true

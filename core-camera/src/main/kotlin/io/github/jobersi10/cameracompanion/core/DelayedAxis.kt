@@ -30,6 +30,9 @@ internal class DelayedAxis {
     /** From 0 to 1, how eagerly it goes after the subject. The less eager, the softer it also starts and stops. */
     var vigour = 1f
 
+    /** Goes after every movement at full speed, without room, patience or a soft start. */
+    var isDirect = false
+
     /** From 0 to 1, how well reach and delay are known. Whoever knows them well can steer harder without swinging. */
     var trust = 0f
         private set
@@ -159,6 +162,7 @@ internal class DelayedAxis {
         distanceNow = now
         // Swaying looks like the beginning of a walk, so what it would lead to does not count here.
         usual += (still - usual) * min(1f, passed / USUAL_SECONDS)
+        if (isDirect) return towards(directly(now), time, SPEEDING_UP * 1.5f)
         if (abs(still) < room) outsideSince = -1f else if (outsideSince < 0f) outsideSince = time
         // Close to the edge there is no time to wait.
         val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < URGENT
@@ -174,6 +178,12 @@ internal class DelayedAxis {
         val finish = min(FINISH, abs(error) * 2.5f) * sign(error)
         val wanted = ((error * (FORCE + trust * MORE_FORCE) * vigour + finish + (if (isResting) 0f else walk) * WALK_SHARE) / reach).coerceIn(-calm, calm)
         return towards(wanted, time, SPEEDING_UP * vigour * vigour)
+    }
+
+    /** Gently around the middle, so that one can aim, and more and more towards the edge. */
+    private fun directly(now: Float): Float {
+        val error = max(0f, abs(now) - DIRECT_ZONE) * sign(now)
+        return (error * (DIRECT_FORCE + abs(error) * DIRECT_MORE) / reach.coerceAtMost(MOST_DIRECT_REACH)).coerceIn(-1f, 1f)
     }
 
     /** Whoever is about to leave the picture is worth more than a calm turn. Close to the camera, a single step is enough for that. */
@@ -266,6 +276,12 @@ internal class DelayedAxis {
         const val CENTRED = 0.03f
         const val URGENT = 0.36f
         const val FAR_OUT = 0.24f
+        const val DIRECT_ZONE = 0.04f
+        const val DIRECT_FORCE = 1.6f
+        const val DIRECT_MORE = 3f
+
+        /** What was learned wrongly must not make a hand powerless. */
+        const val MOST_DIRECT_REACH = 5f
         const val FAR_OUT_ROOM = 0.14f
 
         /** Pictures a second. */
