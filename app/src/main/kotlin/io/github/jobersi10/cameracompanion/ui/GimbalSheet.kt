@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -261,13 +262,23 @@ private fun ReadyControls(viewModel: CameraViewModel, tracking: TrackingState) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.gimbal_framing), style = MaterialTheme.typography.titleSmall)
             FramingPicker(tracking.framing, viewModel::setFraming)
+            QuietButton(viewModel::keepHere, enabled = tracking.isOn && tracking.subject != null && !tracking.followsHand) { Text(stringResource(R.string.framing_now)) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.gimbal_manual), style = MaterialTheme.typography.titleSmall)
-            // The two would fight over the motors.
-            Joystick(isEnabled = !tracking.isOn || tracking.isPaused, viewModel::moveGimbal)
+            Joystick(isEnabled = !tracking.followsHand, viewModel::moveGimbal)
+            if (tracking.isOn) Text(stringResource(R.string.gimbal_manual_following), Modifier.width(140.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    val keepsStart by viewModel.keepsStartPlace.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxWidth().toggleable(keepsStart, role = Role.Switch, onValueChange = viewModel::setKeepsStartPlace), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(stringResource(R.string.framing_start), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.framing_start_body), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(keepsStart, onCheckedChange = null)
+    }
+    Text(stringResource(R.string.speed_title), style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TrackingSpeed.entries.forEach { speed ->
             val title = when (speed) {

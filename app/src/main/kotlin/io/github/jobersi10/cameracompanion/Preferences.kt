@@ -8,10 +8,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.CameraFile
 import io.github.jobersi10.cameracompanion.core.CameraShot
+import io.github.jobersi10.cameracompanion.core.Framing
+import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.MediaKind
+import io.github.jobersi10.cameracompanion.ui.TrackingSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -229,6 +231,25 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { if (id == null) it.remove(FALSE_SENDER) else it[FALSE_SENDER] = id }
     }
 
+    val trackingSpeed: Flow<TrackingSpeed> = store.data.map { saved -> TrackingSpeed.entries.firstOrNull { it.name == saved[TRACKING_SPEED] } ?: TrackingSpeed.Normal }
+    suspend fun setTrackingSpeed(speed: TrackingSpeed) {
+        store.edit { it[TRACKING_SPEED] = speed.name }
+    }
+
+    /** Where in the picture the subject belongs. */
+    val framing: Flow<Framing> = store.data.map { saved ->
+        val (x, y) = saved[FRAMING]?.split(' ')?.mapNotNull(String::toFloatOrNull)?.takeIf { it.size == 2 && it.all { place -> place in 0.1f..0.9f } } ?: return@map Framing()
+        Framing(x, y)
+    }
+    suspend fun setFraming(framing: Framing) {
+        store.edit { it[FRAMING] = "${framing.x} ${framing.y}" }
+    }
+
+    val keepsStartPlace: Flow<Boolean> = store.data.map { it[KEEPS_START_PLACE] == true }
+    suspend fun setKeepsStartPlace(isOn: Boolean) {
+        store.edit { it[KEEPS_START_PLACE] = isOn }
+    }
+
     /** Whether the camera is switched to 5 GHz before its Wi-Fi starts. */
     val isFastWifiPreferred: Flow<Boolean> = store.data.map { it[FAST_WIFI] == true }
     suspend fun setFastWifiPreferred(isOn: Boolean) {
@@ -325,6 +346,9 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
         val FALSE_SENDER = stringPreferencesKey("false_sender")
         val FAST_WIFI = booleanPreferencesKey("fast_wifi")
+        val TRACKING_SPEED = stringPreferencesKey("tracking_speed")
+        val FRAMING = stringPreferencesKey("framing")
+        val KEEPS_START_PLACE = booleanPreferencesKey("keeps_start_place")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val RAISED_HAND = booleanPreferencesKey("raised_hand")

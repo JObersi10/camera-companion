@@ -314,19 +314,13 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
         ) {
             // Over the background it cannot be told apart, and over the picture that shines through.
             Surface(if (isWide) Modifier.fillMaxHeight() else Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
-                Column(
-                    if (isWide) Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp) else Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp),
-                    Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp, if (isWide) Alignment.CenterVertically else Alignment.Top), Alignment.CenterHorizontally,
-                ) {
-                    if (isWide) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        IconButton(onBack, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                        StatusText(status)
-                    }
-                    if (status.isRecording) MarkRow(viewModel.takes)
+                val settings = @Composable { beside: (@Composable () -> Unit)? ->
                     SettingsPanel(
                         status, selected, onSelect = { selected = it }, onChange = viewModel::change,
-                        onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true }, isCompact, viewModel::zoom,
+                        onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true }, isCompact, viewModel::zoom, beside,
                     )
+                }
+                val tools = @Composable {
                     ToolRow(
                         isCompact,
                         onOpenMonitor = { isMonitorOpen = true },
@@ -335,6 +329,18 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         onOpenTakes = { viewModel.setTakesOpen(true) },
                     )
                     ShutterRow(viewModel, state, status, tracking.isOn, isCompact) { areAccessoriesOpen = true }
+                }
+                if (isWide) Column(Modifier.padding(horizontal = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        IconButton(onBack, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                        StatusText(status)
+                    }
+                    if (status.isRecording) MarkRow(viewModel.takes)
+                    settings(tools)
+                } else Column(Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                    if (status.isRecording) MarkRow(viewModel.takes)
+                    settings(null)
+                    tools()
                 }
             }
         }

@@ -23,6 +23,9 @@ What changed for people who use the app. Technical details are in the
 - While following, the camera focuses on the subject again when it focused on something else
 - On short screens, such as 16:9, the controls are lower and leave the picture free
 - Videos on the camera can be watched before they are imported, in the small version (proxy) if the camera recorded one
+- In landscape the dial and the zoom stand upright at the edge, under the thumb, and everything else has more room
+- The subject can be kept where it is in the picture: with a button, whenever following starts, or by turning the gimbal while it follows
+- How it follows (Smooth, Normal, Responsive) and where are remembered
 - Hand signs: a palm held up for a second makes the gimbal go where the hand goes, closing the hand stops it, and a peace sign makes it follow that person’s face and eyes
 - A button over the live view starts and stops following.
 - The photos on the camera appear although following goes on in other menus. It waits while that page is open

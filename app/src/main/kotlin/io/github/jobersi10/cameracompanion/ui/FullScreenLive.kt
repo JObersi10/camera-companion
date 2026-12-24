@@ -101,7 +101,7 @@ fun FullScreenLive(viewModel: CameraViewModel, state: ConnectionState.Connected,
                     }
                 }
                 if (isWide) {
-                    status.zoom?.takeIf { isZooming }?.let { ZoomRocker(it, Modifier.align(Alignment.BottomStart).padding(bottom = 84.dp).width(320.dp), zoomText(status), viewModel::zoom) }
+                    status.zoom?.takeIf { isZooming }?.let { ZoomRocker(it, Modifier.align(Alignment.BottomStart).padding(bottom = 84.dp).width(320.dp), zoomText(status), onZoom = viewModel::zoom) }
                     Column(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) { shutter(); record() }
                     settings(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 120.dp, bottom = 12.dp))
                 } else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {

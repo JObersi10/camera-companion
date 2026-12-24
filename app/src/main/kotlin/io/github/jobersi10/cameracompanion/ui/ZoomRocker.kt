@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +44,7 @@ fun zoomDirection(push: Float): Int = if (abs(push) < 0.18f) 0 else if (push > 0
 
 /** Pushed to a side, it zooms until it is let go. The line behind it shows how far the zoom is. */
 @Composable
-fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null, onZoom: (Int) -> Unit) {
+fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null, isUpright: Boolean = false, onZoom: (Int) -> Unit) {
     var push by remember { mutableFloatStateOf(0f) }
     val latest by rememberUpdatedState(onZoom)
     // The rocker can disappear while it is held, for example when the connection drops.
@@ -52,12 +53,13 @@ fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null
     val nearer = stringResource(R.string.zoom_in)
     val wider = stringResource(R.string.zoom_out)
     val accent = MaterialTheme.colorScheme.primary
-    Column(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+    Column(modifier.padding(horizontal = if (isUpright) 0.dp else 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         text?.let { Text(it, color = Color.White, style = MaterialTheme.typography.labelLarge) }
-        Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text("W", color = Color.White, style = MaterialTheme.typography.titleSmall)
+        val far = @Composable { Text("W", color = Color.White, style = MaterialTheme.typography.titleSmall) }
+        val near = @Composable { Text("T", color = Color.White, style = MaterialTheme.typography.titleSmall) }
+        val rocker = @Composable { room: Modifier ->
             Canvas(
-                Modifier.weight(1f).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).semantics {
+                room.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).semantics {
                     contentDescription = label
                     customActions = listOf(
                         CustomAccessibilityAction(nearer) { latest(1); latest(0); true }, CustomAccessibilityAction(wider) { latest(-1); latest(0); true },
@@ -66,15 +68,16 @@ fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
-                        fun set(x: Float) {
-                            push = (x / size.width * 2 - 1).coerceIn(-1f, 1f)
+                        // Upwards is nearer.
+                        fun set(finger: Offset) {
+                            push = (if (isUpright) 1 - finger.y / size.height * 2 else finger.x / size.width * 2 - 1).coerceIn(-1f, 1f)
                             latest(zoomDirection(push))
                         }
                         try {
-                            set(down.position.x)
+                            set(down.position)
                             do {
                                 val finger = awaitPointerEvent().changes.first()
-                                if (finger.pressed) set(finger.position.x)
+                                if (finger.pressed) set(finger.position)
                                 finger.consume()
                             } while (finger.pressed)
                         } finally {
@@ -85,6 +88,15 @@ fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null
                 },
             ) {
                 val inset = 18.dp.toPx()
+                if (isUpright) {
+                    val wide = 4.dp.toPx()
+                    val left = (size.width - wide) / 2
+                    val length = size.height - 2 * inset
+                    drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(left, inset), Size(wide, length), CornerRadius(wide))
+                    drawRoundRect(accent, Offset(left, inset + length * (1 - place)), Size(wide, length * place), CornerRadius(wide))
+                    drawCircle(Color.White, 15.dp.toPx(), Offset(size.width / 2, size.height / 2 - push * (size.height / 2 - inset)))
+                    return@Canvas
+                }
                 val high = 4.dp.toPx()
                 val top = (size.height - high) / 2
                 val room = size.width - 2 * inset
@@ -92,7 +104,15 @@ fun ZoomRocker(place: Float, modifier: Modifier = Modifier, text: String? = null
                 drawRoundRect(accent, Offset(inset, top), Size(room * place, high), CornerRadius(high))
                 drawCircle(Color.White, 15.dp.toPx(), Offset(size.width / 2 + push * (size.width / 2 - inset), size.height / 2))
             }
-            Text("T", color = Color.White, style = MaterialTheme.typography.titleSmall)
+        }
+        if (isUpright) {
+            near()
+            rocker(Modifier.weight(1f).width(44.dp))
+            far()
+        } else Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            far()
+            rocker(Modifier.weight(1f).height(44.dp))
+            near()
         }
     }
 }

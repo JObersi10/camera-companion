@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -36,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -96,9 +100,11 @@ fun SettingsPanel(
     /** Lower, for where the picture needs the room. */
     isCompact: Boolean = false,
     onZoom: (Int) -> Unit = { },
+    /** In landscape the dial stands upright at the edge, under the thumb. This is what else stands beside it. */
+    beside: (@Composable () -> Unit)? = null,
 ) {
     val quick = status.settings.filter { status.quickKinds?.contains(it.kind) ?: it.kind.isQuick }
-    if (quick.isEmpty()) return
+    if (quick.isEmpty()) return beside?.invoke() ?: Unit
     var isModeOpen by remember { mutableStateOf(false) }
     val modeControl = status.settings.firstOrNull { it.kind == SettingKind.ModeControl }
     val adjustable = quick.filter { it.kind != SettingKind.ExposureMode }
@@ -106,15 +112,15 @@ fun SettingsPanel(
     val zoom = status.zoom
     val isZoom = selected == SettingKind.Zoom && zoom != null
     val haptics = LocalHapticFeedback.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)) {
-        Box(Modifier.fillMaxWidth().height(if (isCompact) 76.dp else 100.dp), Alignment.Center) {
+    val tilesAndMore = @Composable { modifier: Modifier -> Column(modifier, Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp, if (beside == null) Alignment.Top else Alignment.CenterVertically)) {
+        if (beside == null) Box(Modifier.fillMaxWidth().height(if (isCompact) 76.dp else 100.dp), Alignment.Center) {
             // The rocker takes the place of the wheel.
             if (isZoom) ZoomRocker(zoom!!, text = zoomText(status), onZoom = onZoom)
             else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange)
         }
         // Null stands for the zoom, which is no setting with a value. Two rows are enough for everything.
         val tiles: List<CameraSetting?> = if (zoom != null) quick + null else quick
-        val columns = if (tiles.size > 2 * COLUMNS) COLUMNS + 1 else COLUMNS
+        val columns = if (beside != null) COLUMNS - 1 else if (tiles.size > 2 * COLUMNS) COLUMNS + 1 else COLUMNS
         tiles.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { setting ->
@@ -137,6 +143,15 @@ fun SettingsPanel(
                 }
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
+        }
+        beside?.invoke()
+    } }
+    if (beside == null) tilesAndMore(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+    else Row(Modifier.fillMaxSize().padding(start = 8.dp)) {
+        tilesAndMore(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()))
+        Box(Modifier.width(96.dp).fillMaxHeight(), Alignment.Center) {
+            if (isZoom) ZoomRocker(zoom!!, Modifier.fillMaxHeight().padding(vertical = 8.dp), zoomText(status), isUpright = true, onZoom)
+            else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange, isUpright = true)
         }
     }
     val mode = quick.firstOrNull { it.kind == SettingKind.ExposureMode }
@@ -205,13 +220,14 @@ private fun SettingTile(setting: CameraSetting, isSelected: Boolean, canChange: 
 }
 
 @Composable
-private fun Adjuster(setting: CameraSetting, protune: SettingOption?, onChange: (SettingKind, SettingOption) -> Unit) {
+private fun Adjuster(setting: CameraSetting, protune: SettingOption?, onChange: (SettingKind, SettingOption) -> Unit, isUpright: Boolean = false) {
     if (setting.options.isNotEmpty()) {
         // A fresh wheel per setting, so that one never scrolls to the position of another.
-        key(setting.kind) { Wheel(setting) { onChange(setting.kind, it) } }
+        key(setting.kind) { if (isUpright) UprightWheel(setting) { onChange(setting.kind, it) } else Wheel(setting) { onChange(setting.kind, it) } }
         return
     }
     if (protune != null) return QuietButton({ onChange(SettingKind.Protune, protune) }) { Text(stringResource(R.string.protune_on)) }
+    if (isUpright) return Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.setting_locked), Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(18.dp), tint = color)
@@ -288,18 +304,18 @@ fun OptionGrid(setting: CameraSetting, options: List<SettingOption> = setting.op
     }
 }
 
-/** Turns like the dial on a camera. The value under the middle is sent once the wheel stops. */
+private class WheelState(val list: LazyListState, val middle: State<Int>)
+
+/** Sends the value under the middle once the wheel stops, and follows the camera. */
 @Composable
-fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val itemWidth = 88.dp
+private fun rememberWheel(setting: CameraSetting, onPick: (SettingOption) -> Unit): WheelState {
     val options = setting.options
     val currentIndex = options.indexOfFirst { it.value == setting.current.value }.coerceAtLeast(0)
     val list = rememberLazyListState(currentIndex)
-    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val latest by rememberUpdatedState(setting)
     val pick by rememberUpdatedState(onPick)
-    val middle by remember {
+    val middle = remember {
         derivedStateOf {
             val layout = list.layoutInfo
             val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
@@ -307,18 +323,70 @@ fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithCons
         }
     }
     // Follows changes made on the camera itself, but never fights the user's finger.
-    LaunchedEffect(currentIndex) { if (!list.isScrollInProgress && middle != currentIndex) list.animateScrollToItem(currentIndex) }
+    LaunchedEffect(currentIndex) { if (!list.isScrollInProgress && middle.value != currentIndex) list.animateScrollToItem(currentIndex) }
     LaunchedEffect(list) {
         snapshotFlow { list.isScrollInProgress }.drop(1).filter { !it }.collect {
-            val option = latest.options.getOrNull(middle)
+            val option = latest.options.getOrNull(middle.value)
             if (option != null && option.value != latest.current.value) pick(option)
         }
     }
     LaunchedEffect(list) {
-        snapshotFlow { middle }.drop(1).collect {
+        snapshotFlow { middle.value }.drop(1).collect {
             if (list.isScrollInProgress) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
     }
+    return WheelState(list, middle)
+}
+
+@Composable
+private fun WheelValue(option: SettingOption, isMiddle: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = option.label, onClick = onClick).padding(vertical = if (option.symbol == null) 12.dp else 6.dp), Alignment.Center,
+) {
+    val color = if (isMiddle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        option.symbol?.let { Icon(painterResource(it.icon), null, Modifier.size(if (isMiddle) 28.dp else 22.dp), tint = color) }
+        val style = when {
+            option.symbol != null -> MaterialTheme.typography.labelMedium
+            isMiddle -> MaterialTheme.typography.titleLarge
+            else -> MaterialTheme.typography.bodyMedium
+        }
+        BasicText(
+            option.short, style = style.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+        )
+    }
+}
+
+/** The same dial turned by a quarter, for landscape: values on the left, ribs under the thumb on the right. */
+@Composable
+private fun UprightWheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val itemHeight = 52.dp
+    val side = (maxHeight - itemHeight) / 2
+    val wheel = rememberWheel(setting, onPick)
+    val scope = rememberCoroutineScope()
+    val fling = rememberSnapFlingBehavior(wheel.list)
+    Row(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxHeight(), wheel.list, contentPadding = PaddingValues(vertical = side),
+            flingBehavior = fling, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            itemsIndexed(setting.options, key = { _, option -> option.value }) { index, option ->
+                WheelValue(option, index == wheel.middle.value, Modifier.fillMaxWidth().height(itemHeight)) { scope.launch { wheel.list.animateScrollToItem(index) } }
+            }
+        }
+        Dial(wheel.list, itemHeight, fling, isUpright = true)
+    }
+}
+
+/** Turns like the dial on a camera. The value under the middle is sent once the wheel stops. */
+@Composable
+fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val itemWidth = 88.dp
+    val options = setting.options
+    val wheel = rememberWheel(setting, onPick)
+    val list = wheel.list
+    val middle by wheel.middle
+    val scope = rememberCoroutineScope()
     val fling = rememberSnapFlingBehavior(list)
     val side = (maxWidth - itemWidth) / 2
     Column {
@@ -329,26 +397,7 @@ fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithCons
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(options, key = { _, option -> option.value }) { index, option ->
-            val isMiddle = index == middle
-            Box(
-                Modifier.width(itemWidth).clip(MaterialTheme.shapes.small)
-                    .clickable(onClickLabel = option.label) { scope.launch { list.animateScrollToItem(index) } }
-                    .padding(vertical = if (option.symbol == null) 12.dp else 6.dp),
-                Alignment.Center,
-            ) {
-                val color = if (isMiddle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    option.symbol?.let { Icon(painterResource(it.icon), null, Modifier.size(if (isMiddle) 28.dp else 22.dp), tint = color) }
-                    Text(
-                        option.short, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color,
-                        style = when {
-                            option.symbol != null -> MaterialTheme.typography.labelMedium
-                            isMiddle -> MaterialTheme.typography.titleLarge
-                            else -> MaterialTheme.typography.bodyMedium
-                        },
-                    )
-                }
-            }
+            WheelValue(option, index == middle, Modifier.width(itemWidth)) { scope.launch { list.animateScrollToItem(index) } }
         }
     }
     Dial(list, itemWidth, fling)
@@ -357,29 +406,32 @@ fun Wheel(setting: CameraSetting, onPick: (SettingOption) -> Unit) = BoxWithCons
 
 /** A ribbed dial like the ones on a camera. It turns the wheel above it, and the ribs turn along. */
 @Composable
-private fun Dial(list: LazyListState, itemWidth: Dp, fling: FlingBehavior) {
+private fun Dial(list: LazyListState, itemSize: Dp, fling: FlingBehavior, isUpright: Boolean = false) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val body = MaterialTheme.colorScheme.surfaceContainerHighest
     val accent = MaterialTheme.colorScheme.primary
     Canvas(
-        Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 24.dp, vertical = 3.dp).clip(MaterialTheme.shapes.small)
-            .scrollable(list, Orientation.Horizontal, reverseDirection = true, flingBehavior = fling),
+        (if (isUpright) Modifier.fillMaxHeight().width(38.dp).padding(horizontal = 3.dp, vertical = 16.dp) else Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 24.dp, vertical = 3.dp)).clip(MaterialTheme.shapes.small)
+            .scrollable(list, if (isUpright) Orientation.Vertical else Orientation.Horizontal, reverseDirection = true, flingBehavior = fling),
     ) {
-        drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.5f), body, Color.Black.copy(alpha = 0.5f))))
-        val turned = (list.firstVisibleItemIndex * itemWidth.toPx() + list.firstVisibleItemScrollOffset) / itemWidth.toPx()
+        val shades = listOf(Color.Black.copy(alpha = 0.5f), body, Color.Black.copy(alpha = 0.5f))
+        drawRect(if (isUpright) Brush.verticalGradient(shades) else Brush.horizontalGradient(shades))
+        val across = if (isUpright) size.width else size.height
+        fun place(along: Float, depth: Float) = if (isUpright) Offset(across * depth, along) else Offset(along, across * depth)
+        val turned = (list.firstVisibleItemIndex * itemSize.toPx() + list.firstVisibleItemScrollOffset) / itemSize.toPx()
         val ribs = 26
-        val radius = size.width / 2
+        val radius = (if (isUpright) size.height else size.width) / 2
         // Ribs sit evenly around a cylinder, so they look closer together towards its sides.
         for (rib in 0 until ribs * 2) {
             val angle = ((rib - turned * RIBS_PER_STEP) / ribs).mod(2f) * PI.toFloat() - PI.toFloat() / 2
             if (angle > PI.toFloat() / 2) continue
             val x = radius + radius * sin(angle)
             drawLine(
-                color.copy(alpha = 0.75f * cos(angle).coerceIn(0f, 1f)), Offset(x, size.height * 0.16f), Offset(x, size.height * 0.84f),
+                color.copy(alpha = 0.75f * cos(angle).coerceIn(0f, 1f)), place(x, 0.16f), place(x, 0.84f),
                 2.dp.toPx(), StrokeCap.Round,
             )
         }
-        drawLine(accent, Offset(radius, 0f), Offset(radius, size.height * 0.3f), 3.dp.toPx(), StrokeCap.Round)
+        drawLine(accent, place(radius, 0f), place(radius, 0.3f), 3.dp.toPx(), StrokeCap.Round)
     }
 }
 

@@ -308,6 +308,15 @@ class ScreensTest {
         val shutter = compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot
         assertTrue("$message $shutter", !message.overlaps(shutter))
         save("remote-landscape-message")
+        // The dial stands upright beside the settings, and turns like the lying one.
+        compose.onNodeWithContentDescription("Aperture").performClick()
+        waitFor("f/4")
+        compose.onNodeWithText("f/4").performClick()
+        compose.waitUntil(10_000) { client.changes.isNotEmpty() }
+        assertEquals(listOf(SettingKind.Aperture to 400L), client.changes)
+        compose.onNodeWithContentDescription("Zoom").performClick()
+        compose.waitForIdle()
+        save("remote-landscape-zoom")
     }
 
     @Test
@@ -609,6 +618,39 @@ class ScreensTest {
         openTab("Settings")
         compose.waitUntil(10_000) { compose.waitForIdle(); repository.unseenLive.isOn.value && !repository.isCardOpen.value }
         finish { repository.preferences.setLeaveMode(LeaveMode.Stop) }
+    }
+
+    @Test
+    fun `turning the gimbal while it follows chooses a new place for the subject, which it keeps`() {
+        connect()
+        val repository = CameraRepository(ApplicationProvider.getApplicationContext<CompanionApplication>(), client, gimbal, setup, hands)
+        val camera = CameraViewModel(repository)
+        compose.setContent { CompanionApp(camera, ImportViewModel(repository), LibraryViewModel(ApplicationProvider.getApplicationContext()), SetupViewModel(repository), emptyList()) { } }
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        camera.setTracking(true)
+        fun waitUntil(what: String, condition: () -> Boolean) {
+            var looks = 0
+            while (!condition()) {
+                assertTrue("$what, place ${camera.tracking.value.framing}, subject ${camera.tracking.value.subject}", looks++ < 150)
+                ShadowSystemClock.advanceBy(Duration.ofMillis(60))
+                Thread.sleep(40)
+                compose.waitForIdle()
+            }
+        }
+        // The white circle sits right of the middle.
+        camera.focusAt(0.625f, 0.5f)
+        waitUntil("follows") { gimbal.moves.any { it.first > 0f } }
+        camera.moveGimbal(-0.4f, 0f)
+        gimbal.moves.clear()
+        camera.moveGimbal(0f, 0f)
+        waitUntil("takes the new place") { camera.tracking.value.framing.x > 0.58f }
+        assertTrue("does not fight the hand: ${gimbal.moves.toSet()}", gimbal.moves.none { it.first > 0.02f })
+        // The place from the menu is untouched, and returns with a tap on it.
+        assertEquals(0.5f, finish { repository.preferences.framing.first() }.x)
+        camera.setFraming(io.github.jobersi10.cameracompanion.core.Framing())
+        waitUntil("goes back") { gimbal.moves.any { it.first > 0f } }
+        camera.setTracking(false)
     }
 
     @Test
@@ -1035,7 +1077,11 @@ class ScreensTest {
     private fun openSetup(camera: CameraDevice) {
         val entry = hasText("Camera setup") or (hasText("setup", substring = true, ignoreCase = true) and hasText(camera.name, substring = true))
         compose.waitUntil(10_000) { compose.onAllNodes(entry).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(entry).onFirst().performClick()
+        // With several cameras there is a row for each, which can still change while they are being remembered.
+        repeat(6) { compose.waitForIdle(); Thread.sleep(50) }
+        val own = hasText("setup", substring = true, ignoreCase = true) and hasText(camera.name, substring = true)
+        val rows = if (compose.onAllNodes(own).fetchSemanticsNodes().isNotEmpty()) own else entry
+        compose.onAllNodes(rows).onFirst().performClick()
     }
 
     private fun openPhoneMode(name: String) {

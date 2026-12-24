@@ -129,7 +129,7 @@ data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val 
 enum class TrackingSource { Camera, Phone, Network }
 
 /** Slow is for smooth pictures, fast for a subject that moves a lot. */
-enum class TrackingSpeed(val limit: Float, val vigour: Float) { Slow(0.35f, 0.3f), Normal(0.5f, 0.5f), Fast(1f, 1f) }
+enum class TrackingSpeed(val limit: Float, val vigour: Float) { Slow(0.35f, 0.3f), Normal(0.5f, 0.44f), Fast(1f, 1f) }
 
 /** [subject] is given the way the picture is shown. */
 data class TrackingState(
@@ -429,6 +429,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (state.isOn) {
             mutableTracking.update { it.copy(followsHand = false) }
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
+            composingSince = if (keepsStartPlace.value) SystemClock.elapsedRealtime() else 0L
             chosenFace = null
             newChoice = Offset(x, y)
         }
@@ -597,15 +598,68 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         // Asking for the present place ends a move that is under way.
         gimbal.report.value.angles?.let { gimbal.goTo(it, 1f) }
     }
-    fun moveGimbal(pan: Float, tilt: Float) = gimbal.move(pan, tilt)
+    /** While somebody is followed, this chooses a new place for them: where they are once the gimbal is let go. */
+    fun moveGimbal(pan: Float, tilt: Float) {
+        val state = mutableTracking.value
+        if (state.isOn && !state.isPaused && !state.followsHand) {
+            if (pan == 0f && tilt == 0f && composingSince == 0L && SystemClock.elapsedRealtime() - turnedByHandMillis > TURNED_BY_HAND_MILLIS) return
+            turnedByHandMillis = SystemClock.elapsedRealtime()
+            composingSince = turnedByHandMillis
+        }
+        gimbal.move(pan, tilt)
+    }
     fun disconnectGimbal() {
         wasGimbalSentAway.value = true
         setTracking(false)
         gimbal.disconnect()
     }
 
-    fun setFraming(framing: Framing) = mutableTracking.update { it.copy(framing = framing) }
-    fun setTrackingSpeed(speed: TrackingSpeed) = mutableTracking.update { it.copy(speed = speed) }
+    fun setFraming(framing: Framing) {
+        composingSince = 0L
+        mutableTracking.update { it.copy(framing = framing) }
+        viewModelScope.launch { repository.preferences.setFraming(framing) }
+    }
+
+    /** The subject stays at the place in the picture where it is right now. */
+    fun keepHere() {
+        synchronized(tracker) { tracker.aimedAt.takeIf { tracker.subject != null } }?.let { setFraming(it.inside()) }
+    }
+
+    /** At the very edge, the slightest step would lose them. */
+    private fun Framing.inside() = Framing(x.coerceIn(0.15f, 0.85f), y.coerceIn(0.15f, 0.8f))
+
+    /** Whether everybody stays where they are in the picture when following starts, instead of going to the chosen place. Only if the user wants it. */
+    val keepsStartPlace = repository.preferences.keepsStartPlace.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setKeepsStartPlace(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setKeepsStartPlace(isOn) }
+    }
+
+    /** Since when the gimbal stands still to see where in the picture the subject is, which then becomes its place. 0 if it does not. */
+    @Volatile
+    private var composingSince = 0L
+
+    /** When the user last turned the gimbal while it follows somebody. */
+    @Volatile
+    private var turnedByHandMillis = -TURNED_BY_HAND_MILLIS
+
+    /** Call it with every picture. The picture is late, so a place only counts once everything stood still for a while. */
+    private fun compose(now: Long) {
+        val since = composingSince
+        if (since == 0L || now - since < COMPOSE_LEAST_MILLIS) return
+        val (place, isSure) = synchronized(tracker) { tracker.aimedAt.takeIf { tracker.subject != null } to (tracker.headHeight > 0f && tracker.isSettled(now)) }
+        if (place == null) {
+            if (now - since > COMPOSE_GIVE_UP_MILLIS) composingSince = 0L
+            return
+        }
+        if (!isSure && now - since < COMPOSE_MOST_MILLIS) return
+        composingSince = 0L
+        mutableTracking.update { it.copy(framing = place.inside()) }
+        Log.i("Follow", "Their place is now ${(place.x * 100).toInt()} ${(place.y * 100).toInt()} %")
+    }
+    fun setTrackingSpeed(speed: TrackingSpeed) {
+        mutableTracking.update { it.copy(speed = speed) }
+        viewModelScope.launch { repository.preferences.setTrackingSpeed(speed) }
+    }
 
     fun setTrackingSource(source: TrackingSource) {
         forgetSubject()
@@ -628,6 +682,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mustStopLooking = true
         lastSubjectMillis = 0L
         mustFocus = false
+        composingSince = 0L
         synchronized(tracker) { tracker.reset() }
         mutableTracking.update { it.copy(subject = null, followsHand = false) }
     }
@@ -704,8 +759,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val hand = steeringHand ?: return null
         val place = hand.box.copy(centerX = hand.box.centerX + backgroundShift.x - hand.roomX, centerY = hand.box.centerY + backgroundShift.y - hand.roomY)
         val shown = mutableTracking.value.turn.toShown(place)
-        // Half a hand at the edge is not recognised, but the gimbal is on its way there. At the bottom it was only lowered.
-        val isAtEdge = shown.centerX !in 0.22f..0.78f || shown.centerY < 0.22f
+        // Half a hand at the edge is not recognised, but the gimbal is on its way there. Taking it down quickly was noticed before.
+        val isAtEdge = shown.centerX !in 0.22f..0.78f || shown.centerY !in 0.24f..0.76f
         return place.takeIf { now - hand.millis < if (isAtEdge) HAND_AT_EDGE_MILLIS else HAND_GONE_MILLIS }
     }
 
@@ -879,7 +934,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             // A hand steers from the middle, wherever the subject belongs.
             tracker.framing = if (state.followsHand) Framing() else state.framing
             // A hand that is gone is not searched. The gimbal stays where it was left.
-            tracker.isPaused = state.isPaused || state.followsHand && seen == null || !state.followsHand && now - palmMillis < PALM_WAIT_MILLIS
+            tracker.isPaused = state.isPaused || state.followsHand && seen == null || composingSince != 0L || !state.followsHand && now - palmMillis < PALM_WAIT_MILLIS
             tracker.isSteered = state.followsHand
             tracker.maxSpeed = state.speed.limit
             tracker.vigour = state.speed.vigour
@@ -894,12 +949,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             else tracker.update(boxes.map(state.turn::toShown), now)
             speed to tracker.subject
         }
+        if (!state.followsHand) compose(now)
         if (!state.followsHand) keepFocus(boxes, inPicture, now) else if (inPicture != null) lastSubjectMillis = now
         synchronized(followingGimbal) {
             val latest = mutableTracking.value
             if (!latest.isOn) return
             // While it is paused, the gimbal may be turned by hand.
-            if (!latest.isPaused) gimbal.move(speed.pan, speed.tilt)
+            if (!latest.isPaused && now - turnedByHandMillis > TURNED_BY_HAND_MILLIS) gimbal.move(speed.pan, speed.tilt)
         }
         synchronized(recentreWatch) { recentreWatch.steer(speed) }
         // The frame would otherwise stay where somebody was, although they are not there any more.
@@ -1228,6 +1284,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     init {
         // Here at the end, because it starts at once and needs everything above.
         waitForGimbal()
+        viewModelScope.launch {
+            val speed = repository.preferences.trackingSpeed.first()
+            val framing = repository.preferences.framing.first()
+            mutableTracking.update { it.copy(speed = speed, framing = framing) }
+        }
         viewModelScope.launch { repository.overlay.load() }
         viewModelScope.launch {
             tracking.map { it.isOn }.distinctUntilChanged().collectLatest { isOn ->
@@ -1323,7 +1384,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val HAND_FOLLOWING_MILLIS = 300L
         const val HAND_STEERING_MILLIS = 60L
         const val HAND_GONE_MILLIS = 300L
-        const val HAND_AT_EDGE_MILLIS = 700L
+        const val HAND_AT_EDGE_MILLIS = 900L
+
+        /** Until then, the picture still shows what was before. */
+        const val COMPOSE_LEAST_MILLIS = 1_100L
+        const val COMPOSE_MOST_MILLIS = 2_500L
+        const val COMPOSE_GIVE_UP_MILLIS = 6_000L
+        const val TURNED_BY_HAND_MILLIS = 400L
         const val UNCLEAR_HAND_MILLIS = 300L
         const val PALM_WAIT_MILLIS = 700L
 
