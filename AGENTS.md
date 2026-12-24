@@ -57,6 +57,8 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 
 - A GoPro HERO5 to HERO8 answers nothing useful until it is told that pairing is complete. Choose modes with
   `sub_mode`, because the plain mode command ends in the wrong one.
+- When the phone remembers the camera's Wi-Fi, it joins by itself, and seconds later Android replaces that with the connection the app asked for. A Sony
+  camera then switches its Wi-Fi off. `CameraNetwork` waits for its own connection, which is the one without `NET_CAPABILITY_INTERNET`.
 - A camera's Wi-Fi has no internet. Anything that needs it has to wait or use mobile data.
 - Sony cameras refuse settings that do not fit the current mode. Offer only what the camera lists.
 - Android cannot show Sony's HIF files, so they are kept out of the gallery and decoded by `media`.

@@ -10,6 +10,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import android.util.Log
 import io.github.jobersi10.cameracompanion.core.CameraException
 import io.github.jobersi10.cameracompanion.core.CameraFailure
 import java.net.Inet4Address
@@ -33,7 +34,8 @@ class CameraNetwork private constructor(
     private val current: Joined,
     private val fastWifi: WifiManager.WifiLock,
 ) : AutoCloseable {
-    private class Joined(val network: Network, val host: String, val lost: CompletableDeferred<Unit> = CompletableDeferred())
+    /** [isTemporary] while the phone joined by itself, because it remembers this Wi-Fi. Android soon puts the one that was asked for in its place. */
+    private class Joined(val network: Network, val host: String, val isTemporary: Boolean = false, val lost: CompletableDeferred<Unit> = CompletableDeferred())
 
     val network get() = current.network
     val cameraHost get() = current.host
@@ -62,10 +64,17 @@ class CameraNetwork private constructor(
             val joined = MutableStateFlow<Joined?>(null)
             val refused = CompletableDeferred<Unit>()
             val callback = object : ConnectivityManager.NetworkCallback() {
+                private var remembered: Network? = null
+
+                /** Comes before the link properties. What an app asks for is never offered as a way to the internet, what the phone remembers is. */
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    if (joined.value?.network != network) remembered = network.takeIf { capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+                }
+
                 override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
                     val before = joined.value
                     if (before?.network == network) return
-                    joined.value = Joined(network, gateway(properties) ?: return)
+                    joined.value = Joined(network, gateway(properties) ?: return, isTemporary = remembered == network)
                     before?.lost?.complete(Unit)
                 }
 
@@ -96,11 +105,16 @@ class CameraNetwork private constructor(
                     merge(joined.filterNotNull(), flow<Joined?> { refused.await(); emit(null) }).first()
                 }
                     ?: throw CameraException(CameraFailure.WifiJoinRejected, "Phone did not join the camera's Wi-Fi")
+                // A camera switches its Wi-Fi off when the connection is changed under an open session, so nothing is opened before that.
+                val settled = if (!first.isTemporary) first else {
+                    Log.i("CameraNetwork", "The phone joined by itself, waiting for the own connection")
+                    withTimeoutOrNull(OWN_MILLIS) { joined.first { it != null && !it.isTemporary } } ?: joined.value ?: first
+                }
                 // Otherwise the phone sleeps between packets to save power, and live view arrives in jerks.
                 val fastWifi = context.getSystemService(WifiManager::class.java)
                     .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "CameraCompanion:LiveView")
                 fastWifi.acquire()
-                return CameraNetwork(connectivity, callback, joined, first, fastWifi).also { result = it }
+                return CameraNetwork(connectivity, callback, joined, settled, fastWifi).also { result = it }
             } finally {
                 if (result == null) connectivity.unregisterNetworkCallback(callback)
             }
@@ -121,6 +135,9 @@ class CameraNetwork private constructor(
 
         private val EMPTY_ADDRESS = MacAddress.fromString("00:00:00:00:00:00")
         private const val JOIN_TIMEOUT_MILLIS = 60_000
+
+        /** It took 6 and 20 seconds. */
+        private const val OWN_MILLIS = 25_000L
         private const val REPLACEMENT_MILLIS = 8_000L
     }
 }

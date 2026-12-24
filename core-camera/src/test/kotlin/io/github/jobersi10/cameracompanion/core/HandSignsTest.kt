@@ -45,7 +45,7 @@ class HandSignsTest {
 
     @Test
     fun `a palm steers after a second, and a peace sign right after it asks to be followed`() {
-        assertEquals(listOf(null, null, null, null, HandSigns.Wish.Steer(palm), null), hold(listOf(palm), listOf(me), 1_000, 6))
+        assertEquals(listOf(null, null, null, null, null, HandSigns.Wish.Steer(palm)), hold(listOf(palm), listOf(me), 1_000, 6))
         assertEquals(listOf(null, null, wish, null), hold(listOf(hand), listOf(me), 2_500, 4))
     }
 
@@ -98,10 +98,17 @@ class HandSignsTest {
         val leaning = Hand(0.5f, 0.4f, 0.62f, 0.34f)
         assertEquals(HandSigns.Wish.Steer(leaning), hold(listOf(leaning), listOf(me), 1_000, 6).filterNotNull().single())
         val quick = HandSigns()
-        quick.update(listOf(palm), listOf(me), 1_000)
-        assertEquals(false, quick.isPalmUp)
-        quick.update(listOf(palm), listOf(me), 1_250)
-        assertEquals(true, quick.isPalmUp)
+        assertEquals(listOf(false, false, true, true), (0..3).map { quick.update(listOf(palm), listOf(me), 1_000L + it * 250); quick.isPalmUp })
+    }
+
+    @Test
+    fun `hands that move while talking, are gone in between, or are not clearly open do not steer`() {
+        fun shown(from: Long, hand: (Int) -> Hand?) = (0..20).mapNotNull { signs.update(listOfNotNull(hand(it)), listOf(me), from + it * 200) }
+        assertEquals(emptyList<HandSigns.Wish>(), shown(1_000) { palm.copy(wristX = 0.5f + (it % 4) * 0.04f, tipX = 0.5f + (it % 4) * 0.04f) })
+        assertEquals(emptyList<HandSigns.Wish>(), shown(10_000) { palm.takeIf { _ -> it % 5 < 2 } })
+        assertEquals(emptyList<HandSigns.Wish>(), shown(20_000) { palm.copy(isClear = false) })
+        // Held still, a little trembling does no harm.
+        assertEquals(1, shown(30_000) { palm.copy(wristX = 0.52f + (it % 2) * 0.01f) }.size)
     }
 
     @Test

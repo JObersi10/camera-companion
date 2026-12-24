@@ -38,7 +38,9 @@ class HandFinder(private val context: Context) : AutoCloseable {
                     best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE || isOpenHand(places, shape) -> HandSign.Palm
                     else -> HandSign.Other
                 }
-                Hand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y(), sign)
+                // Turned well towards the camera, or else with all fingers far stretched.
+                val isClear = sign != HandSign.Palm || best?.categoryName() == "Open_Palm" && best.score() > CLEAR_SCORE || isOpenHand(places, shape, stretch = 1.3f)
+                Hand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y(), sign, isClear)
             }
         } catch (error: RuntimeException) {
             fail(error)
@@ -74,6 +76,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
 
     private companion object {
         const val MIN_SCORE = 0.5f
+        const val CLEAR_SCORE = 0.65f
         const val MOST_FAILURES = 3
 
         /** Numbers of points in MediaPipe's model of a hand. */

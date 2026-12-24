@@ -5,8 +5,8 @@ import kotlin.math.hypot
 
 enum class HandSign { Palm, Peace, Other }
 
-/** Where the wrist and the tip of the middle finger of a hand are, from 0 to 1 across the picture. */
-data class Hand(val wristX: Float, val wristY: Float, val tipX: Float, val tipY: Float, val sign: HandSign = HandSign.Palm) {
+/** Where the wrist and the tip of the middle finger of a hand are, from 0 to 1 across the picture. [isClear] unless the sign could also be a hand that only moves while talking. */
+data class Hand(val wristX: Float, val wristY: Float, val tipX: Float, val tipY: Float, val sign: HandSign = HandSign.Palm, val isClear: Boolean = true) {
     val box: FocusBox
         get() {
             val size = hypot(tipX - wristX, tipY - wristY).coerceAtLeast(0.04f)
@@ -28,10 +28,10 @@ fun isPeaceSign(points: List<Framing>, shape: Float): Boolean {
 }
 
 /** Whether all four fingers are stretched, whichever way the hand is turned. See [isPeaceSign] for the parameters. */
-fun isOpenHand(points: List<Framing>, shape: Float): Boolean {
+fun isOpenHand(points: List<Framing>, shape: Float, stretch: Float = 1.12f): Boolean {
     if (points.size < 21) return false
     fun distance(a: Int, b: Int) = hypot((points[a].x - points[b].x) * shape, points[a].y - points[b].y)
-    return listOf(8, 12, 16, 20).all { distance(it, 0) > distance(it - 2, 0) * 1.12f }
+    return listOf(8, 12, 16, 20).all { distance(it, 0) > distance(it - 2, 0) * stretch }
 }
 
 /**
@@ -54,12 +54,17 @@ class HandSigns {
     private var sightings = 0
 
     /** Whether a palm is up that was not answered yet. Whoever raises it wants the gimbal to wait. */
-    val isPalmUp get() = held == HandSign.Palm && sightings >= 2
+    var isPalmUp = false
+        private set
+
+    /** Where the palm was when it was raised. Whoever wants to steer holds it still, whoever talks does not. */
+    private var raised: FocusBox? = null
 
     /** Returns the wish once per raised hand, after it was held up for a moment. */
     fun update(hands: List<Hand>, faces: List<FocusBox>, nowMillis: Long): Wish? {
         // One missed look does not mean that the hand went down.
-        if (nowMillis - lastSeenMillis > FORGIVEN_MILLIS) held = null
+        if (nowMillis - lastSeenMillis > (if (held == HandSign.Palm && !isAnswered) PALM_FORGIVEN_MILLIS else FORGIVEN_MILLIS)) held = null
+        isPalmUp = false
         val wish = hands.filter(::pointsUp).firstNotNullOfOrNull { wishOf(it, faces) }
         if (wish == null) {
             // A hand that is still up, but whose sign is unclear for a moment, goes on showing what it did.
@@ -68,7 +73,11 @@ class HandSigns {
         }
         val sign = if (wish is Wish.Steer) HandSign.Palm else HandSign.Peace
         lastSeenMillis = nowMillis
-        if (sign != held) {
+        val box = (wish as? Wish.Steer)?.hand?.box
+        val before = raised
+        val hasMoved = box != null && before != null && !isAnswered && hypot(box.centerX - before.centerX, box.centerY - before.centerY) > before.height * STILL
+        if (sign != held || hasMoved) {
+            raised = box
             held = sign
             sinceMillis = nowMillis
             isAnswered = false
@@ -76,6 +85,7 @@ class HandSigns {
         }
         sightings++
         lastWish = wish
+        isPalmUp = sign == HandSign.Palm && !isAnswered && nowMillis - sinceMillis >= PALM_UP_MILLIS
         return answered(wish, nowMillis)
     }
 
@@ -87,7 +97,7 @@ class HandSigns {
 
     private fun wishOf(hand: Hand, faces: List<FocusBox>): Wish? = when (hand.sign) {
         // Steering needs no face. But a small hand without anybody it belongs to is probably something else.
-        HandSign.Palm -> Wish.Steer(hand).takeIf { ownerOf(hand, faces) != null || faces.isEmpty() && hand.box.height > LARGE_HAND }
+        HandSign.Palm -> Wish.Steer(hand).takeIf { hand.isClear && (ownerOf(hand, faces) != null || faces.isEmpty() && hand.box.height > LARGE_HAND) }
         HandSign.Peace -> Wish.Follow(ownerOf(hand, faces) ?: faces.filter { it.kind == BoxKind.Face }.maxByOrNull { it.height })
         HandSign.Other -> null
     }
@@ -107,7 +117,12 @@ class HandSigns {
 
     private companion object {
         /** Longer, because an open palm also happens while talking. */
-        const val PALM_MILLIS = 800L
+        const val PALM_MILLIS = 1_200L
+        const val PALM_UP_MILLIS = 500L
+        const val PALM_FORGIVEN_MILLIS = 400L
+
+        /** Of the size of the hand. */
+        const val STILL = 0.6f
         const val PEACE_MILLIS = 450L
         const val UNCLEAR_MILLIS = 500L
         const val FORGIVEN_MILLIS = 900L
