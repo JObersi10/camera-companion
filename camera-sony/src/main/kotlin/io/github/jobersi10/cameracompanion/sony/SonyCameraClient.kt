@@ -132,7 +132,12 @@ class SonyCameraClient(
         false
     }
 
-    override fun shots(): Flow<List<CameraShot>> = flow { emitAll(requireSession().shots()) }
+    override fun shots(): Flow<List<CameraShot>> = flow {
+        val session = requireSession()
+        emitAll(session.shots())
+        // Tells whether a camera lists a small version of its videos, and how.
+        Log.i(TAG, "Kinds of files besides photos: ${session.videoFiles.joinToString()}")
+    }
     override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = requireSession().thumbnail(file, isLarge)
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =
         requireSession().download(file, offset, write)

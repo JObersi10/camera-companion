@@ -681,6 +681,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `a video on the camera can be watched before it is imported`() {
+        val clip = CameraFile(901, "C0001.MP4", MediaKind.Video, 900_000_000)
+        client.clips = listOf(CameraShot(900, 1_766_500_000_000L, listOf(clip), preview = CameraFile(902, "C0001S03.MP4", MediaKind.Video, 9_000_000)), CameraShot(910, 1_766_490_000_000L, listOf(clip.copy(id = 911, name = "C0002.MP4"))))
+        openImport()
+        compose.onNodeWithContentDescription("C0001.MP4").performClick()
+        waitFor("Import this video")
+        save("camera-video-first")
+        compose.onNodeWithContentDescription("Play video").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Pause") or hasText("This cannot be played", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(hasText("The original", substring = true)).assertCountEquals(0)
+        save("camera-video")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("C0002.MP4").performClick()
+        compose.onNodeWithContentDescription("Play video").performClick()
+        waitFor("The original, because")
+    }
+
+    @Test
     fun `photos sent from the camera are shown while they arrive`() {
         connect()
         show()
@@ -1390,7 +1409,7 @@ internal class ScriptedClient : CameraClient {
     }
 
     private val card get() = flowOf(
-        List(12) { index ->
+        clips + List(12) { index ->
             CameraShot(
                 index.toLong(), 1_766_400_000_000L - index * 20_000_000L,
                 listOf(
@@ -1400,6 +1419,8 @@ internal class ScriptedClient : CameraClient {
             )
         } + burst,
     )
+
+    var clips = emptyList<CameraShot>()
 
     /** On a day of its own, so that it is out of the way of other tests. */
     private val burst = List(7) { index ->

@@ -338,6 +338,19 @@ class SonySessionTest {
     }
 
     @Test
+    fun `the small version of a video is for looking at it, and not a file of its own`() = runBlocking {
+        val session = open(FakeCamera(shots = listOf(
+            FakeShot(1, 10, listOf(Triple(5, 0xb982, "CLIP/C0001.MP4"), Triple(6, 0xb982, "SUB/C0001S03.MP4"), Triple(9, 0x3000, "CLIP/C0001M01.XML"))),
+            FakeShot(2, 20, listOf(Triple(5, 0xb982, "CLIP/C0002.MP4"))),
+        )))
+        val (second, first) = session.shots().toList().last()
+        assertEquals(listOf("C0001.MP4"), first.files.map { it.name })
+        assertEquals("C0001S03.MP4", first.preview?.name)
+        assertEquals(null, second.preview)
+        assertEquals(setOf("3000/9", "b982/5", "b982/6"), session.videoFiles)
+    }
+
+    @Test
     fun `download delivers the original bytes in order`() = test {
         val fake = FakeCamera(shots = listOf(FakeShot(1, 10, listOf(Triple(3, 0xb110, "DCIM/A.HIF")))))
         val session = open(fake)

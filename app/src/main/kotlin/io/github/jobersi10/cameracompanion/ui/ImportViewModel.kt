@@ -15,6 +15,7 @@ import io.github.jobersi10.cameracompanion.filesOf
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
 import io.github.jobersi10.cameracompanion.previewName
 import java.io.IOException
+import io.github.jobersi10.cameracompanion.video.CameraVideo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,6 +150,10 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     /** RAW files hold no preview the camera can send on its own, so another version is preferred. */
     private fun viewableFile(shot: CameraShot) =
         shot.files.firstOrNull { it.kind == MediaKind.Jpeg } ?: shot.files.firstOrNull { it.kind == MediaKind.Heif } ?: shot.files.first()
+
+    /** The video of this shot for looking at it, small if the camera has that. Null for photos. */
+    fun video(shot: CameraShot): CameraVideo? =
+        shot.files.firstOrNull { it.kind == MediaKind.Video }?.let { CameraVideo(client, shot.preview ?: it) }
 
     suspend fun preview(shot: CameraShot): Bitmap? = load(shot, isLarge = true, SCREEN_SIZE) ?: thumbnail(shot)
 

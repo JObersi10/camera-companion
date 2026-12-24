@@ -86,3 +86,8 @@ There is no timecode over Wi-Fi. A GoPro whose battery was empty starts in 2016,
 ## Thanks
 
 [goprowifihack](https://github.com/KonradIT/goprowifihack) (Apache-2.0) documented the older language.
+
+## Small versions of videos
+
+`glrv` in the media list is the size of the small copy that lies next to a video. It ends in `.LRV`, and begins with `GL` instead of `GH` or `GX` on
+newer cameras. 📖 Not tried on a camera yet.

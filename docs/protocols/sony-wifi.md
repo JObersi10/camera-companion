@@ -139,3 +139,8 @@ Upload a `.cube` file with `0x921A` and store it with `0x921B`. Event `0xC214` t
   was opened at once. ✅ This happens when Android remembers the camera's Wi-Fi: it joins by itself, and then puts the connection an app asked
   for in its place. So open nothing before that one is there.
 - The camera shows either its live view or the contents of its card. A request for the card waits until the live view has ended. ✅
+
+## Small versions of videos
+
+With proxy recording switched on, the list of `0x923C` holds a second file of format `0xB982` in the entry of a video. The video itself has the
+number 5. The app takes any other number for the proxy, and reads it with `0x923D` like every file. 🔄 The number was not seen on a camera yet.

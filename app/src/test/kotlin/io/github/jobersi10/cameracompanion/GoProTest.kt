@@ -13,6 +13,7 @@ import io.github.jobersi10.cameracompanion.gopro.detectGoPro
 import io.github.jobersi10.cameracompanion.gopro.goProPackets
 import io.github.jobersi10.cameracompanion.gopro.parseCapabilities
 import io.github.jobersi10.cameracompanion.gopro.parseGoProMedia
+import io.github.jobersi10.cameracompanion.gopro.toShot
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -62,6 +63,13 @@ class GoProTest {
 
     private val camera = FakeGoPro()
     private val session = GoProSession(camera, ModernGoPro { mapOf(2 to listOf(1L, 100L, 250L), 3 to listOf(8L, 5L)) })
+
+    @Test
+    fun `next to a video lies its small version, and photos have none`() {
+        val shots = parseGoProMedia(MEDIA).map { it.toShot(it.size ?: 1) }
+        assertEquals(listOf("GL010002.LRV" to 70_000L), shots.mapNotNull { it.preview }.map { it.name to it.size })
+        assertEquals("GX010002.MP4", shots.single { it.preview != null }.files.single().name)
+    }
 
     @Test
     fun `long messages are cut into packets and put back together`() {
@@ -261,6 +269,6 @@ class GoProTest {
         const val MEDIA = """{"id":"1","media":[{"d":"100GOPRO","fs":[
             {"n":"GOPR0001.JPG","cre":"1700000000","mod":"1700000000","s":"4000"},
             {"n":"G0010010.JPG","g":"1","b":"10","l":"13","m":["12"],"t":"b","cre":"1700000100","mod":"1700000100","s":"16000"},
-            {"n":"GX010002.MP4","cre":"1700000200","mod":"1700000200","glrv":"1","ls":"-1","s":"900000"}]}]}"""
+            {"n":"GX010002.MP4","cre":"1700000200","mod":"1700000200","glrv":"70000","ls":"-1","s":"900000"}]}]}"""
     }
 }

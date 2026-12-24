@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.IOException
 
 /** A photo or video on the card. The camera only tells the [size] of photos in a series when asked for each. */
-class GoProFile(val path: String, val size: Long?, val takenAtSeconds: Long, val series: ShotSeries?) {
+class GoProFile(val path: String, val size: Long?, val takenAtSeconds: Long, val series: ShotSeries?, val preview: GoProFile? = null) {
     val name get() = path.substringAfterLast('/')
 }
 
@@ -37,7 +37,12 @@ private fun entries(folder: String, entry: JSONObject): List<GoProFile> {
     val time = entry.optLong("cre")
     val first = entry.optInt("b", -1)
     val last = entry.optInt("l", -1)
-    val single = listOf(GoProFile("$folder/$name", entry.optLong("s").takeIf { it > 0 }, time, null))
+    // Next to every video lies a small one for looking at it, whose name begins with GL on newer cameras.
+    val preview = entry.optLong("glrv").takeIf { it > 0 && name.endsWith(".MP4") }?.let { size ->
+        val stem = name.substringBefore('.').let { if (it.startsWith("GH") || it.startsWith("GX")) "GL" + it.drop(2) else it }
+        GoProFile("$folder/$stem.LRV", size, time, null)
+    }
+    val single = listOf(GoProFile("$folder/$name", entry.optLong("s").takeIf { it > 0 }, time, null, preview))
     if (!entry.has("g") || first < 0 || last < first || last - first > MAX_SERIES) return single
     val kind = if (entry.optString("t") in listOf("t", "n")) SeriesKind.TimeLapse else SeriesKind.Burst
     val missing = entry.optJSONArray("m")?.let { list -> List(list.length()) { list.optInt(it, -1) } }.orEmpty().toSet()
@@ -56,7 +61,7 @@ private const val MAX_SERIES = 100
 
 fun GoProFile.toShot(size: Long): CameraShot {
     val kind = if (name.endsWith(".MP4")) MediaKind.Video else MediaKind.Jpeg
-    return CameraShot(id, takenAtSeconds * 1000, listOf(CameraFile(id, name, kind, size)), series)
+    return CameraShot(id, takenAtSeconds * 1000, listOf(CameraFile(id, name, kind, size)), series, preview?.run { CameraFile(id, name, MediaKind.Video, this.size ?: 0) })
 }
 
 /** The same file keeps its number after reconnecting, so that an interrupted import can go on. */

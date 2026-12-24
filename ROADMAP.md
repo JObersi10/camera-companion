@@ -63,6 +63,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Photos and videos
 
 - ✅ Import of JPEG, HIF, RAW and video
+- 🔄 Watching a video on the camera before importing it
 - 🔄 Viewer with inspection, comparison, ratings and all metadata
 - 🔄 Editor: light, colour, curves, mixer, grading, detail, perspective, presets, history, versions, several photos at once
 - 🔄 Selecting the subject, the sky, or whatever is tapped

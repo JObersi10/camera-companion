@@ -19,6 +19,9 @@ private const val DAY_MILLIS = 86_400_000L
 internal class SonyLibrary(
     private val request: suspend (operation: Int, parameters: IntArray) -> PtpResponse,
 ) : CameraLibrary {
+    /** Format and number of the files that videos consist of, for the log. */
+    val videoFiles: MutableSet<String> = java.util.Collections.synchronizedSet(sortedSetOf())
+
     /** Reads one day at a time, newest day first, so recent photos appear at once. */
     override fun shots(): Flow<List<CameraShot>> = flow {
         val found = mutableListOf<CameraShot>()
@@ -29,7 +32,7 @@ internal class SonyLibrary(
             var limit = PAGE
             while (true) {
                 val page = parseContents(
-                    data(Operation.GET_CONTENTS_LIST, from.toInt(), (from ushr 32).toInt(), limit, SLOT, LOCAL_TIME),
+                    data(Operation.GET_CONTENTS_LIST, from.toInt(), (from ushr 32).toInt(), limit, SLOT, LOCAL_TIME), videoFiles::add,
                 )
                 page.filter { it.takenAtMillis in day until day + DAY_MILLIS && it.files.isNotEmpty() }
                     .forEach { shots[it.id] = it }
@@ -99,7 +102,8 @@ internal fun parseCaptureDays(data: ByteArray): List<Long> = parse(data) {
     List(count) { getLong().let { it - it.mod(DAY_MILLIS) } }.distinct().sortedDescending()
 }
 
-internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
+/** [onVideo] is told the format and the number of every file that belongs to a video, to learn what cameras list. */
+internal fun parseContents(data: ByteArray, onVideo: (String) -> Unit = {}): List<CameraShot> = parse(data) {
     skip(2 + 2 + 8 + 128)
     val slot = getInt()
     checkProtocol(slot in 1..2)
@@ -124,10 +128,12 @@ internal fun parseContents(data: ByteArray): List<CameraShot> = parse(data) {
         skip(getInt())
         val fileCount = getInt()
         checkProtocol(fileCount in 0..64)
-        val files = List(fileCount) { contentFile(slot, contentId) }.filterNotNull()
+        val listed = List(fileCount) { contentFile(slot, contentId, onVideo) }.filterNotNull()
+        val files = listed.filterNot { it.isPreview }.map { it.file }
         CameraShot(
             contentId.toLong() and 0xffffffffL, takenAt, if (isPlaceholder) emptyList() else files,
             seriesKind?.let { ShotSeries(it, seriesId, isRepresentative) },
+            listed.firstOrNull { it.isPreview }?.file?.takeIf { files.any { file -> file.kind == MediaKind.Video } },
         )
     }
 }
@@ -171,8 +177,10 @@ private fun cameraFile(slot: Int, fileId: Int, contentId: Int, path: String, kin
     return CameraFile((slot.toLong() shl 56) or (fileId.toLong() shl 32) or (contentId.toLong() and 0xffffffffL), name, kind, size, clip)
 }
 
-/** Returns null for files that are not useful on a phone, such as sidecars and video proxies. */
-private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFile? {
+private class ListedFile(val file: CameraFile, val isPreview: Boolean)
+
+/** Returns null for files that are not useful on a phone, such as sidecars. */
+private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int, onVideo: (String) -> Unit): ListedFile? {
     val fileId = uint16()
     skip(2)
     val pathLength = getInt()
@@ -189,10 +197,12 @@ private fun java.nio.ByteBuffer.contentFile(slot: Int, contentId: Int): CameraFi
         format == 0x3801 && fileId == 1 -> MediaKind.Jpeg
         format == 0xb101 && fileId == 2 -> MediaKind.Raw
         format == 0xb110 && fileId == 3 -> MediaKind.Heif
-        format == 0xb982 && fileId == 5 -> MediaKind.Video
-        else -> return null
+        format == 0xb982 -> MediaKind.Video
+        else -> null
     }
-    return cameraFile(slot, fileId, contentId, path, kind, size, clip)
+    if (kind == null || kind == MediaKind.Video) onVideo("%x/%d".format(format, fileId))
+    // Next to the video itself, a camera lists the proxy that it recorded.
+    return cameraFile(slot, fileId, contentId, path, kind, size, clip)?.let { ListedFile(it, isPreview = kind == MediaKind.Video && fileId != 5) }
 }
 
 /** What the camera notes about a video: 19 numbers, of which the app needs the timecodes and the frame rate. */

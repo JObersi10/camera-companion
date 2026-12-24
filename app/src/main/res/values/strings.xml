@@ -163,6 +163,9 @@
     <string name="auto_import">Import new photos automatically</string>
     <string name="auto_import_body">While the camera is connected, even in the background. Live view pauses for each import.</string>
     <string name="preview_import">Import this photo</string>
+    <string name="preview_import_video">Import this video</string>
+    <string name="camera_video_original">The original, because the camera recorded no small version (proxy). It may stop now and then.</string>
+    <string name="camera_video_failed">This cannot be played from the camera. Import it to watch it.</string>
     <string name="preview_missing">The camera has no preview of this photo.</string>
     <string name="import_hint">Tap a photo to preview it, or its circle to select it. Hold and drag to select many.</string>
     <string name="setting_locked">The camera does not allow changing this right now.</string>

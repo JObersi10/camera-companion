@@ -8,9 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -43,7 +47,11 @@ fun ShotPreview(
 ) {
     val pager = rememberPagerState(startIndex) { shots.size }
     val zoom = remember { ZoomState() }
-    LaunchedEffect(pager.settledPage) { zoom.reset() }
+    var playing by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pager.settledPage) {
+        zoom.reset()
+        playing = null
+    }
     BackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoom.isZoomed, key = { shots[it].id }) { page ->
@@ -54,6 +62,11 @@ fun ShotPreview(
             )
         }
         val shot = shots.getOrNull(pager.currentPage) ?: return@Box
+        val video = remember(shot.id) { viewModel.video(shot) }
+        if (video != null && playing == shot.id) CameraVideoPlayer(video, isOriginal = shot.preview == null)
+        else if (video != null) FilledIconButton({ playing = shot.id }, Modifier.align(Alignment.Center).size(72.dp), enabled = !isBusy) {
+            Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
+        }
         Row(
             Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).statusBarsPadding().padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -64,11 +77,15 @@ fun ShotPreview(
             SelectCircle(shot.id in selection, shot.files.first().name, Modifier) { viewModel.toggle(shot) }
         }
         Button(
-            onClick = { onImport(shot) },
+            onClick = {
+                // The camera cannot send two things at once.
+                playing = null
+                onImport(shot)
+            },
             modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
             enabled = !isBusy && !viewModel.isImported(shot),
         ) {
-            Text(stringResource(if (viewModel.isImported(shot)) R.string.imported else R.string.preview_import))
+            Text(stringResource(if (viewModel.isImported(shot)) R.string.imported else if (video != null) R.string.preview_import_video else R.string.preview_import))
         }
     }
 }

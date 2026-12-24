@@ -140,7 +140,7 @@ class GoProSession(
         val shots = mutableListOf<CameraShot>()
         listed.forEachIndexed { index, file ->
             val size = file.size ?: sizeOf(file) ?: return@forEachIndexed
-            files[file.id] = file
+            remember(file)
             shots += file.toShot(size)
             if (index % EMIT_EVERY == 0) emit(shots.toList())
         }
@@ -162,9 +162,14 @@ class GoProSession(
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =
         http.download(FILES + pathOf(file), offset, write)
 
+    private fun remember(file: GoProFile) {
+        files[file.id] = file
+        file.preview?.let { files[it.id] = it }
+    }
+
     private suspend fun pathOf(file: CameraFile): String {
         // A new connection starts without the list.
-        if (!files.containsKey(file.id)) parseGoProMedia(http.get(language.mediaPath).decodeToString()).forEach { files[it.id] = it }
+        if (!files.containsKey(file.id)) parseGoProMedia(http.get(language.mediaPath).decodeToString()).forEach(::remember)
         return files[file.id]?.path ?: throw IOException("The file is no longer on the card")
     }
 

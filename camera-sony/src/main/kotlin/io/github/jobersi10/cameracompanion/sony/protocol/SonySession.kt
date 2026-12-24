@@ -312,6 +312,8 @@ internal class SonySession private constructor(
         }
     }
 
+    val videoFiles: Set<String> get() = library.videoFiles
+
     fun shots(): Flow<List<CameraShot>> = flow {
         awaitLiveViewEnd()
         emitAll(library.shots())
