@@ -104,7 +104,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -556,10 +555,8 @@ class ScreensTest {
         raised = listOf(Hand(0.75f, 0.5f, 0.75f, 0.3f, HandSign.Peace))
         gimbal.moves.clear()
         waitUntil("chooses the face") { 0.6f to 0.5f in client.focused }
-        // It keeps them where they are, instead of turning until they are in the middle.
-        var looks = 0
-        waitUntil("stays") { looks++ > 50 }
-        assertTrue("${gimbal.moves.filter { it != 0f to 0f }.take(5)}", gimbal.moves.size > 10 && gimbal.moves.all { abs(it.first) < 0.03f })
+        // The face is right of the middle, and that is where it belongs.
+        waitUntil("turns to the face") { gimbal.moves.any { it.first > 0f } }
         save("raised-hand")
         compose.onNodeWithText("Hand signs").performClick()
     }
@@ -838,8 +835,22 @@ class ScreensTest {
         repository.background.onWantsToSend(device.id, wantsToSend = true)
         compose.waitForIdle()
         compose.onNodeWithText(question).assertDoesNotExist()
+        // Also not after a connection, or when only one message was missed.
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true))
+        compose.waitForIdle()
+        client.state.value = ConnectionState.Disconnected
+        compose.waitForIdle()
+        repository.background.onWantsToSend(device.id, wantsToSend = false)
+        compose.waitForIdle()
+        repository.background.onWantsToSend(device.id, wantsToSend = true)
+        Thread.sleep(300)
+        compose.waitForIdle()
+        compose.onNodeWithText(question).assertDoesNotExist()
         // It stopped waiting, and photos were chosen once more.
         repository.background.onWantsToSend(device.id, wantsToSend = false)
+        Thread.sleep(300)
+        compose.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(25))
         repository.background.onWantsToSend(device.id, wantsToSend = true)
         waitFor(question)
         repository.background.onWantsToSend(device.id, wantsToSend = false)

@@ -127,4 +127,21 @@ class HandSignsTest {
         val leaning = Hand(0.75f, 0.7f, 0.85f, 0.55f, HandSign.Peace)
         assertEquals(HandSigns.Wish.Follow(close), hold(listOf(leaning), listOf(poster, close), 1_000, 4).filterNotNull().single())
     }
+
+    @Test
+    fun `the inside of a hand is told from its back, for both hands and any lean`() {
+        // Places of a right hand that shows its inside, from a public example picture of MediaPipe.
+        val right = MutableList(21) { Framing(0.5f, 0.6f) }.also {
+            it[0] = Framing(0.516f, 0.804f)
+            it[5] = Framing(0.561f, 0.449f)
+            it[17] = Framing(0.332f, 0.573f)
+        }
+        val mirrored = right.map { Framing(1 - it.x, it.y) }
+        assertEquals(true, showsPalm(right, isRightHand = true, shape = 1f))
+        assertEquals("the back of a left hand looks the same", false, showsPalm(right, isRightHand = false, shape = 1f))
+        assertEquals(true, showsPalm(mirrored, isRightHand = false, shape = 1f))
+        assertEquals(false, showsPalm(mirrored, isRightHand = true, shape = 1f))
+        assertEquals("lying on its side", true, showsPalm(right.map { Framing(1 - it.y, it.x) }, isRightHand = true, shape = 1f))
+        assertEquals("from the side", false, showsPalm(right.also { it[17] = Framing(0.55f, 0.5f) }, isRightHand = true, shape = 1f))
+    }
 }

@@ -12,6 +12,7 @@ import io.github.jobersi10.cameracompanion.core.Hand
 import io.github.jobersi10.cameracompanion.core.HandSign
 import io.github.jobersi10.cameracompanion.core.isOpenHand
 import io.github.jobersi10.cameracompanion.core.isPeaceSign
+import io.github.jobersi10.cameracompanion.core.showsPalm
 
 /**
  * Finds hands in a picture and what they show, on this phone and without the internet, with Google's MediaPipe. Use from
@@ -29,13 +30,15 @@ class HandFinder(private val context: Context) : AutoCloseable {
             val result = (recognizer ?: create().also { recognizer = it }).recognize(BitmapImageBuilder(picture).build())
             failures = 0
             val shape = picture.width / picture.height.toFloat()
-            result.gestures().zip(result.landmarks()).map { (gestures, points) ->
+            result.gestures().zip(result.landmarks()).mapIndexed { i, (gestures, points) ->
+                val isRight = result.handedness().getOrNull(i)?.firstOrNull()?.categoryName() == "Right"
                 val best = gestures.firstOrNull()
                 val places = points.map { Framing(it.x(), it.y()) }
                 // The network wants to see a hand straight from the front. The fingers alone tell enough.
                 val sign = when {
                     best?.categoryName() == "Victory" && best.score() > MIN_SCORE || isPeaceSign(places, shape) -> HandSign.Peace
-                    best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE || isOpenHand(places, shape) -> HandSign.Palm
+                    // The back of a hand, such as one that holds the phone, asks for nothing.
+                    (best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE || isOpenHand(places, shape)) && showsPalm(places, isRight, shape) -> HandSign.Palm
                     else -> HandSign.Other
                 }
                 // Turned well towards the camera, or else with all fingers far stretched.

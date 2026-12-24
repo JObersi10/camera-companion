@@ -33,6 +33,9 @@ internal class DelayedAxis {
     /** Goes after every movement at full speed, without room, patience or a soft start. */
     var isDirect = false
 
+    /** How much stronger it does so. There is less room for a hand above and below the middle than beside it. */
+    var directness = 1f
+
     /** From 0 to 1, how well reach and delay are known. Whoever knows them well can steer harder without swinging. */
     var trust = 0f
         private set
@@ -183,7 +186,7 @@ internal class DelayedAxis {
     /** Gently around the middle, so that one can aim, and more and more towards the edge. */
     private fun directly(now: Float): Float {
         val error = max(0f, abs(now) - DIRECT_ZONE) * sign(now)
-        return (error * (DIRECT_FORCE + abs(error) * DIRECT_MORE) / reach.coerceAtMost(MOST_DIRECT_REACH)).coerceIn(-1f, 1f)
+        return (directness * error * (DIRECT_FORCE + abs(error) * DIRECT_MORE) / reach.coerceAtMost(MOST_DIRECT_REACH)).coerceIn(-1f, 1f)
     }
 
     /** Whoever is about to leave the picture is worth more than a calm turn. Close to the camera, a single step is enough for that. */

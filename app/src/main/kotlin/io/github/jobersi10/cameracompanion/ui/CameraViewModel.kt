@@ -428,8 +428,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val state = mutableTracking.value
         if (state.isOn) {
             mutableTracking.update { it.copy(followsHand = false) }
-            // Whoever set up the picture with a hand wants to stay where they are in it.
-            composingSince = if (state.followsHand) SystemClock.elapsedRealtime() else 0L
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
             newChoice = Offset(x, y)
         }
@@ -605,36 +603,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         gimbal.disconnect()
     }
 
-    fun setFraming(framing: Framing) {
-        framingBefore = null
-        composingSince = 0L
-        mutableTracking.update { it.copy(framing = framing) }
-    }
-
-    /** Since when the gimbal stands still to see where in the picture the subject is, which then stays its place. 0 if it does not. */
-    @Volatile
-    private var composingSince = 0L
-
-    /** The place that was chosen in the menu, which returns when following ends. */
-    private var framingBefore: Framing? = null
-
-    /** Call it with every picture. The picture is late, so the place only counts once everything stood still for a moment. */
-    private fun compose(now: Long) {
-        val since = composingSince
-        if (since == 0L) return
-        val (place, isSure) = synchronized(tracker) { tracker.aimedAt.takeIf { tracker.subject != null } to (tracker.headHeight > 0f && tracker.isSettled(now)) }
-        if (place == null) {
-            if (now - since > COMPOSE_GIVE_UP_MILLIS) composingSince = 0L
-            return
-        }
-        if (!isSure && now - since < COMPOSE_MILLIS) return
-        if (framingBefore == null) framingBefore = mutableTracking.value.framing
-        // At the very edge, the slightest step would lose them.
-        val framing = Framing(place.x.coerceIn(0.15f, 0.85f), place.y.coerceIn(0.15f, 0.8f))
-        mutableTracking.update { it.copy(framing = framing) }
-        composingSince = 0L
-        Log.i("Follow", "They stay at ${(framing.x * 100).toInt()} ${(framing.y * 100).toInt()} % of the picture")
-    }
+    fun setFraming(framing: Framing) = mutableTracking.update { it.copy(framing = framing) }
     fun setTrackingSpeed(speed: TrackingSpeed) = mutableTracking.update { it.copy(speed = speed) }
 
     fun setTrackingSource(source: TrackingSource) {
@@ -658,7 +627,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mustStopLooking = true
         lastSubjectMillis = 0L
         mustFocus = false
-        composingSince = 0L
         synchronized(tracker) { tracker.reset() }
         mutableTracking.update { it.copy(subject = null, followsHand = false) }
     }
@@ -673,8 +641,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (isOn == mutableTracking.value.isOn) return
         forgetSubject()
         if (isOn) route?.cancel()
-        mutableTracking.update { it.copy(isOn = isOn, isPaused = false, framing = framingBefore ?: it.framing) }
-        framingBefore = null
+        mutableTracking.update { it.copy(isOn = isOn, isPaused = false) }
         wantedSince = 0L
         // A picture that is still being looked at must not push the gimbal once more after this.
         synchronized(followingGimbal) { gimbal.move(0f, 0f) }
@@ -710,6 +677,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     @Volatile
     private var steeringHand: SteeringHand? = null
+
+    /** When the hand that steers was clearly open. */
+    @Volatile
+    private var openSince = 0L
 
     /** When a palm was seen that is about to steer. Until then the gimbal waits. */
     @Volatile
@@ -766,12 +737,17 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             // The gimbal stops at once, so that the picture stays as it is.
             if (hands.any { it.sign == HandSign.Peace }) steeringHand = null
             else if (state.followsHand) {
-                // While it moves, the sign is often not clear. Nobody else's hand is that near.
-                hands.filter { it.sign == HandSign.Palm || last != null && it.sign == HandSign.Other }.minByOrNull { hand -> hand.box.let { if (last == null) -it.height else hypot(it.centerX - last.centerX, it.centerY - last.centerY) } }
+                if (last == null) openSince = 0L
+                // While it moves, the sign is often not clear for a moment. But the other hand, or one that was closed, does not steer.
+                hands.filter { hand ->
+                    val isNear = last != null && hypot(hand.box.centerX - last.centerX, hand.box.centerY - last.centerY) < last.height * 1.2f
+                    hand.sign == HandSign.Palm && (last == null || isNear || now - openSince > UNCLEAR_HAND_MILLIS) || isNear && hand.sign == HandSign.Other && now - openSince < UNCLEAR_HAND_MILLIS
+                }.minByOrNull { hand -> hand.box.let { if (last == null) -it.height else hypot(it.centerX - last.centerX, it.centerY - last.centerY) } }
                     ?.let { hand ->
+                        if (hand.sign == HandSign.Palm) openSince = now
                         val seconds = (now - (steeringHand?.millis ?: 0L)) / 1000f
                         // Whoever takes the hand down does not want to look at the floor.
-                        val isLowered = last != null && (hand.box.centerY - last.centerY) / seconds > LOWERED_SPEED
+                        val isLowered = last != null && last.centerY > 0.5f && (hand.box.centerY - last.centerY) / seconds > LOWERED_SPEED
                         steeringHand = if (isLowered) null else SteeringHand(now, hand.box.inPicture(turn), roomX, roomY)
                     }
             }
@@ -836,6 +812,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         forgetSubject()
         wantedSince = 0L
         steeringHand = hand
+        openSince = hand.millis
         mutableTracking.update { it.copy(followsHand = true, isPaused = false) }
         messageQueue.trySend(R.string.hand_steers)
     }
@@ -867,9 +844,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (!state.followsHand) watchPeople(picture, state.turn, inPicture, now)
         val seen = inPicture?.let(state.turn::toShown)
         val (speed, subject) = synchronized(tracker) {
-            tracker.framing = state.framing
+            // A hand steers from the middle, wherever the subject belongs.
+            tracker.framing = if (state.followsHand) Framing() else state.framing
             // A hand that is gone is not searched. The gimbal stays where it was left.
-            tracker.isPaused = state.isPaused || state.followsHand && seen == null || composingSince != 0L || !state.followsHand && now - palmMillis < PALM_WAIT_MILLIS
+            tracker.isPaused = state.isPaused || state.followsHand && seen == null || !state.followsHand && now - palmMillis < PALM_WAIT_MILLIS
             tracker.isSteered = state.followsHand
             tracker.maxSpeed = state.speed.limit
             tracker.vigour = state.speed.vigour
@@ -884,7 +862,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             else tracker.update(boxes.map(state.turn::toShown), now)
             speed to tracker.subject
         }
-        if (!state.followsHand) compose(now)
         if (!state.followsHand) keepFocus(boxes, inPicture, now) else if (inPicture != null) lastSubjectMillis = now
         synchronized(followingGimbal) {
             val latest = mutableTracking.value
@@ -958,6 +935,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             val isClose = visualTracker.isPerson && synchronized(tracker) { tracker.headHeight } > CLOSE_UP
             // Whoever fills the picture is found sooner in a smaller one.
             val bodies = if (isClose) bodiesCloseUp(upright, shown)?.ifEmpty { findBodies(upright) } else findBodies(upright)?.ifEmpty { bodiesCloseUp(upright, shown) }
+                ?.let { found -> withExactEyes(found, upright) }
             peopleMillis = SystemClock.elapsedRealtime() - now
             if (bodies != null) foundPeople = FoundPeople(now, bodies.map { Body(it.head.inPicture(turn), it.chest.inPicture(turn)) }, subject, roomX, roomY)
             // Phones that cannot find people may still find faces.
@@ -965,6 +943,19 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             if (faces.isNotEmpty()) foundFaces = now to faces
         }
     }
+
+    /** The network for bodies only guesses where the eyes are. Where a face can be seen, the one for faces knows. */
+    private fun withExactEyes(bodies: List<Body>, upright: Bitmap): List<Body> {
+        if (bodies.isEmpty()) return bodies
+        val faces = findCloseFaces(upright).map(Body::ofFace)
+        return bodies.map { body ->
+            val exact = faces.minByOrNull { hypot(it.head.centerX - body.head.centerX, it.head.centerY - body.head.centerY) }
+                ?.takeIf { abs(it.head.centerX - body.head.centerX) < body.head.width * 0.8f && abs(it.head.centerY - body.head.centerY) < body.head.height * 0.8f && it.head.height / body.head.height in 0.5f..2f }
+            if (exact == null) body else Body(body.head.copy(centerX = exact.head.centerX, centerY = exact.head.eyes + body.head.height * 0.125f), body.chest)
+        }
+    }
+
+    private val FocusBox.eyes get() = centerY - height * 0.125f
 
     /** Following and watching for a hand both look for people, but the network does one picture at a time. */
     private fun findBodies(upright: Bitmap) = synchronized(lazyBodyFinder) { bodyFinder.find(upright) }
@@ -1301,15 +1292,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val HAND_STEERING_MILLIS = 60L
         const val HAND_GONE_MILLIS = 700L
         const val HAND_AT_EDGE_MILLIS = 1_600L
+        const val UNCLEAR_HAND_MILLIS = 600L
         const val PALM_WAIT_MILLIS = 700L
 
         /** Pictures a second. */
-        const val LOWERED_SPEED = 0.9f
+        const val LOWERED_SPEED = 1.4f
 
         /** For how long somebody is looked for after a peace sign. */
         const val WANTED_MILLIS = 5_000L
-        const val COMPOSE_MILLIS = 2_000L
-        const val COMPOSE_GIVE_UP_MILLIS = 5_000L
         const val HANDS_ALONE = 4
         const val HAND_HINT_MILLIS = 10_000L
         const val FACE_MEMORY_MILLIS = 1_000L

@@ -40,7 +40,7 @@ class SubjectTracker {
             // People move sideways. Up and down is mostly nodding and walking, which should not rock the picture.
             tiltAxis.vigour = value * 0.75f
             panAxis.patience = (1 - value) * 0.4f
-            tiltAxis.patience = (1.1f - value) * 1.1f
+            tiltAxis.patience = (1.1f - value) * 0.7f
         }
 
     /** Keeps an eye on the subject, but lets the gimbal stand still. */
@@ -53,6 +53,7 @@ class SubjectTracker {
             field = value
             for (axis in listOf(panAxis, tiltAxis)) {
                 axis.isDirect = value
+                axis.directness = if (axis === tiltAxis) 1.4f else 1f
                 axis.forgetSubject()
             }
         }
@@ -346,10 +347,10 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
-        const val ROOM = 0.08f
-        const val MOST_ROOM = 0.17f
-        const val ROOM_ABOVE = 0.11f
-        const val MOST_ROOM_ABOVE = 0.2f
+        const val ROOM = 0.06f
+        const val MOST_ROOM = 0.1f
+        const val ROOM_ABOVE = 0.06f
+        const val MOST_ROOM_ABOVE = 0.1f
 
         /** In pictures. Whoever is not seen by then turned round, and the late picture may show them soon. */
         const val PURSUIT_WAY = 0.8f

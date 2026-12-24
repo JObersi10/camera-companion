@@ -35,6 +35,19 @@ fun isOpenHand(points: List<Framing>, shape: Float, stretch: Float = 1.12f): Boo
 }
 
 /**
+ * Whether the inside of a hand is turned to the camera, and not its back. Seen from the inside, the first finger of a
+ * right hand is on the right of the little one, and seen from the back it is on the left.
+ */
+fun showsPalm(points: List<Framing>, isRightHand: Boolean, shape: Float): Boolean {
+    if (points.size < 21) return false
+    fun x(point: Int) = (points[point].x - points[0].x) * shape
+    fun y(point: Int) = points[point].y - points[0].y
+    val turn = (x(5) * y(17) - y(5) * x(17)) / (hypot(x(5), y(5)) * hypot(x(17), y(17))).coerceAtLeast(1e-6f)
+    // Seen from the side, it is neither.
+    return (if (isRightHand) -turn else turn) > 0.12f
+}
+
+/**
  * Decides what somebody asks for with a raised hand: an open palm to steer with it, or a peace sign to be followed. All
  * places must be given the way the picture is shown, upright.
  */
