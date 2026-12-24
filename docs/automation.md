@@ -25,8 +25,8 @@ or names of cameras. Nothing goes over the internet.
 
 Your [shortcuts](shortcuts.md) are in that list too, so one action can do a whole camera move.
 
-**With an intent.** For apps without plugins. Send a broadcast to the package `io.github.jobersi10.cameracompanion`. Its action is
-`io.github.jobersi10.cameracompanion.action.` followed by one of these:
+**With an intent.** For apps without plugins. Send a broadcast to the package `app.jobersi10.cameracompanion`. Its action is
+`app.jobersi10.cameracompanion.action.` followed by one of these:
 
 | Name | What it does |
 |---|---|
@@ -43,13 +43,13 @@ Your [shortcuts](shortcuts.md) are in that list too, so one action can do a whol
 From a computer, for trying it out:
 
 ```bash
-adb shell am broadcast -p io.github.jobersi10.cameracompanion -a io.github.jobersi10.cameracompanion.action.SHORTCUT --es name "Reveal"
+adb shell am broadcast -p app.jobersi10.cameracompanion -a app.jobersi10.cameracompanion.action.SHORTCUT --es name "Reveal"
 ```
 
 ## Reacting to the camera
 
 Wait for an intent (*Tasker: Event → System → Intent Received. MacroDroid: Trigger → Intent Received*). Its action is
-`io.github.jobersi10.cameracompanion.event.` followed by one of these. The app shows the full names, and copies one when you tap it.
+`app.jobersi10.cameracompanion.event.` followed by one of these. The app shows the full names, and copies one when you tap it.
 
 | Name | What comes along, as text |
 |---|---|

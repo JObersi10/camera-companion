@@ -28,7 +28,7 @@ DJI's DUML format:
 | … | Contents |
 | 2 | Checksum of everything |
 
-[`Duml.kt`](../../gimbal-dji/src/main/kotlin/io/github/jobersi10/cameracompanion/gimbal/Duml.kt) builds and
+[`Duml.kt`](../../gimbal-dji/src/main/kotlin/app/jobersi10/cameracompanion/gimbal/Duml.kt) builds and
 reads them, and its test holds real messages.
 
 ## Moving

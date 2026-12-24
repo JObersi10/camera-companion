@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 android {
-    namespace = "io.github.jobersi10.cameracompanion.gopro"
+    namespace = "app.jobersi10.cameracompanion.gopro"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 29 }
     compileOptions {

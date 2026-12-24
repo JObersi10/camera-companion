@@ -16,5 +16,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "sony-creators"
+rootProject.name = "camera-companion"
 include(":app", ":media", ":core-camera", ":camera-link", ":camera-sony", ":camera-gopro", ":camera-blackmagic", ":gimbal-dji", ":gestures", ":tracking", ":wear")

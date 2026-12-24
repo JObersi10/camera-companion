@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 android {
-    namespace = "io.github.jobersi10.cameracompanion.media"
+    namespace = "app.jobersi10.cameracompanion.media"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     ndkVersion = "28.2.13676358"
     defaultConfig {

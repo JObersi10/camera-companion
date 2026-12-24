@@ -29,7 +29,7 @@ noticed when a version gets worse.
 3. More exactly, with a computer:
 
    ```bash
-   adb shell dumpsys batterystats --charged io.github.jobersi10.cameracompanion
+   adb shell dumpsys batterystats --charged app.jobersi10.cameracompanion
    ```
 
    The line `UID u0a…` with the number of the app says how many mAh it used. The section with the same number lists scans, wake locks and alarms.

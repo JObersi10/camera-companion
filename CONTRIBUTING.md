@@ -4,9 +4,9 @@ Thank you for helping. Reports count as much as code, above all for cameras and 
 
 ## Without programming
 
-- **[Report a camera or gimbal](https://github.com/JObersi10/sony-creators/issues/new?template=camera_report.yml)**: what works and what does not.
-- **[Ask for a new brand, and help to test it](https://github.com/JObersi10/sony-creators/issues/new?template=new_brand.yml)**: Canon, Nikon, Fujifilm, Panasonic, or whatever you own.
-- **[Report a bug](https://github.com/JObersi10/sony-creators/issues/new?template=bug_report.yml)**. The log from the app's settings helps. It holds no passwords.
+- **[Report a camera or gimbal](https://github.com/JObersi10/camera-companion/issues/new?template=camera_report.yml)**: what works and what does not.
+- **[Ask for a new brand, and help to test it](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml)**: Canon, Nikon, Fujifilm, Panasonic, or whatever you own.
+- **[Report a bug](https://github.com/JObersi10/camera-companion/issues/new?template=bug_report.yml)**. The log from the app's settings helps. It holds no passwords.
 - **[Translate the app](docs/translating.md).**
 - **[Describe a protocol](docs/protocols/README.md)**: how to record what a device says, safely.
 
@@ -23,7 +23,7 @@ Thank you for helping. Reports count as much as code, above all for cameras and 
 
 Pull requests for other brands are very welcome, also unfinished ones. Even just connecting is a good start.
 
-1. Say so in [an issue](https://github.com/JObersi10/sony-creators/issues/new?template=new_brand.yml), so that people with the same camera find each other.
+1. Say so in [an issue](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml), so that people with the same camera find each other.
 2. Write down how the camera talks in `docs/protocols`: from official documents, or [recorded safely](docs/protocols/README.md).
 3. Make a module such as `camera-canon` that implements `CameraClient`. `camera-blackmagic` is the smallest example, `camera-gopro` one with a picture.
 4. Add it to `AnyCameraClient.kt`. That is the only place where the app learns about a brand.

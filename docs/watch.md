@@ -30,4 +30,4 @@ Both apps have to come from the same place, because the watch and the phone only
 ## How it works
 
 Both talk through Google's Wear OS services on the phone, over Bluetooth. Nothing goes over the internet. While the app is open on the watch, it says hello every four
-seconds. Without that, the phone sends nothing, so a watch in a drawer costs no battery. The code is in [`wear`](../wear) and [`WatchServer.kt`](../app/src/main/kotlin/io/github/jobersi10/cameracompanion/WatchServer.kt).
+seconds. Without that, the phone sends nothing, so a watch in a drawer costs no battery. The code is in [`wear`](../wear) and [`WatchServer.kt`](../app/src/main/kotlin/app/jobersi10/cameracompanion/WatchServer.kt).

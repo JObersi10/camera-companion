@@ -5,7 +5,7 @@
 **An open-source Android app for [Sony](docs/protocols/sony-wifi.md), [GoPro](docs/protocols/gopro.md) and [Blackmagic](docs/protocols/blackmagic.md) cameras, and for [DJI gimbals](docs/protocols/dji-ronin.md).**
 See what the camera sees, control it, bring the photos over, edit them, and send your takes to DaVinci Resolve.
 
-[![Build](https://img.shields.io/github/actions/workflow/status/JObersi10/sony-creators/build.yml?style=flat-square&label=build)](https://github.com/JObersi10/sony-creators/actions/workflows/build.yml)
+[![Build](https://img.shields.io/github/actions/workflow/status/JObersi10/camera-companion/build.yml?style=flat-square&label=build)](https://github.com/JObersi10/camera-companion/actions/workflows/build.yml)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue?style=flat-square)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
@@ -103,8 +103,8 @@ needs most.** You do not have to program.
 
 | You have | What you can do |
 |---|---|
-| **Another Sony, GoPro, Blackmagic or DJI RS** | [Install the test build](#get-it), try it for ten minutes, and [tell us what works](https://github.com/JObersi10/sony-creators/issues/new?template=camera_report.yml). "Nothing works" helps too |
-| **Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360 or anything else** | [Say that you are in](https://github.com/JObersi10/sony-creators/issues/new?template=new_brand.yml). Try test builds, or help to [find out how it talks](docs/protocols/README.md) |
+| **Another Sony, GoPro, Blackmagic or DJI RS** | [Install the test build](#get-it), try it for ten minutes, and [tell us what works](https://github.com/JObersi10/camera-companion/issues/new?template=camera_report.yml). "Nothing works" helps too |
+| **Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360 or anything else** | [Say that you are in](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml). Try test builds, or help to [find out how it talks](docs/protocols/README.md) |
 | **Kotlin and a camera** | [Open a pull request](CONTRIBUTING.md#add-a-camera-brand). A brand is one module behind one interface. Live view tools, takes, the editor and gimbal tracking are there already |
 
 Everyone who helps to make a camera work is named in the release notes, if they like.
@@ -113,8 +113,8 @@ Everyone who helps to make a camera work is named in the release notes, if they 
 
 Version 1.0 is [being prepared](ROADMAP.md#before-10). Until then there is a test build, replaced after every change. You need **Android 10 or newer** with a 64-bit processor.
 
-1. Download **[cc-debug.apk](https://github.com/JObersi10/sony-creators/releases/download/dev/cc-debug.apk)** from the [dev release](https://github.com/JObersi10/sony-creators/releases/tag/dev).
-2. Open it on your phone. Android asks once whether you trust the source. Newer test builds install over older ones.
+1. Download **[cc-debug.apk](https://github.com/JObersi10/camera-companion/releases/download/dev/cc-debug.apk)** from the [dev release](https://github.com/JObersi10/camera-companion/releases/tag/dev).
+2. Open it on your phone. Android asks once whether you trust the source. Newer test builds install over older ones, except those from before 24 December 2026, which had another package name. Remove them by hand.
 3. On the camera, start pairing with a smartphone in its network or connections menu. Then pick the camera in the app.
 
 <details>
@@ -123,8 +123,8 @@ Version 1.0 is [being prepared](ROADMAP.md#before-10). Until then there is a tes
 JDK 17, Android SDK 36, NDK 28.2 and CMake 3.22.1:
 
 ```bash
-git clone https://github.com/JObersi10/sony-creators.git
-cd sony-creators
+git clone https://github.com/JObersi10/camera-companion.git
+cd camera-companion
 ./gradlew :app:assembleRelease
 ```
 

@@ -2,7 +2,7 @@
 
 ## Development builds
 
-Every change that passes the tests replaces `cc-debug.apk` in the [dev release](https://github.com/JObersi10/sony-creators/releases/tag/dev).
+Every change that passes the tests replaces `cc-debug.apk` in the [dev release](https://github.com/JObersi10/camera-companion/releases/tag/dev).
 Nothing has to be done for that. Pull requests from other people's copies of the repository do not change it.
 
 These builds are all signed with the same test key, the secret `TEST_SIGNING_KEY`, so each one updates the one before. It is not the

@@ -6,10 +6,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 android {
-    namespace = "io.github.jobersi10.cameracompanion"
+    namespace = "app.jobersi10.cameracompanion"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     defaultConfig {
-        applicationId = "io.github.jobersi10.cameracompanion"
+        applicationId = "app.jobersi10.cameracompanion"
         minSdk = 29
         targetSdk = 36
         versionCode = 27

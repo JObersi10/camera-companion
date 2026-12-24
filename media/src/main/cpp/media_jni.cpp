@@ -242,7 +242,7 @@ jobject toDeepPhoto(JNIEnv* env, DeepPicture& picture) {
         lent.emplace(memory, std::move(picture.rgb));
     }
     jobject buffer = env->NewDirectByteBuffer(memory, static_cast<jlong>(bytes));
-    jclass type = env->FindClass("io/github/jobersi10/cameracompanion/media/DeepPhoto");
+    jclass type = env->FindClass("app/jobersi10/cameracompanion/media/DeepPhoto");
     jobject photo = buffer == nullptr || type == nullptr ? nullptr
         : env->NewObject(type, env->GetMethodID(type, "<init>", "(IILjava/nio/ByteBuffer;)V"), picture.width, picture.height, buffer);
     if (photo == nullptr) giveBack(memory);
@@ -304,7 +304,7 @@ public:
 }  // namespace
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_io_github_jobersi10_cameracompanion_media_HeifDecoder_decode(
+Java_app_jobersi10_cameracompanion_media_HeifDecoder_decode(
         JNIEnv* env, jobject, jbyteArray bytes, jint maxSize) {
     try {
         std::vector<uint8_t> data(env->GetArrayLength(bytes));
@@ -320,7 +320,7 @@ Java_io_github_jobersi10_cameracompanion_media_HeifDecoder_decode(
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_io_github_jobersi10_cameracompanion_media_DeepNative_heif(JNIEnv* env, jobject, jbyteArray bytes, jint maxSize) {
+Java_app_jobersi10_cameracompanion_media_DeepNative_heif(JNIEnv* env, jobject, jbyteArray bytes, jint maxSize) {
     try {
         std::vector<uint8_t> data(env->GetArrayLength(bytes));
         env->GetByteArrayRegion(bytes, 0, static_cast<jsize>(data.size()), reinterpret_cast<jbyte*>(data.data()));
@@ -336,7 +336,7 @@ Java_io_github_jobersi10_cameracompanion_media_DeepNative_heif(JNIEnv* env, jobj
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_io_github_jobersi10_cameracompanion_media_DeepNative_raw(
+Java_app_jobersi10_cameracompanion_media_DeepNative_raw(
         JNIEnv* env, jobject, jint descriptor, jint maxSize, jintArray distortion, jintArray red, jintArray blue, jobject look) {
     try {
         DeepPicture picture;
@@ -357,6 +357,6 @@ Java_io_github_jobersi10_cameracompanion_media_DeepNative_raw(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_io_github_jobersi10_cameracompanion_media_DeepNative_free(JNIEnv* env, jobject, jobject buffer) {
+Java_app_jobersi10_cameracompanion_media_DeepNative_free(JNIEnv* env, jobject, jobject buffer) {
     giveBack(env->GetDirectBufferAddress(buffer));
 }

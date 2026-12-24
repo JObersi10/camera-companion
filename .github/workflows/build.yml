@@ -33,6 +33,7 @@ jobs:
           ./gradlew --continue
           :core-camera:test
           :camera-sony:testReleaseUnitTest
+          :camera-gopro:testReleaseUnitTest
           :camera-blackmagic:testReleaseUnitTest
           :gimbal-dji:testReleaseUnitTest
           :media:testReleaseUnitTest

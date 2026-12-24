@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 android {
-    namespace = "io.github.jobersi10.cameracompanion.gimbal"
+    namespace = "app.jobersi10.cameracompanion.gimbal"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 29 }
     compileOptions {

@@ -4,11 +4,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 android {
-    namespace = "io.github.jobersi10.cameracompanion.wear"
+    namespace = "app.jobersi10.cameracompanion.wear"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     defaultConfig {
         // The same as on the phone, and signed with the same key. Otherwise Android lets the two not talk to each other.
-        applicationId = "io.github.jobersi10.cameracompanion"
+        applicationId = "app.jobersi10.cameracompanion"
         minSdk = 30
         targetSdk = 35
         versionCode = 1027

@@ -1,9 +1,13 @@
 # Changelog
 
 What changed for people who use the app. Technical details are in the
-[commits](https://github.com/JObersi10/sony-creators/commits).
+[commits](https://github.com/JObersi10/camera-companion/commits).
 
 ## 0.20.0 – not released
+
+**The app has a new package name, `app.jobersi10.cameracompanion`.** Android takes it for a new app: it installs beside older test builds and
+begins empty. Remove the old one, or both will look for your camera. Photos stay on the phone, but the library only lists what the new app
+imported.
 
 ### Added
 - Tasker, MacroDroid and other apps can take photos, record and run shortcuts, and are told what happens. Off until you allow it

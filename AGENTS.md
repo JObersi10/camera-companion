@@ -25,7 +25,7 @@ A new brand is a new module that implements `CameraClient`. The app only learns 
 JDK 17, Android SDK 36, NDK 28.2 and CMake 3.22.1. The first build downloads the C++ libraries.
 
 ```bash
-./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :camera-blackmagic:testReleaseUnitTest :gimbal-dji:testReleaseUnitTest \
+./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :camera-gopro:testReleaseUnitTest :camera-blackmagic:testReleaseUnitTest :gimbal-dji:testReleaseUnitTest \
   :media:testReleaseUnitTest :tracking:testReleaseUnitTest :app:testDebugUnitTest \
   :app:lintRelease :app:assembleRelease :wear:lintRelease :wear:assembleRelease
 ```

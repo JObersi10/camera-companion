@@ -1,6 +1,6 @@
 # Camera compatibility
 
-**[Did you try one? Tell us](https://github.com/JObersi10/sony-creators/issues/new?template=camera_report.yml)**, whether it works or not. That is how this page grows.
+**[Did you try one? Tell us](https://github.com/JObersi10/camera-companion/issues/new?template=camera_report.yml)**, whether it works or not. That is how this page grows.
 
 | | Meaning |
 |---|---|
@@ -77,7 +77,7 @@ None of these work yet. What is missing is **somebody who owns one**. You do not
 
 | Brand | Status |
 |---|---|
-| Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360, DJI Osmo, and all others | ⬜ [Be the first](https://github.com/JObersi10/sony-creators/issues/new?template=new_brand.yml) |
+| Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360, DJI Osmo, and all others | ⬜ [Be the first](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml) |
 
 Do you write Kotlin? [How to add a brand](../CONTRIBUTING.md#add-a-camera-brand).
 

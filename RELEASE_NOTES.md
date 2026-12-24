@@ -60,7 +60,7 @@ off until a motion sensor notices that you walk on.
 Automatic changes are much better, and you choose how strong they are.
 
 **Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
-[Help us to make it work](https://github.com/JObersi10/sony-creators#help-wanted). You do not have to program.
+[Help us to make it work](https://github.com/JObersi10/camera-companion#help-wanted). You do not have to program.
 
 **Good to know:** shortcuts, pulling focus, Tasker and MacroDroid, the watch app, sound recording and the monitor output are new and have hardly been tried. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
 Tap yourself, and it comes back.

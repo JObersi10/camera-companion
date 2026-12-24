@@ -3,7 +3,7 @@
 Blackmagic publishes how its cameras are controlled, in the
 [Camera Control manual](https://documents.blackmagicdesign.com/DeveloperManuals/BlackmagicCameraControl.pdf). This
 page is a short map of what this app uses. **Everything here is 📖 read, not tried on a camera.** If you own one, a
-[report](https://github.com/JObersi10/sony-creators/issues/new?template=camera_report.yml) would help a lot.
+[report](https://github.com/JObersi10/camera-companion/issues/new?template=camera_report.yml) would help a lot.
 
 ## Bluetooth
 

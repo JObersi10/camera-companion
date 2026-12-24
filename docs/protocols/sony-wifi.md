@@ -42,7 +42,7 @@ A property that cannot be changed at the moment says so, and the app shows a loc
 | `0xD25C` | How much the camera enlarges by itself, 1000 for not at all 📖 |
 | `0xD218`, `0xD249`, `0xD24A` | Battery in percent, photos left, seconds of video left |
 
-All others are in [`SonyProperties.kt`](../../camera-sony/src/main/kotlin/io/github/jobersi10/cameracompanion/sony/protocol/SonyProperties.kt).
+All others are in [`SonyProperties.kt`](../../camera-sony/src/main/kotlin/app/jobersi10/cameracompanion/sony/protocol/SonyProperties.kt).
 
 ## Taking photos ✅
 
