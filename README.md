@@ -47,6 +47,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 
 ### 🎯 Follow
 - **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
+- **Eyes in the middle, or anywhere you like**: pick a place, or turn the gimbal while it follows. Smooth, normal or responsive
 - Saved positions, sleep and wake, motor calibration
 
 ### 🎬 Log takes
@@ -57,6 +58,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 ### 🖼️ Import and view
 - JPEG, **HIF** and **RAW**, by day, with bursts grouped, and continued after a lost connection
 - **Choose photos on a Sony camera and send them**. A notification offers to receive them, and you see them arrive
+- **Watch videos before you import them**, straight from the card, in the small version (proxy) if there is one
 - Inspect sharpness and clipping, compare two photos, rate them, read all metadata
 - A **video player** with jog wheel, shuttle, frame steps, loops, LUT, sound levels, timecode, and two takes side by side
 

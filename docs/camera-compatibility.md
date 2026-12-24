@@ -38,6 +38,7 @@
 | Stabilisation | 🔄 ² | 🔄 | ➖ |
 | Heat warning | ✅ | ➖ | ➖ |
 | Importing photos and videos | ✅ | ✅ | ➖ |
+| Watching videos before importing them | ✅ | 🔄 | ➖ |
 | Photos chosen on the camera come to the phone | ✅ ⁵ | ➖ | ➖ |
 | Time lapse from the phone | 🔄 | 🔄 | ➖ |
 | Panorama with a DJI gimbal | 🔄 | 🔄 | ➖ |

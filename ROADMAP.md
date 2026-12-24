@@ -46,10 +46,11 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
 - 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
-- 🔄 Following somebody who is so close that only the face is left
+- ✅ Following somebody who is so close that only the face is left
+- 🔄 A place in the picture of one's own, while the gimbal follows
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - 🔄 Following with a neural network, as an experiment to choose
-- ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and hardly late. Only an idea
+- ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
 - ⬜ Other DJI gimbals
 - 🔄 A path of places with their own times
 
@@ -63,7 +64,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Photos and videos
 
 - ✅ Import of JPEG, HIF, RAW and video
-- 🔄 Watching a video on the camera before importing it
+- ✅ Watching a video on a Sony camera before importing it. 🔄 With a GoPro
 - 🔄 Viewer with inspection, comparison, ratings and all metadata
 - 🔄 Editor: light, colour, curves, mixer, grading, detail, perspective, presets, history, versions, several photos at once
 - 🔄 Selecting the subject, the sky, or whatever is tapped

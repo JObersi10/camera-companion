@@ -10,9 +10,15 @@ location. When the camera is gone, location stops after 15 minutes and the rest 
 **More picture, less clutter.** The live view is as large as your phone allows, also when the camera is upright. The histogram is
 small and in the corner, zoom is a button like aperture, and tapping an on-or-off setting again switches it.
 
-**Calmer following.** The gimbal turns more gently, never faster than you chose, and calms down when it starts to swing. It stays locked
-on its subject and waits when that disappears, unless you turn this off in the settings. Centre the
-gimbal, and it stops following. Raised hands now work with every camera.
+**Following that keeps your eyes in the middle.** Choose smooth, normal or responsive. It follows you when you come so close that only
+your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, or turn
+the gimbal while it follows. One button starts, pauses or stops it.
+
+**Hand signs.** Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
+
+**Your camera's card on your phone.** Watch videos before you import them, or choose photos on a Sony camera and send them over.
+
+**Made for landscape.** The dial stands upright under your thumb, and the shutter button is never covered.
 
 **A path for the gimbal.** Put places on a map, give each a time and a pause, and let it go.
 
@@ -36,7 +42,8 @@ Automatic changes are much better, and you choose how strong they are.
 **Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
 [Help us to make it work](https://github.com/JObersi10/sony-creators#help-wanted). You do not have to program.
 
-**Good to know:** waking up with the camera has not been tried on a real camera yet.
+**Good to know:** waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
+Tap yourself, and it comes back.
 
 ## 0.19.0
 
