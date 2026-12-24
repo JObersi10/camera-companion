@@ -144,4 +144,13 @@ class HandSignsTest {
         assertEquals("lying on its side", true, showsPalm(right.map { Framing(1 - it.y, it.x) }, isRightHand = true, shape = 1f))
         assertEquals("from the side", false, showsPalm(right.also { it[17] = Framing(0.55f, 0.5f) }, isRightHand = true, shape = 1f))
     }
+
+    @Test
+    fun `a closed hand is told from an open one, a peace sign and one that is only unclear`() {
+        assertEquals(true, isClosedHand(points(0.8f, 0.8f, 0.8f, 0.7f), 1f))
+        assertEquals("one finger points", true, isClosedHand(points(1.5f, 0.8f, 0.8f, 0.7f), 1f))
+        assertEquals(false, isClosedHand(points(1.5f, 1.5f, 1.5f, 1.4f), 1f))
+        assertEquals(false, isClosedHand(points(1.5f, 1.5f, 0.8f, 0.7f), 1f))
+        assertEquals("bent a little", false, isClosedHand(points(1.1f, 1.1f, 1.1f, 1.1f), 1f))
+    }
 }

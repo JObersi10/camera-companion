@@ -3,7 +3,8 @@ package io.github.jobersi10.cameracompanion.core
 import kotlin.math.abs
 import kotlin.math.hypot
 
-enum class HandSign { Palm, Peace, Other }
+/** [Other] is anything that is not clear, also an open hand that is blurred. */
+enum class HandSign { Palm, Peace, Closed, Other }
 
 /** Where the wrist and the tip of the middle finger of a hand are, from 0 to 1 across the picture. [isClear] unless the sign could also be a hand that only moves while talking. */
 data class Hand(val wristX: Float, val wristY: Float, val tipX: Float, val tipY: Float, val sign: HandSign = HandSign.Palm, val isClear: Boolean = true) {
@@ -32,6 +33,13 @@ fun isOpenHand(points: List<Framing>, shape: Float, stretch: Float = 1.12f): Boo
     if (points.size < 21) return false
     fun distance(a: Int, b: Int) = hypot((points[a].x - points[b].x) * shape, points[a].y - points[b].y)
     return listOf(8, 12, 16, 20).all { distance(it, 0) > distance(it - 2, 0) * stretch }
+}
+
+/** Whether at least three of the four fingers are bent. */
+fun isClosedHand(points: List<Framing>, shape: Float): Boolean {
+    if (points.size < 21) return false
+    fun distance(a: Int, b: Int) = hypot((points[a].x - points[b].x) * shape, points[a].y - points[b].y)
+    return listOf(8, 12, 16, 20).count { distance(it, 0) < distance(it - 2, 0) * 1.03f } >= 3
 }
 
 /**
@@ -112,7 +120,7 @@ class HandSigns {
         // Steering needs no face. But a small hand without anybody it belongs to is probably something else.
         HandSign.Palm -> Wish.Steer(hand).takeIf { hand.isClear && (ownerOf(hand, faces) != null || faces.isEmpty() && hand.box.height > LARGE_HAND) }
         HandSign.Peace -> Wish.Follow(ownerOf(hand, faces) ?: faces.filter { it.kind == BoxKind.Face }.maxByOrNull { it.height })
-        HandSign.Other -> null
+        HandSign.Closed, HandSign.Other -> null
     }
 
     private fun pointsUp(hand: Hand): Boolean {

@@ -54,15 +54,46 @@ class SubjectTrackerTest {
     }
 
     @Test
-    fun `a hand turns the gimbal quicker than a face, up and down just as much, and does not swing far`() {
+    fun `a hand turns the gimbal about as quickly as a face at the edge, up and down as well, and does not swing`() {
         for (reach in listOf(0.7f, 1.5f, 2.5f)) {
             val hand = steer(0.9f, 0.15f, reach, isSteered = true)
             val face = steer(0.9f, 0.15f, reach, isSteered = false)
-            // After a second.
-            assertTrue("reach $reach: ${hand[30].x} and ${face[30].x}", hand[30].x < face[30].x - 0.03f)
-            assertTrue("reach $reach up: ${hand[30].y} and ${face[30].y}", hand[30].y > face[30].y + 0.03f)
+            // After one and a half seconds, of which the first is only waiting for the picture.
+            assertTrue("reach $reach: ${hand[45].x} and ${face[45].x}", hand[45].x < face[45].x + 0.04f)
+            assertTrue("reach $reach up: ${hand[45].y} and ${face[45].y}", hand[45].y > face[45].y - 0.04f)
             assertTrue("swings at $reach: ${hand.minOf { it.x }} ${hand.maxOf { it.y }}", hand.minOf { it.x } > 0.3f && hand.maxOf { it.y } < 0.7f)
-            assertTrue("rests at $reach: ${hand.last()}", hand.last().x in 0.4f..0.6f && hand.last().y in 0.4f..0.6f)
+            // A gimbal that turns much less than was thought, and has not been learned yet, creeps over the last bit.
+            val near = if (reach < 1f) 0.36f..0.64f else 0.4f..0.6f
+            assertTrue("rests at $reach: ${hand.last()}", hand.last().x in near && hand.last().y in near)
+        }
+    }
+
+    @Test
+    fun `a hand that is held still or moves slowly does not make the gimbal bounce`() {
+        for (late in listOf(22, 30)) for (reach in listOf(0.6f, 1.4f, 2.5f, 4f)) for (moves in listOf(false, true)) {
+            val tracker = SubjectTracker().apply { isSteered = true }
+            val hand = ArrayDeque(List(late) { 0f })
+            var aim = 0f
+            var seen = 0f
+            var turns = 0
+            var way = 0f
+            val places = (0 until 360).map { step ->
+                // The hand is found only every fourth picture, and a little beside where it is.
+                val place = if (moves) 0.3f + 0.1f * kotlin.math.sin(step * 0.02f) else 0.3f
+                hand.addLast(place - aim)
+                val shown = hand.removeFirst()
+                if (step % 4 == 0) seen = shown + (if (step % 8 == 0) 0.008f else -0.008f)
+                val speed = tracker.follow(FocusBox(BoxKind.Tracking, false, 0.5f, 0.5f - seen, 0.1f, 0.15f), 1_000L + step * 33).tilt
+                if (speed * way < 0) turns++
+                if (speed != 0f) way = speed
+                aim += speed * reach * 0.033f
+                place - aim
+            }
+            val what = "late $late reach $reach moves $moves: past it ${-places.min()}, turned round $turns times, end ${places.takeLast(60).maxOf { kotlin.math.abs(it) }}, after 1.5 s ${places[45 + late]}"
+            // Only a gimbal that turns twice as far as it was thought to goes past the hand, and only once.
+            val most = if (reach > 3f) 0.2f else 0.05f
+            assertTrue(what, if (moves) turns <= 4 else places.min() > -most && turns <= 1)
+            assertTrue(what, places.takeLast(60).all { kotlin.math.abs(it) < (if (moves) 0.2f else 0.1f) })
         }
     }
 

@@ -53,7 +53,7 @@ class SubjectTracker {
             field = value
             for (axis in listOf(panAxis, tiltAxis)) {
                 axis.isDirect = value
-                axis.directness = if (axis === tiltAxis) 1.4f else 1f
+                axis.directness = if (axis === tiltAxis) 1.1f else 1f
                 axis.forgetSubject()
             }
         }
@@ -213,6 +213,8 @@ class SubjectTracker {
         position = Framing(found.centerX, found.centerY)
         lastSeenMillis = nowMillis
         lostSide = 0
+        // Up and down is hardly ever turned enough to learn from, but how it compares to the side is always about the same.
+        if (isSteered && panAxis.trust > 0.3f) tiltAxis.keepReach(panAxis.reach * LEAST_TILT..panAxis.reach * MOST_TILT)
         val point = if (isSteered) Framing(found.centerX, found.centerY) else aim.of(found, nowMillis)
         aimedAt = point
         giveRoom()
@@ -347,6 +349,9 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
+        /** On a wide and on a long lens it was 3.3 times as far, measured in heights and widths of the picture. */
+        const val LEAST_TILT = 2.6f
+        const val MOST_TILT = 4.2f
         const val ROOM = 0.06f
         const val MOST_ROOM = 0.1f
         const val ROOM_ABOVE = 0.06f

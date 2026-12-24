@@ -16,6 +16,11 @@ internal class DelayedAxis {
     var reach = 2f
         private set
 
+    /** Keeps what was learned within what is possible. Too low makes it bounce, too high makes it lame. */
+    fun keepReach(within: ClosedFloatingPointRange<Float>) {
+        reach = reach.coerceIn(within)
+    }
+
     /** In seconds. */
     var delay = 0.7f
         private set
@@ -165,7 +170,7 @@ internal class DelayedAxis {
         distanceNow = now
         // Swaying looks like the beginning of a walk, so what it would lead to does not count here.
         usual += (still - usual) * min(1f, passed / USUAL_SECONDS)
-        if (isDirect) return towards(directly(now), time, SPEEDING_UP * 1.5f)
+        if (isDirect) return towards(directly(still), time, SPEEDING_UP * 0.75f)
         if (abs(still) < room) outsideSince = -1f else if (outsideSince < 0f) outsideSince = time
         // Close to the edge there is no time to wait.
         val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < URGENT
@@ -279,9 +284,9 @@ internal class DelayedAxis {
         const val CENTRED = 0.03f
         const val URGENT = 0.36f
         const val FAR_OUT = 0.24f
-        const val DIRECT_ZONE = 0.04f
-        const val DIRECT_FORCE = 1.6f
-        const val DIRECT_MORE = 3f
+        const val DIRECT_ZONE = 0.06f
+        const val DIRECT_FORCE = 1.2f
+        const val DIRECT_MORE = 1.5f
 
         /** What was learned wrongly must not make a hand powerless. */
         const val MOST_DIRECT_REACH = 5f

@@ -10,6 +10,7 @@ import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizer
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.Hand
 import io.github.jobersi10.cameracompanion.core.HandSign
+import io.github.jobersi10.cameracompanion.core.isClosedHand
 import io.github.jobersi10.cameracompanion.core.isOpenHand
 import io.github.jobersi10.cameracompanion.core.isPeaceSign
 import io.github.jobersi10.cameracompanion.core.showsPalm
@@ -39,6 +40,7 @@ class HandFinder(private val context: Context) : AutoCloseable {
                     best?.categoryName() == "Victory" && best.score() > MIN_SCORE || isPeaceSign(places, shape) -> HandSign.Peace
                     // The back of a hand, such as one that holds the phone, asks for nothing.
                     (best?.categoryName() == "Open_Palm" && best.score() > MIN_SCORE || isOpenHand(places, shape)) && showsPalm(places, isRight, shape) -> HandSign.Palm
+                    best?.categoryName() == "Closed_Fist" && best.score() > MIN_SCORE || isClosedHand(places, shape) -> HandSign.Closed
                     else -> HandSign.Other
                 }
                 // Turned well towards the camera, or else with all fingers far stretched.

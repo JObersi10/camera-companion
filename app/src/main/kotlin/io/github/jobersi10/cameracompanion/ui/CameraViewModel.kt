@@ -682,6 +682,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     @Volatile
     private var openSince = 0L
 
+    /** In how many looks in a row. */
+    @Volatile
+    private var openLooks = 0
+
     /** When a palm was seen that is about to steer. Until then the gimbal waits. */
     @Volatile
     private var palmMillis = -PALM_WAIT_MILLIS
@@ -735,13 +739,19 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             if (seen != lastHandsSeen) Log.i("Hands", seen)
             lastHandsSeen = seen
             // The gimbal stops at once, so that the picture stays as it is.
-            if (hands.any { it.sign == HandSign.Peace }) steeringHand = null
+            fun Hand.isNear() = last != null && hypot(box.centerX - last.centerX, box.centerY - last.centerY) < last.height * 1.2f
+            val isLetGo = hands.any { it.sign == HandSign.Closed && it.isNear() }
+            if (hands.any { it.sign == HandSign.Peace } || isLetGo) {
+                steeringHand = null
+                openLooks = 0
+            }
             else if (state.followsHand) {
+                // To go on, the hand has to be open again for more than a single picture.
+                openLooks = if (hands.any { it.sign == HandSign.Palm && it.isClear }) openLooks + 1 else 0
                 if (last == null) openSince = 0L
                 // While it moves, the sign is often not clear for a moment. But the other hand, or one that was closed, does not steer.
                 hands.filter { hand ->
-                    val isNear = last != null && hypot(hand.box.centerX - last.centerX, hand.box.centerY - last.centerY) < last.height * 1.2f
-                    hand.sign == HandSign.Palm && (last == null || isNear || now - openSince > UNCLEAR_HAND_MILLIS) || isNear && hand.sign == HandSign.Other && now - openSince < UNCLEAR_HAND_MILLIS
+                    hand.sign == HandSign.Palm && (if (last == null) hand.isClear && openLooks >= 2 else hand.isNear()) || hand.isNear() && hand.sign == HandSign.Other && now - openSince < UNCLEAR_HAND_MILLIS
                 }.minByOrNull { hand -> hand.box.let { if (last == null) -it.height else hypot(it.centerX - last.centerX, it.centerY - last.centerY) } }
                     ?.let { hand ->
                         if (hand.sign == HandSign.Palm) openSince = now
@@ -1290,9 +1300,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** Finding people needs the phone more while somebody is followed. */
         const val HAND_FOLLOWING_MILLIS = 300L
         const val HAND_STEERING_MILLIS = 60L
-        const val HAND_GONE_MILLIS = 700L
-        const val HAND_AT_EDGE_MILLIS = 1_600L
-        const val UNCLEAR_HAND_MILLIS = 600L
+        const val HAND_GONE_MILLIS = 300L
+        const val HAND_AT_EDGE_MILLIS = 700L
+        const val UNCLEAR_HAND_MILLIS = 300L
         const val PALM_WAIT_MILLIS = 700L
 
         /** Pictures a second. */

@@ -442,7 +442,7 @@
     <string name="gimbal_calibrating">Calibrating, %1$d%%</string>
     <string name="gimbal_calibrating_body">Do not touch the camera or the gimbal.</string>
     <string name="hand_title">Hand signs</string>
-    <string name="hand_body">Hold up your open hand for a second, and the gimbal goes where your hand goes. Make a peace sign next to your face, and it follows your face and eyes.</string>
+    <string name="hand_body">Hold up your open hand for a second, and the gimbal goes where your hand goes. Close it to stop. Make a peace sign next to your face, and it follows your face and eyes.</string>
     <string name="hand_seen">Peace sign seen. Following you.</string>
     <string name="hand_steers">Palm seen. Your hand turns the gimbal.</string>
     <string name="hand_unavailable">This phone cannot recognise hands.</string>

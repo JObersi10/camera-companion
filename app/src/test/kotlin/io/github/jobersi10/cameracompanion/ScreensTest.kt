@@ -549,9 +549,15 @@ class ScreensTest {
         waitUntil("turns to the hand") { gimbal.moves.any { it.first < 0f } }
         assertTrue(gimbal.moves.none { it.first > 0f })
         save("hand-steers")
-        // Without a hand, it stays where it is.
-        raised = emptyList()
+        // Once the hand is closed, it stays where it is, wherever that hand goes.
+        raised = listOf(Hand(0.3f, 0.6f, 0.3f, 0.4f, HandSign.Closed))
         waitUntil("stands still") { gimbal.moves.takeLast(5).let { last -> last.size == 5 && last.all { it == 0f to 0f } } }
+        gimbal.moves.clear()
+        raised = listOf(Hand(0.1f, 0.6f, 0.1f, 0.4f, HandSign.Closed))
+        var looks = 0
+        waitUntil("a few more looks") { looks++ > 15 }
+        assertTrue("${gimbal.moves.toSet()}", gimbal.moves.all { it == 0f to 0f })
+        raised = emptyList()
         raised = listOf(Hand(0.75f, 0.5f, 0.75f, 0.3f, HandSign.Peace))
         gimbal.moves.clear()
         waitUntil("chooses the face") { 0.6f to 0.5f in client.focused }
