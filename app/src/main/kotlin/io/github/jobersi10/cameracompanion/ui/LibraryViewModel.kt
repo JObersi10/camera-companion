@@ -88,6 +88,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.preferences.setBurstsGrouped(isOn) }
     }
 
+    /** Null for a moment, until it is known. Whoever used the app before needs no welcome. */
+    val needsWelcome = combine(repository.preferences.isWelcomed, repository.knownCameras) { isWelcomed, cameras -> !isWelcomed && cameras.isEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    fun endWelcome() {
+        viewModelScope.launch { repository.preferences.setWelcomed(true) }
+    }
+
+    val verifiesImports = repository.preferences.verifiesImports.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setVerifiesImports(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setVerifiesImports(isOn) }
+    }
+
     val areMomentsGrouped = repository.preferences.areMomentsGrouped.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     fun setMomentsGrouped(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setMomentsGrouped(isOn) }

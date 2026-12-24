@@ -20,6 +20,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.SyncFailedException
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
@@ -40,7 +41,7 @@ data class SavedPhoto(val uri: Uri, val name: String, val mimeType: String, val 
 private val String.isHeif get() = endsWith(".HIF", ignoreCase = true) || endsWith(".HEIF", ignoreCase = true)
 
 /** Imported photos live in the phone's shared storage, so they stay if the app is removed. */
-class PhotoStore(private val context: Context) {
+class PhotoStore(private val context: Context, private val verifies: suspend () -> Boolean = { false }) {
     private val resolver = context.contentResolver
 
     /** Saves a file that only becomes visible to other apps once [download] has finished. */
@@ -79,12 +80,14 @@ class PhotoStore(private val context: Context) {
         var isSaved = false
         try {
             var written = 0L
+            val sent = if (verifies()) MessageDigest.getInstance("SHA-256") else null
             val file = resolver.openFileDescriptor(uri, "w") ?: throw IOException("Cannot write the file")
             file.use {
                 FileOutputStream(file.fileDescriptor).use { output ->
                     download { bytes ->
                         withContext(Dispatchers.IO) { output.write(bytes) }
                         written += bytes.size
+                        sent?.update(bytes)
                     }
                     if (written != size) throw IOException("$written of $size bytes arrived")
                     // It really lies on the phone before it counts as imported. Otherwise an empty battery could leave an empty file.
@@ -95,6 +98,8 @@ class PhotoStore(private val context: Context) {
                     }
                 }
             }
+            // Read back from the storage, which finds broken memory and what went wrong on the way there.
+            if (sent != null && !sent.digest().contentEquals(checksumOf(uri))) throw IOException("The file on the phone differs from what the camera sent")
             val published = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
             if (published != 1) throw IOException("Android did not publish the file")
             isSaved = true
@@ -127,6 +132,22 @@ class PhotoStore(private val context: Context) {
                 0
             }
         }
+    }
+
+    private fun checksumOf(uri: Uri): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val stream = resolver.openInputStream(uri) ?: throw IOException("Cannot read the file again")
+        stream.use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) digest.update(buffer, 0, input.read(buffer).takeIf { it >= 0 } ?: break)
+        }
+        return digest.digest()
+    }
+
+    /** Puts notes next to photos whose own format this app does not write to. */
+    suspend fun addNotes(name: String, text: String): Uri = withContext(Dispatchers.IO) {
+        val bytes = text.toByteArray()
+        create(HIDDEN.also { hideFolder() }, name, "application/rdf+xml", bytes.size.toLong()) { write -> write(bytes) }
     }
 
     /** Everything this installation imported, newest first. Needs no permission. */

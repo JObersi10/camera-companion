@@ -27,7 +27,9 @@ import io.github.jobersi10.cameracompanion.RemoteKeys
 import io.github.jobersi10.cameracompanion.Signal
 import io.github.jobersi10.cameracompanion.outlinesOf
 import io.github.jobersi10.cameracompanion.stepped
+import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.takes.MarkerKind
+import io.github.jobersi10.cameracompanion.core.warningsOf
 import io.github.jobersi10.cameracompanion.ShutterMode
 import io.github.jobersi10.cameracompanion.VECTOR_SIZE
 import io.github.jobersi10.cameracompanion.VolumeKeys
@@ -157,6 +159,7 @@ data class TrackingState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val client = repository.client
+    private val gimbal = repository.gimbal
     private val searchRequests = MutableStateFlow(0)
 
     val connection = client.state
@@ -322,8 +325,40 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private val recorder = repository.recorder
     val recordingSince = recorder.since
+    val recordsAlong = repository.preferences.recordsAlong.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setRecordsAlong(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setRecordsAlong(isOn) }
+    }
+    val recordsSound = repository.preferences.recordsSound.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setRecordsSound(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setRecordsSound(isOn) }
+    }
+
+    /** Set while the phone records only because the camera does. */
+    private var isAlong = false
+    private fun recordAlong(isRecording: Boolean) {
+        if (isRecording && recordsAlong.value && recorder.since.value == null) {
+            isAlong = true
+            setLiveRecording(true)
+        } else if (!isRecording && isAlong) {
+            isAlong = false
+            if (recorder.since.value != null) setLiveRecording(false)
+        }
+    }
+
+    /** What will soon end the shoot, the most urgent first. */
+    val warnings = combine(client.status, gimbal.report, gimbal.state) { status, report, state -> Triple(status, report.batteryPercent.takeIf { state == GimbalState.Ready }, null) }
+        .map { (status, gimbalPercent) ->
+            val mode = status.settings.firstOrNull { it.kind == SettingKind.ExposureMode }?.current?.symbol
+            warningsOf(status, isMovie = mode == OptionSymbol.Movie || mode == OptionSymbol.SlowMotion, gimbalPercent, repository.phonePercent, repository.isHot)
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val isCleanOutputOn = repository.preferences.isCleanOutputOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setCleanOutput(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setCleanOutput(isOn) }
+    }
     fun setLiveRecording(isOn: Boolean) {
-        if (isOn) return recorder.start()
+        if (isOn) return recorder.start(recordsSound.value)
         viewModelScope.launch {
             val isSaved = withContext(Dispatchers.IO) { recorder.stop() }
             messageQueue.send(if (isSaved) R.string.live_recording_saved else R.string.live_recording_failed)
@@ -577,7 +612,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { if (!block()) messageQueue.send(R.string.command_refused) }
     }
 
-    private val gimbal = repository.gimbal
     val gimbalState = gimbal.state
     val gimbalReport = gimbal.report
     private val tracker = SubjectTracker()
@@ -1390,7 +1424,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.overlay.load() }
         // The beeps come right after the recording and not into it.
         viewModelScope.launch {
-            client.status.map { it.isRecording }.distinctUntilChanged().drop(1).collect { isOn -> feedback.give(if (isOn) Signal.RecordStart else Signal.RecordStop, isQuiet = isOn) }
+            client.status.map { it.isRecording }.distinctUntilChanged().drop(1).collect { isOn -> feedback.give(if (isOn) Signal.RecordStart else Signal.RecordStop, isQuiet = isOn); recordAlong(isOn) }
         }
         viewModelScope.launch {
             // Somebody who is only hidden for a moment is not worth a beep.

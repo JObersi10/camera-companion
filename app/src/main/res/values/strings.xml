@@ -912,4 +912,104 @@
     <string name="edited_before">Original</string>
     <string name="edit_match">Match another photo</string>
     <string name="edit_match_failed">This photo cannot be read.</string>
+    <string name="notes">Edit details</string>
+    <string name="notes_title">Title or description</string>
+    <string name="notes_author">Author</string>
+    <string name="notes_copyright">Copyright</string>
+    <string name="notes_time">Taken at (2026-05-31 18:30:00)</string>
+    <string name="notes_remove_place">Remove the location</string>
+    <string name="notes_copy">Saves a copy with these details. The picture in it is exactly the same, and the original is not changed.</string>
+    <string name="notes_beside">This format keeps its details in a small XMP file beside it, which Lightroom and other editors read. Copy both to your computer together.</string>
+    <string name="notes_saved">Copy saved to your library</string>
+    <string name="notes_saved_beside">XMP file saved to Documents, Camera Companion</string>
+    <string name="warning_camera_hot">The camera is too hot and may switch off</string>
+    <string name="warning_camera_warm">The camera is getting hot</string>
+    <string name="warning_camera_empty">Camera battery almost empty</string>
+    <string name="warning_camera_low">Camera battery low</string>
+    <string name="warning_card_full">The memory card is full</string>
+    <string name="warning_card_almost">The memory card is almost full</string>
+    <string name="warning_gimbal_empty">Gimbal battery almost empty</string>
+    <string name="warning_gimbal_low">Gimbal battery low</string>
+    <string name="warning_phone_low">Phone battery low</string>
+    <string name="warning_phone_hot">The phone is hot and slows down</string>
+    <string name="record_along">Whenever the camera records</string>
+    <string name="record_sound">With sound</string>
+    <string name="record_along_body">A small copy of each recording, right on this phone. The camera sends no sound, so the phone records what its own microphone hears.</string>
+    <string name="clean_output">Clean picture for a monitor</string>
+    <string name="clean_output_body">If you connect a monitor or HDMI recorder to the phone, it shows only the camera’s picture, without buttons. On Samsung phones, choose screen mirroring instead of DeX.</string>
+    <string name="on">On</string>
+    <string name="verify_imports">Check every imported file</string>
+    <string name="verify_imports_body">Reads each file again after saving it, and compares its checksum with what the camera sent. Takes a little longer.</string>
+    <string name="sync">Synchronise</string>
+    <string name="sync_running">Listening…</string>
+    <string name="sync_done">Both videos show the same moment now</string>
+    <string name="sync_failed">Found nothing that both videos have in common</string>
+    <string name="guides">Step-by-step guides</string>
+    <string name="guides_body">How to connect cameras, gimbals, monitors and buttons</string>
+    <string name="guide_sony">Sony cameras</string>
+    <string-array name="guide_sony_steps">
+        <item>On the camera, open the menu and go to Network, then Bluetooth. Turn the Bluetooth function on.</item>
+        <item>In the same menu, choose Pairing. The camera now waits for a phone.</item>
+        <item>On the Remote page of this app, tap the camera when it appears.</item>
+        <item>Confirm the pairing on the phone and on the camera.</item>
+        <item>Android asks to join the camera’s Wi-Fi. Allow it. The live view starts by itself.</item>
+    </string-array>
+    <string name="guide_sony_note">It does not connect? Close Sony’s own app on every phone, because the camera serves one at a time. If your phone remembers a Wi-Fi network that begins with “DIRECT-”, forget it in the phone’s Wi-Fi settings.</string>
+    <string name="guide_gopro">GoPro</string>
+    <string-array name="guide_gopro_steps">
+        <item>Swipe down on the camera and open Preferences, then Connections.</item>
+        <item>Choose Connect device, then GoPro app. The camera now waits for a phone.</item>
+        <item>On the Remote page of this app, tap the camera when it appears, and confirm the pairing.</item>
+        <item>Allow Android to join the camera’s Wi-Fi.</item>
+    </string-array>
+    <string name="guide_gopro_note">Works with HERO5 and newer. If it is not found, turn Wireless Connections off and on in the same menu.</string>
+    <string name="guide_blackmagic">Blackmagic</string>
+    <string-array name="guide_blackmagic_steps">
+        <item>On the camera, open the Setup menu and turn Bluetooth on.</item>
+        <item>On the Remote page of this app, tap the camera when it appears.</item>
+        <item>The camera shows a number with six digits. Type it on the phone.</item>
+    </string-array>
+    <string name="guide_blackmagic_note">Settings and recording work without a picture, because these cameras do not send one over Bluetooth. Nobody has tried this with a real camera yet. Tell us how it goes.</string>
+    <string name="guide_dji">DJI gimbals</string>
+    <string-array name="guide_dji_steps">
+        <item>Balance the camera, unlock all axes and turn the gimbal on.</item>
+        <item>Close DJI’s own app on every phone, because the gimbal accepts one app at a time.</item>
+        <item>In this app, open Accessories, then DJI Ronin Gimbal, and tap Search.</item>
+        <item>Tap your gimbal. Next time it connects by itself.</item>
+    </string-array>
+    <string name="guide_dji_note">Tested with the RS 4 Mini. Others of the RS family should work. Start slowly and keep a hand on the camera.</string>
+    <string name="guide_follow">Being followed</string>
+    <string-array name="guide_follow_steps">
+        <item>Connect the camera and the gimbal.</item>
+        <item>Tap the gimbal button on the live view. It follows the nearest face.</item>
+        <item>To follow something else, turn on Follow the subject in the gimbal’s menu and tap it in the picture.</item>
+        <item>Turn on hand signs to do it from in front of the camera: a peace sign follows you, an open palm steers, a closed hand stops.</item>
+    </string-array>
+    <string name="guide_follow_note">Pick Smooth, Normal or Responsive in the gimbal’s menu. The picture from the camera arrives almost a second late, so very quick movements can still get away.</string>
+    <string name="guide_monitor">Monitor or HDMI recorder</string>
+    <string-array name="guide_monitor_steps">
+        <item>Connect the phone to the monitor with a USB-C to HDMI adapter.</item>
+        <item>On a Samsung phone, pull down the notifications and choose screen mirroring instead of DeX.</item>
+        <item>Open the live view. The monitor shows only the picture of the camera.</item>
+    </string-array>
+    <string name="guide_monitor_note">Turn it off under Monitor, if the other screen should show the whole app. The picture has the size of the live view, which is about 1000 pixels wide.</string>
+    <string name="guide_buttons">Controllers, pedals and key pads</string>
+    <string-array name="guide_buttons_steps">
+        <item>Pair the controller, pedal or key pad in the phone’s Bluetooth settings.</item>
+        <item>Open Settings, then Buttons, pedals and controllers.</item>
+        <item>Press a button on it, and choose what it does. There are three sets, and a button can switch between them.</item>
+    </string-array>
+    <string name="guide_buttons_note">Anything that works like a keyboard or a game controller will do. A Stream Deck speaks a language of its own and needs a computer.</string>
+    <string name="welcome_control">Your camera, in your hand</string>
+    <string name="welcome_control_body">See what it sees, focus with a tap, change its settings, and record. Works with Sony, GoPro and Blackmagic.</string>
+    <string name="welcome_follow">A gimbal that knows you</string>
+    <string name="welcome_follow_body">DJI’s RS gimbals keep your eyes in the picture. Show a peace sign, and it follows you.</string>
+    <string name="welcome_photos">Photos where you need them</string>
+    <string name="welcome_photos_body">Bring photos and videos over in full quality, find the sharpest of a burst, and edit RAW files on the phone.</string>
+    <string name="welcome_private">Nothing leaves your phone</string>
+    <string name="welcome_private_body">No account, no statistics, no cloud. The app asks for nearby devices, because that is how it finds your camera.</string>
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_start">Start</string>
+    <string name="welcome_page">Page %1$d of %2$d</string>
 </resources>

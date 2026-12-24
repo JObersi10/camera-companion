@@ -17,6 +17,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -25,10 +26,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
 import io.github.jobersi10.cameracompanion.ui.CompanionApp
+import io.github.jobersi10.cameracompanion.ui.CompanionTheme
+import io.github.jobersi10.cameracompanion.ui.WelcomeScreen
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
 import io.github.jobersi10.cameracompanion.ui.SetupViewModel
 import kotlin.math.abs
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -64,6 +68,13 @@ class MainActivity : ComponentActivity() {
                     .distinctUntilChanged().collect { setPictureInPictureParams(windowButtons.params()) }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                camera.isCleanOutputOn.collectLatest { isOn ->
+                    if (isOn) CleanOutput(this@MainActivity).run(camera.liveView.map { it.picture.asAndroidBitmap() to camera.tracking.value.turn.quarters })
+                }
+            }
+        }
         isSmallWindow = isInPictureInPictureMode
         setContent {
             val theme by library.theme.collectAsStateWithLifecycle()
@@ -72,6 +83,8 @@ class MainActivity : ComponentActivity() {
                 Theme.Light -> false
                 Theme.Dark -> true
             }
+            val needsWelcome by library.needsWelcome.collectAsStateWithLifecycle()
+            if (needsWelcome == true) return@setContent CompanionTheme(isDark) { WelcomeScreen(library::endWelcome) }
             CompanionApp(camera, import, library, setup, openedPhotos, isDark, isSmallWindow) {
                 openedPhotos = emptyList()
                 // Otherwise rotating the phone would open the same photo again.

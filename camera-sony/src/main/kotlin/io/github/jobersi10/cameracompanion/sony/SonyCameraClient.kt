@@ -226,10 +226,19 @@ class SonyCameraClient(
             coroutineScope {
                 val updates = launch {
                     var lens = ""
+                    var unnamed = opened.unnamed
+                    val changes = HashMap<Int, Int>()
+                    Log.i(TAG, "Numbers: ${unnamed.entries.joinToString(" ") { (code, value) -> "${code.toString(16)}=$value" }}")
                     opened.status.collect {
                         mutableStatus.value = it
                         if (opened.lens != lens) Log.i(TAG, "Lens: ${opened.lens}")
                         lens = opened.lens
+                        // Some count all the time, and would fill the log.
+                        val now = opened.unnamed
+                        val changed = now.filter { (code, value) -> unnamed[code] != value && (changes[code] ?: 0) < MOST_CHANGES }
+                        if (changed.isNotEmpty()) Log.i(TAG, "Changed: " + changed.entries.joinToString(" ") { (code, value) -> "${code.toString(16)}: ${unnamed[code]} to $value" })
+                        changed.keys.forEach { changes[it] = (changes[it] ?: 0) + 1 }
+                        unnamed = now
                     }
                 }
                 val cardUpdates = launch { opened.cardChanges.collect { mutableCardChanges.emit(Unit) } }
@@ -309,6 +318,7 @@ class SonyCameraClient(
 
     private companion object {
         const val TAG = "SonyCamera"
+        const val MOST_CHANGES = 12
         const val PTP_IP_PORT = 15740
         const val OPEN_ATTEMPTS = 4
 

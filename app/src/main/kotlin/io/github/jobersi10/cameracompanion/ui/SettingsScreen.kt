@@ -75,6 +75,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
     val connection by camera.connection.collectAsStateWithLifecycle()
     var isSupportOpen by rememberSaveable { mutableStateOf(false) }
     var areKeysOpen by rememberSaveable { mutableStateOf(false) }
+    var areGuidesOpen by rememberSaveable { mutableStateOf(false) }
+    if (areGuidesOpen) return GuidesScreen { areGuidesOpen = false }
     if (areKeysOpen) return KeysScreen(camera) { areKeysOpen = false }
     if (isSupportOpen) {
         val status by camera.status.collectAsStateWithLifecycle()
@@ -136,6 +138,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                 val areGrouped by viewModel.areBurstsGrouped.collectAsStateWithLifecycle()
                 SwitchRow(R.string.group_bursts, R.string.group_bursts_body, areGrouped, viewModel::setBurstsGrouped)
                 val areMomentsGrouped by viewModel.areMomentsGrouped.collectAsStateWithLifecycle()
+                val verifies by viewModel.verifiesImports.collectAsStateWithLifecycle()
+                SwitchRow(R.string.verify_imports, R.string.verify_imports_body, verifies, viewModel::setVerifiesImports)
                 SwitchRow(R.string.group_moments, R.string.group_moments_body, areMomentsGrouped, viewModel::setMomentsGrouped)
             }
             Group(R.string.settings_shutter) {
@@ -178,6 +182,7 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                 SwitchRow(R.string.feedback_vibration, R.string.feedback_vibration_body, vibration, camera::setVibration)
             }
             Group(R.string.settings_help) {
+                LinkRow(R.string.guides, R.string.guides_body) { areGuidesOpen = true }
                 LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }
                 LogRow(connection)
             }

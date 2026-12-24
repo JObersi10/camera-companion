@@ -2,6 +2,9 @@ package io.github.jobersi10.cameracompanion.ui
 
 import android.content.Intent
 import android.os.SystemClock
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.pm.PackageManager
+import android.Manifest
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,6 +115,7 @@ import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.GimbalState
+import io.github.jobersi10.cameracompanion.core.Warning
 import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
@@ -236,6 +240,20 @@ fun gimbalBattery(viewModel: CameraViewModel): Int? {
     val state by viewModel.gimbalState.collectAsStateWithLifecycle()
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
     return report.batteryPercent.takeIf { state == GimbalState.Ready }
+}
+
+private val Warning.text get() = when (this) {
+    Warning.CameraTooHot -> R.string.warning_camera_hot
+    Warning.CameraWarm -> R.string.warning_camera_warm
+    Warning.CameraBatteryEmpty -> R.string.warning_camera_empty
+    Warning.CameraBatteryLow -> R.string.warning_camera_low
+    Warning.CardFull -> R.string.warning_card_full
+    Warning.CardAlmostFull -> R.string.warning_card_almost
+    Warning.NoCard -> R.string.no_card
+    Warning.GimbalBatteryEmpty -> R.string.warning_gimbal_empty
+    Warning.GimbalBatteryLow -> R.string.warning_gimbal_low
+    Warning.PhoneBatteryLow -> R.string.warning_phone_low
+    Warning.PhoneTooHot -> R.string.warning_phone_hot
 }
 
 private val HeatOrange = Color(0xffffa726)
@@ -473,6 +491,18 @@ fun LiveView(
             phoneSince?.let { RecordingTime(stringResource(R.string.live_recording_short), secondsSince(it)) }
             if (status.isRecording) RecordingTime(null, status.recordingSeconds ?: cameraSince?.let { secondsSince(it) } ?: 0)
             GimbalNotice(viewModel, tracking, Modifier)
+            val warnings by viewModel.warnings.collectAsStateWithLifecycle()
+            var dismissed by rememberSaveable { mutableStateOf(emptyList<String>()) }
+            // One at a time, and gone with a tap until something else comes up.
+            warnings.firstOrNull { it.name !in dismissed }?.let { warning ->
+                val colors = MaterialTheme.colorScheme
+                Text(
+                    stringResource(warning.text),
+                    Modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.close)) { dismissed = dismissed + warning.name }
+                        .background(if (warning.isUrgent) colors.errorContainer else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (warning.isUrgent) colors.onErrorContainer else HeatOrange, style = MaterialTheme.typography.labelMedium,
+                )
+            }
             val keySet by viewModel.shownKeySet.collectAsStateWithLifecycle()
             keySet?.let {
                 Text(
@@ -744,6 +774,23 @@ private fun MonitorSheet(viewModel: CameraViewModel, options: MonitorOptions, lu
             FilledTonalButton({ viewModel.setLiveRecording(phoneSince == null) }) {
                 Text(stringResource(if (phoneSince == null) R.string.live_recording_start else R.string.live_recording_stop))
             }
+            val along by viewModel.recordsAlong.collectAsStateWithLifecycle()
+            val withSound by viewModel.recordsSound.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            val askSound = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) viewModel.setRecordsSound(true) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(along, { viewModel.setRecordsAlong(!along) }, { Text(stringResource(R.string.record_along)) })
+                FilterChip(withSound, {
+                    if (withSound) viewModel.setRecordsSound(false)
+                    else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) viewModel.setRecordsSound(true)
+                    else askSound.launch(Manifest.permission.RECORD_AUDIO)
+                }, { Text(stringResource(R.string.record_sound)) })
+            }
+            Text(stringResource(R.string.record_along_body), style = MaterialTheme.typography.bodySmall)
+            val isCleanOn by viewModel.isCleanOutputOn.collectAsStateWithLifecycle()
+            Text(stringResource(R.string.clean_output), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.clean_output_body), style = MaterialTheme.typography.bodySmall)
+            FilterChip(isCleanOn, { viewModel.setCleanOutput(!isCleanOn) }, { Text(stringResource(if (isCleanOn) R.string.on else R.string.off)) })
             OverlayPicker(viewModel, options, onChange)
             Text(stringResource(R.string.monitor_smoothness), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

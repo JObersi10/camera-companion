@@ -96,6 +96,8 @@ import io.github.jobersi10.cameracompanion.video.readWaveform
 import io.github.jobersi10.cameracompanion.writeAs
 import java.io.File
 import java.io.IOException
+import io.github.jobersi10.cameracompanion.video.syncBySound
+import io.github.jobersi10.cameracompanion.video.syncByTimecode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -233,6 +235,7 @@ fun VideoPlayer(uri: Uri, name: String?, others: List<ViewerItem>, onClose: () -
     var lut by remember { mutableStateOf<String?>(null) }
     val table by produceState<ColorTable?>(null, lut) { value = lut?.let { repository.luts.table(it) } }
     var second by remember { mutableStateOf<ViewerItem?>(null) }
+    var isSyncing by remember { mutableStateOf(false) }
     var showsControls by remember { mutableStateOf(true) }
     var showsFacts by remember { mutableStateOf(false) }
     var showsTools by rememberSaveable { mutableStateOf(false) }
@@ -320,6 +323,18 @@ fun VideoPlayer(uri: Uri, name: String?, others: List<ViewerItem>, onClose: () -
                     Text(stringResource(R.string.video_compare), color = Color.White, style = MaterialTheme.typography.labelLarge)
                     if (second != null) {
                         FilterChip(true, { second = null }, { Text(stringResource(R.string.off)) })
+                        val other = second
+                        QuietButton({
+                            if (other != null) scope.launch {
+                                isSyncing = true
+                                val theirs = readVideoFacts(context, other.uri)
+                                val sync = facts?.let { mine -> theirs?.let { syncByTimecode(mine, it) } }
+                                    ?: waveform?.let { mine -> readWaveform(context, other.uri)?.let { heard -> withContext(Dispatchers.Default) { syncBySound(mine, heard) } } }
+                                if (sync != null) state.moveSecond(sync.shiftMillis - state.shift)
+                                Toast.makeText(context, if (sync == null) R.string.sync_failed else R.string.sync_done, Toast.LENGTH_LONG).show()
+                                isSyncing = false
+                            }
+                        }, enabled = !isSyncing) { Text(stringResource(if (isSyncing) R.string.sync_running else R.string.sync)) }
                         listOf(-500L, -40L, 40L, 500L).forEach { millis -> QuietButton({ state.moveSecond(millis) }) { Text("%+.2f s".format(millis / 1000f)) } }
                     } else others.take(20).forEach { other -> FilterChip(false, { second = other }, { Text(other.saved?.name ?: "…") }) }
                 }

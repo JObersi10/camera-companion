@@ -175,6 +175,42 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[REMOTE_KEYS] = keys.toJson().toString() }
     }
 
+    /** Whether the phone records the live view whenever the camera records, and whether with the sound around the phone. */
+    val recordsAlong: Flow<Boolean> = store.data.map { it[RECORDS_ALONG] == true }
+    suspend fun setRecordsAlong(isOn: Boolean) {
+        store.edit { it[RECORDS_ALONG] = isOn }
+    }
+    val recordsSound: Flow<Boolean> = store.data.map { it[RECORDS_SOUND] == true }
+    suspend fun setRecordsSound(isOn: Boolean) {
+        store.edit { it[RECORDS_SOUND] = isOn }
+    }
+
+    /** Whether imported files are read once more and compared with what the camera sent. */
+    val verifiesImports: Flow<Boolean> = store.data.map { it[VERIFIES_IMPORTS] == true }
+    suspend fun setVerifiesImports(isOn: Boolean) {
+        store.edit { it[VERIFIES_IMPORTS] = isOn }
+    }
+
+    val isCleanOutputOn: Flow<Boolean> = store.data.map { it[CLEAN_OUTPUT] != false }
+    suspend fun setCleanOutput(isOn: Boolean) {
+        store.edit { it[CLEAN_OUTPUT] = isOn }
+    }
+
+    /** Null until the welcome pages were seen. */
+    val isWelcomed: Flow<Boolean> = store.data.map { it[WELCOMED] == true }
+    suspend fun setWelcomed(isDone: Boolean) {
+        store.edit { it[WELCOMED] = isDone }
+    }
+
+    /** Who the user last named as author, and the note about their rights. */
+    val authorship: Flow<Pair<String, String>> = store.data.map { it[AUTHOR].orEmpty() to it[COPYRIGHT].orEmpty() }
+    suspend fun setAuthorship(author: String, copyright: String) {
+        store.edit {
+            it[AUTHOR] = author
+            it[COPYRIGHT] = copyright
+        }
+    }
+
     val isSoundOn: Flow<Boolean> = store.data.map { it[SOUND] != false }
     suspend fun setSound(isOn: Boolean) {
         store.edit { it[SOUND] = isOn }
@@ -393,6 +429,13 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val BACKGROUND_MODE = stringPreferencesKey("background_mode")
         val BACKGROUND_IMPORT = booleanPreferencesKey("background_import")
         val LAST_IMPORTED = stringSetPreferencesKey("last_imported")
+        val RECORDS_ALONG = booleanPreferencesKey("records_along")
+        val RECORDS_SOUND = booleanPreferencesKey("records_sound")
+        val VERIFIES_IMPORTS = booleanPreferencesKey("verifies_imports")
+        val CLEAN_OUTPUT = booleanPreferencesKey("clean_output")
+        val WELCOMED = booleanPreferencesKey("welcomed")
+        val AUTHOR = stringPreferencesKey("author")
+        val COPYRIGHT = stringPreferencesKey("copyright")
         val REMOTE_KEYS = stringPreferencesKey("remote_keys")
         val SOUND = booleanPreferencesKey("sound")
         val VIBRATION = booleanPreferencesKey("vibration")

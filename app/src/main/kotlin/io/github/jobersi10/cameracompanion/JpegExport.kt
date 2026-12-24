@@ -7,7 +7,10 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import io.github.jobersi10.cameracompanion.media.DeepDecoder
 import io.github.jobersi10.cameracompanion.media.PhotoDecoder
+import io.github.jobersi10.cameracompanion.media.PhotoNotes
 import io.github.jobersi10.cameracompanion.media.copyPhotoDetails
+import io.github.jobersi10.cameracompanion.media.toXmp
+import io.github.jobersi10.cameracompanion.media.writePhotoNotes
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -77,6 +80,34 @@ private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: 
 suspend fun exportCopy(context: Context, photo: Uri, name: String?, edits: PhotoEdits = PhotoEdits(), options: ExportOptions = ExportOptions()): Uri? =
     writeCopy(context, photo, baseName(name), edits, options)
         ?.let { FileProvider.getUriForFile(context, "${context.packageName}.shared", it) }
+
+/**
+ * Keeps [notes] about a photo, whose own file is never changed. JPEG, PNG and WebP get a copy with the very same picture. Others
+ * get a small file with the notes that belongs next to them. Returns false if neither worked.
+ */
+suspend fun savePhotoNotes(context: Context, photo: Uri, name: String?, type: String, notes: PhotoNotes): Boolean = withContext(Dispatchers.IO) {
+    val base = baseName(name)
+    val ending = mapOf("image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp")[type]
+    val folder = freshSharedFolder(context)
+    try {
+        if (ending == null) PhotoStore(context).addNotes("$base.xmp", notes.toXmp())
+        else {
+            val copy = File(folder, "$base-notes.$ending")
+            (context.contentResolver.openInputStream(photo) ?: throw IOException("Cannot read the photo")).use { input -> copy.outputStream().use { input.copyTo(it) } }
+            writePhotoNotes(copy, notes)
+            PhotoStore(context).add(copy, type)
+        }
+        true
+    } catch (error: IOException) {
+        Log.w(TAG, "Notes not saved", error)
+        false
+    } catch (error: SecurityException) {
+        Log.w(TAG, "Notes not saved", error)
+        false
+    } finally {
+        folder.deleteRecursively()
+    }
+}
 
 private const val TAG = "JpegExport"
 

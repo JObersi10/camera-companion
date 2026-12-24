@@ -1,16 +1,22 @@
 package io.github.jobersi10.cameracompanion
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.media.AudioFormat
+import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaRecorder
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -19,6 +25,7 @@ import android.provider.MediaStore.MediaColumns
 import android.util.Log
 import android.view.Surface
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.concurrent.thread
@@ -28,7 +35,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Records the live view as a video on the phone, for looking at a take when the camera's own recording is not
- * at hand. It has the live view's size, and no sound because the camera sends none.
+ * at hand. It has the live view's size. The camera sends no sound, so it can take what the phone hears instead.
  */
 class LiveRecorder(private val context: Context) {
     private val mutableSince = MutableStateFlow<Long?>(null)
@@ -37,10 +44,12 @@ class LiveRecorder(private val context: Context) {
     val since = mutableSince.asStateFlow()
     private var video: Video? = null
     private var isWanted = false
+    private var hasSound = false
 
     @Synchronized
-    fun start() {
+    fun start(withSound: Boolean = false) {
         isWanted = true
+        hasSound = withSound && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         mutableSince.value = SystemClock.elapsedRealtime()
     }
 
@@ -61,7 +70,7 @@ class LiveRecorder(private val context: Context) {
         try {
             val isSideways = quarters % 2 != 0
             val target = video ?: Video(
-                context, if (isSideways) picture.height else picture.width, if (isSideways) picture.width else picture.height,
+                context, if (isSideways) picture.height else picture.width, if (isSideways) picture.width else picture.height, hasSound,
             ).also { video = it }
             target.draw(picture, quarters)
         } catch (error: IOException) {
@@ -78,7 +87,7 @@ class LiveRecorder(private val context: Context) {
         stop()
     }
 
-    private class Video(private val context: Context, width: Int, height: Int) {
+    private class Video(private val context: Context, width: Int, height: Int, withSound: Boolean) {
         // Video encoders want even sizes, and most prefer whole blocks of 16.
         private val width = (width + 8) / 16 * 16
         private val height = (height + 8) / 16 * 16
@@ -91,6 +100,37 @@ class LiveRecorder(private val context: Context) {
 
         @Volatile
         private var frames = 0
+
+        /** The file may only begin once it is known what goes into it. */
+        private val tracks = Any()
+        private val sound: Sound?
+        private val wanted: Int
+        private var ready = 0
+        private var isOpen = false
+        private var firstPicture = -1L
+
+        private fun addTrack(format: MediaFormat): Int = synchronized(tracks) {
+            val track = muxer.addTrack(format)
+            if (++ready == wanted) {
+                muxer.start()
+                isOpen = true
+            }
+            track
+        }
+
+        /** Nothing is written before all parts are there. A fraction of a second is lost, but picture and sound stay together. */
+        private fun write(track: Int, data: ByteBuffer, info: MediaCodec.BufferInfo, isPicture: Boolean): Boolean = synchronized(tracks) {
+            if (!isOpen) return false
+            // The picture gives the beginning, and has to begin with a whole one.
+            if (firstPicture < 0) {
+                if (!isPicture || info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) return false
+                firstPicture = info.presentationTimeUs
+            }
+            info.presentationTimeUs -= firstPicture
+            if (info.presentationTimeUs < 0) return false
+            muxer.writeSampleData(track, data, info)
+            true
+        }
 
         init {
             val name = "Live view " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")) + ".mp4"
@@ -114,6 +154,9 @@ class LiveRecorder(private val context: Context) {
             )
             surface = encoder.createInputSurface()
             encoder.start()
+            sound = if (withSound) Sound.create(::addTrack) { track, data, info -> write(track, data, info, isPicture = false) } else null
+            wanted = if (sound == null) 1 else 2
+            sound?.start()
             writer = thread(name = "live view recording") { write() }
         }
 
@@ -144,23 +187,17 @@ class LiveRecorder(private val context: Context) {
         private fun write() {
             val info = MediaCodec.BufferInfo()
             var track = -1
-            var first = -1L
             while (true) {
                 val index = encoder.dequeueOutputBuffer(info, 100_000)
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    track = muxer.addTrack(encoder.outputFormat)
-                    muxer.start()
+                    track = addTrack(encoder.outputFormat)
                 } else if (index >= 0) {
                     val data = encoder.getOutputBuffer(index)
                     val isSetup = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                    if (data != null && info.size > 0 && !isSetup && track >= 0) {
-                        if (first < 0) first = info.presentationTimeUs
-                        info.presentationTimeUs -= first
-                        muxer.writeSampleData(track, data, info)
-                        frames++
-                    }
+                    val isEnd = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                    if (data != null && info.size > 0 && !isSetup && track >= 0 && write(track, data, info, isPicture = true)) frames++
                     encoder.releaseOutputBuffer(index, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                    if (isEnd) return
                 }
             }
         }
@@ -168,6 +205,7 @@ class LiveRecorder(private val context: Context) {
         fun finish(): Boolean {
             var isSaved = false
             try {
+                sound?.finish()
                 encoder.signalEndOfInputStream()
                 writer.join(5_000)
                 if (frames > 0) {
@@ -188,6 +226,93 @@ class LiveRecorder(private val context: Context) {
                 context.contentResolver.delete(uri, null, null)
             }
             return isSaved
+        }
+    }
+
+    /** What the phone hears. Its times are by the same clock as those of the pictures. */
+    private class Sound private constructor(
+        private val microphone: AudioRecord, private val encoder: MediaCodec, private val addTrack: (MediaFormat) -> Int, private val write: (Int, ByteBuffer, MediaCodec.BufferInfo) -> Unit,
+    ) {
+        @Volatile
+        private var isRunning = true
+        private lateinit var worker: Thread
+
+        fun start() {
+            microphone.startRecording()
+            encoder.start()
+            worker = thread(name = "live view sound") {
+                try {
+                    run()
+                } catch (error: IllegalStateException) {
+                    Log.w(TAG, "The sound ended early", error)
+                }
+            }
+        }
+
+        private fun run() {
+            val info = MediaCodec.BufferInfo()
+            var track = -1
+            var hasEnded = false
+            while (true) {
+                if (!hasEnded) encoder.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { index ->
+                    val buffer = encoder.getInputBuffer(index)!!
+                    val count = microphone.read(buffer, minOf(buffer.capacity(), CHUNK)).coerceAtLeast(0)
+                    val time = System.nanoTime() / 1000 - count / 2 * 1_000_000L / RATE
+                    hasEnded = !isRunning
+                    encoder.queueInputBuffer(index, 0, count, time, if (hasEnded) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                }
+                while (true) {
+                    val index = encoder.dequeueOutputBuffer(info, 0)
+                    if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) track = addTrack(encoder.outputFormat)
+                    if (index < 0) break
+                    val isEnd = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                    if (track >= 0 && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) write(track, encoder.getOutputBuffer(index)!!, info)
+                    encoder.releaseOutputBuffer(index, false)
+                    if (isEnd) return
+                }
+            }
+        }
+
+        fun finish() {
+            isRunning = false
+            worker.join(2_000)
+            try {
+                microphone.stop()
+                encoder.stop()
+            } catch (error: IllegalStateException) {
+                Log.i(TAG, "The sound was over already: ${error.message}")
+            }
+            microphone.release()
+            encoder.release()
+        }
+
+        companion object {
+            private const val RATE = 48_000
+            private const val CHUNK = 4_096
+
+            /** Null if the microphone is not free. Then the pictures are recorded alone. */
+            @SuppressLint("MissingPermission")
+            fun create(addTrack: (MediaFormat) -> Int, write: (Int, ByteBuffer, MediaCodec.BufferInfo) -> Unit): Sound? = try {
+                val size = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                val microphone = AudioRecord(MediaRecorder.AudioSource.CAMCORDER, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size, CHUNK) * 4)
+                if (microphone.state != AudioRecord.STATE_INITIALIZED) null.also { microphone.release() }
+                else {
+                    val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+                    encoder.configure(
+                        MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1).apply {
+                            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                            setInteger(MediaFormat.KEY_BIT_RATE, 160_000)
+                            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK * 2)
+                        },
+                        null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
+                    )
+                    Sound(microphone, encoder, addTrack, write)
+                }
+            } catch (error: IOException) {
+                null.also { Log.w(TAG, "No sound", error) }
+            } catch (error: RuntimeException) {
+                null.also { Log.w(TAG, "No sound", error) }
+            }
         }
     }
 

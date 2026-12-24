@@ -96,6 +96,10 @@ private object EventCode {
     const val NAMES_CHANGED = 0xc20f
 }
 
+private val NAMED = SettingKind.entries.mapNotNullTo(HashSet()) { it.property } + Property.ABOUT_LENS + listOf(
+    Property.FOCUS_INDICATION, Property.RECORDING_SECONDS, Property.PHOTOS_LEFT, Property.VIDEO_SECONDS_LEFT, Property.CARD_UPDATE_TIME, Property.HEAT, Property.BATTERY_PERCENT, Property.RECORDING_STATE,
+)
+
 /** An initialised Sony remote-shooting session on top of [connection]. */
 internal class SonySession private constructor(
     private val connection: PtpIpConnection,
@@ -153,6 +157,12 @@ internal class SonySession private constructor(
 
     /** What the camera says about its lens and the zoom, for finding out which models tell the focal length. */
     val lens get() = Property.ABOUT_LENS.mapNotNull { code -> properties[code]?.number?.let { "${code.toString(16)}=$it" } }.joinToString(" ")
+
+    /**
+     * Numbers whose meaning nobody knows yet, for the log on the phone. What changes at the very moment the camera shows a
+     * warning tells which one it is. Only small ones, because nothing that says something about a person is that short.
+     */
+    val unnamed: Map<Int, Long> get() = properties.filterKeys { it !in NAMED }.mapNotNull { (code, property) -> property.number?.takeIf { it in 0..0xffff }?.let { code to it } }.toMap()
 
     private fun supportsControl(code: Int) = Operation.CONTROL_DEVICE in operations && code in extended.controls
     private fun supportsProperty(code: Int) = Operation.GET_ALL_PROPERTIES in operations && code in extended.properties

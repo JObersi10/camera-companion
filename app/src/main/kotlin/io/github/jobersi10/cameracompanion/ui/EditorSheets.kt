@@ -81,7 +81,7 @@ fun ExportChoices(options: ExportOptions, onChange: (ExportOptions) -> Unit) {
 }
 
 @Composable
-private fun Toggle(title: Int, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
+internal fun Toggle(title: Int, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(enabled) { onChange(!isOn) }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(isOn, null, enabled = enabled)

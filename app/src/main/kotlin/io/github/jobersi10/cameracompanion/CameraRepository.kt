@@ -1,5 +1,6 @@
 package io.github.jobersi10.cameracompanion
 
+import android.os.BatteryManager
 import android.os.PowerManager
 import android.content.Context
 import android.content.Intent
@@ -114,7 +115,7 @@ class CameraRepository(
     fun createPartFinder(): PartFinder = MaskFinder(context)
     val overlay = OverlayStore(context)
     val recorder = LiveRecorder(context)
-    val photos = PhotoStore(context)
+    val photos = PhotoStore(context) { preferences.verifiesImports.first() }
     val unfinished = UnfinishedImport(context)
     val importer = Importer(
         scope, photos::save, preferences.importSize, { bytes, size -> PhotoDecoder.decode(bytes, size) },
@@ -158,6 +159,8 @@ class CameraRepository(
     fun createHandFinder(): (Bitmap) -> List<Hand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
     fun createBodyFinder() = BodyFinder(context)
     fun createCloseFaceFinder() = CloseFaceFinder(context)
+
+    val phonePercent get() = context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 1..100 }
 
     /** Android slows everything down soon, so the app should do less before that. */
     val isHot get() = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let { it.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE } == true

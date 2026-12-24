@@ -82,6 +82,7 @@ import io.github.jobersi10.cameracompanion.core.WifiBand
 import io.github.jobersi10.cameracompanion.core.WifiBands
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
 import io.github.jobersi10.cameracompanion.ui.CompanionApp
+import io.github.jobersi10.cameracompanion.ui.WelcomeScreen
 import io.github.jobersi10.cameracompanion.ui.CompanionTheme
 import io.github.jobersi10.cameracompanion.ui.ImportViewModel
 import io.github.jobersi10.cameracompanion.ui.LibraryViewModel
@@ -206,6 +207,34 @@ class ScreensTest {
         compose.onNodeWithText("Peaking on or off").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.waitForIdle(); runBlocking { repository.preferences.remoteKeys.first() }.let { it.current == 1 && RemoteAction.Peaking in it.keys.values } }
         finish { repository.preferences.setRemoteKeys(RemoteKeys.usual) }
+    }
+
+    @Test
+    fun `the welcome can be read page by page, and the guides open one at a time`() {
+        var isDone = false
+        compose.setContent { CompanionTheme { WelcomeScreen { isDone = true } } }
+        save("welcome")
+        repeat(3) {
+            compose.onNodeWithText("Next").performClick()
+            compose.waitForIdle()
+        }
+        waitFor("Nothing leaves your phone")
+        compose.onNodeWithText("Start").performClick()
+        compose.waitUntil(5_000) { isDone }
+    }
+
+    @Test
+    fun `guides explain how to connect`() {
+        show()
+        openTab("Settings")
+        compose.onNodeWithText("Step-by-step guides").performScrollTo().performClick()
+        waitFor("Sony cameras")
+        compose.onNodeWithText("Sony cameras").performClick()
+        waitFor("choose Pairing")
+        save("guides")
+        compose.onNodeWithText("DJI gimbals").performScrollTo().performClick()
+        waitFor("tap Search")
+        compose.onNodeWithText("choose Pairing", substring = true).assertDoesNotExist()
     }
 
     @Test

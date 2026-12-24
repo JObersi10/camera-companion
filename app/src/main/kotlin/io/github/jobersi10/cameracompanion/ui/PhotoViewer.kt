@@ -369,6 +369,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
     val scope = rememberCoroutineScope()
     var isMenuOpen by remember { mutableStateOf(false) }
     var isWorking by remember { mutableStateOf(false) }
+    var areNotesOpen by remember { mutableStateOf(false) }
     val type = remember(item) { item.saved?.mimeType ?: context.contentResolver.getType(item.uri) ?: "application/octet-stream" }
     val name = item.saved?.name ?: "photo"
     // Samsung's editor cannot be opened directly, but its gallery can, one tap away from it.
@@ -406,6 +407,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
     val originalPicker = rememberLauncherForActivityResult(CreateDocument(type)) { target ->
         if (target != null) save(R.string.saved_there) { saveOriginalTo(context, item.uri, target) }
     }
+    if (areNotesOpen) NotesSheet(item.uri, item.saved?.name, type) { areNotesOpen = false }
     Box {
         IconButton({ isMenuOpen = true }, enabled = !isWorking) {
             if (isWorking) CircularProgressIndicator(Modifier.size(24.dp)) else Icon(Icons.Default.MoreVert, stringResource(R.string.view_more), tint = Color.White)
@@ -415,6 +417,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
             fun entry(title: Int, action: () -> Unit) = DropdownMenuItem({ Text(stringResource(title)) }, { isMenuOpen = false; action() })
             if (!item.isVideo) entry(if (isInspecting) R.string.inspect_end else R.string.inspect, onInspect)
             onCompare?.let { entry(R.string.compare, it) }
+            if (!item.isVideo) entry(R.string.notes) { areNotesOpen = true }
             onReject?.let { entry(if (isRejected) R.string.reject_undo else R.string.reject, it) }
             HorizontalDivider()
             if (!item.isVideo && !(item.saved != null && type == "image/jpeg")) entry(R.string.save_jpeg) { save(R.string.saved_gallery) { saveJpegCopy(context, item.uri, item.saved?.name) } }
