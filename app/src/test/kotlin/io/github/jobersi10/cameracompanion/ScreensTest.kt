@@ -851,10 +851,19 @@ class ScreensTest {
         Thread.sleep(300)
         compose.waitForIdle()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(25))
+        finish { repository.preferences.setFalseSender(device.id) }
         repository.background.onWantsToSend(device.id, wantsToSend = true)
         waitFor(question)
         repository.background.onWantsToSend(device.id, wantsToSend = false)
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(question)).fetchSemanticsNodes().isEmpty() }
+        // A camera that had nothing to send the last time is not believed, also not after the app was started anew.
+        finish { repository.preferences.setFalseSender(device.id) }
+        val restarted = CameraRepository(ApplicationProvider.getApplicationContext<CompanionApplication>(), client, gimbal, setup, hands)
+        restarted.background.onWantsToSend(device.id, wantsToSend = true)
+        Thread.sleep(500)
+        compose.waitForIdle()
+        assertEquals(null, restarted.background.sending.value)
+        finish { repository.preferences.setFalseSender(null) }
     }
 
     @Test

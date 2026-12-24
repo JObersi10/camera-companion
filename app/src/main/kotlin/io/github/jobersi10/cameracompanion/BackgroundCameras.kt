@@ -67,7 +67,18 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
         }
         scope.launch { repository.client.state.collect { if (!it.isOver) hideQuestion() } }
         // They came, so the next ones are worth a question again.
-        scope.launch { repository.client.status.map { it.hasChosenPhotos }.distinctUntilChanged().collect { if (it) asked = null } }
+        scope.launch { repository.client.status.map { it.hasChosenPhotos }.distinctUntilChanged().collect { if (it) forgetQuestion() } }
+        // After an ended transfer, a camera can go on saying that it wants to send, also when there is nothing left.
+        scope.launch {
+            repository.client.state.map { (it as? ConnectionState.Connected)?.device?.id }.distinctUntilChanged().collectLatest { id ->
+                if (id == null || asked != id) return@collectLatest
+                delay(CHOSEN_KNOWN_MILLIS)
+                if (repository.client.status.value.run { !hasChosenPhotos && chosenRound == 0 }) {
+                    Log.i(TAG, "The camera wanted to send, but there was nothing")
+                    preferences.setFalseSender(id)
+                }
+            }
+        }
         scope.launch {
             sending.collectLatest {
                 delay(CameraNotifier.SENDING_MILLIS)
@@ -136,9 +147,9 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
                     return@launch hideQuestion()
                 }
                 // What it says flickers, and it goes on saying so after every connection. Asking once is enough.
-                if (stoppedWanting.let { it != null && now - it > REALLY_STOPPED_MILLIS }) asked = null
+                if (stoppedWanting.let { it != null && now - it > REALLY_STOPPED_MILLIS }) forgetQuestion()
                 stoppedWanting = null
-                if (camera == null || !repository.client.state.value.isOver || asked == id) return@launch
+                if (camera == null || !repository.client.state.value.isOver || asked == id || preferences.falseSender.first() == id) return@launch
                 asked = id
                 Log.i(TAG, "The camera wants to send photos")
                 notifier.wantsToSend(camera, isQuiet = isVisible?.value == true)
@@ -152,6 +163,11 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
     /** The camera that was asked about, and when it stopped wanting to send. */
     private var asked: String? = null
     private var stoppedWanting: Long? = null
+
+    private suspend fun forgetQuestion() {
+        asked = null
+        preferences.setFalseSender(null)
+    }
 
     private fun hideQuestion() {
         mutableSending.value = null
@@ -215,6 +231,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
     companion object {
         private const val TAG = "BackgroundCameras"
         /** Shorter than that, only its message was missed. */
+        private const val CHOSEN_KNOWN_MILLIS = 5_000L
         private const val REALLY_STOPPED_MILLIS = 20_000L
         const val IDLE_MINUTES = 30
 

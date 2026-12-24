@@ -223,6 +223,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     val isClockSyncOn: Flow<Boolean> = store.data.map { it[CLOCK_SYNC] == true }
 
+    /** The camera that said it wants to send photos, although there were none. */
+    val falseSender: Flow<String?> = store.data.map { it[FALSE_SENDER] }
+    suspend fun setFalseSender(id: String?) {
+        store.edit { if (id == null) it.remove(FALSE_SENDER) else it[FALSE_SENDER] = id }
+    }
+
     /** Whether the camera is switched to 5 GHz before its Wi-Fi starts. */
     val isFastWifiPreferred: Flow<Boolean> = store.data.map { it[FAST_WIFI] == true }
     suspend fun setFastWifiPreferred(isOn: Boolean) {
@@ -317,6 +323,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")
         val IMPORT_SIZE = stringPreferencesKey("import_size")
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
+        val FALSE_SENDER = stringPreferencesKey("false_sender")
         val FAST_WIFI = booleanPreferencesKey("fast_wifi")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
