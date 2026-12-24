@@ -15,6 +15,7 @@ class CompanionApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Diary(this).begin()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
 

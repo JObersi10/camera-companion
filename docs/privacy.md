@@ -19,6 +19,8 @@ Sony's server sees the internet address it comes from. GoPro and other cameras a
 - Your edits, presets, ratings and take logs, in the app's own storage. Deleting the app deletes them.
 - The Wi-Fi names and passwords of your cameras, also in the app's own storage, which other apps cannot read.
 - Everything the neural networks look at. They run on the phone.
+- A diary of what the app did in the last hours, such as when it lost whoever it followed. It lies in the app's own folder, holds no names, places or
+  pictures, and is only for finding mistakes. It goes when the app is removed.
 
 When you share or export a photo, you choose whether its location goes along.
 
