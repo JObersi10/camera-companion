@@ -17,6 +17,7 @@ noticed when a version gets worse.
 | **Waiting for a camera** | The Bluetooth chip looks for it by itself while the app sleeps ([how](protocols/sony-bluetooth.md)) |
 | **Location** | Only while a camera is connected. Every 20 s while walking, every 5 s while driving. Off after two minutes in one place, until a motion sensor notices that the phone moves |
 | **Live view** | The most expensive part, because of Wi-Fi and the screen. It stops when the app is left, unless the settings say otherwise |
+| **Hand signs** | Looks for hands about three times a second, now also while somebody is followed. 🔄 Not measured since then |
 | **Following without a picture** | Keeps the processor and Wi-Fi awake. Only runs while a gimbal follows somebody or the phone records |
 
 ## How to measure

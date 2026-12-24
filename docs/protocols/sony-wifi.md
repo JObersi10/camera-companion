@@ -132,3 +132,10 @@ Upload a `.cube` file with `0x921A` and store it with `0x921B`. Event `0xC214` t
 - For some cameras Sony's app reads login details from Bluetooth `CC17` and sends everything through
   SSH. The α6700 did not need it. If a camera refuses port 15740, look there first.
 - Deleting would be `0x100B`, but the α6700 does not list it.
+
+## Things that end a connection
+
+- An α6700 switches its Wi-Fi off about 2.5 seconds after the phone replaced its connection while a session was open, also when a new session
+  was opened at once. ✅ This happens when Android remembers the camera's Wi-Fi: it joins by itself, and then puts the connection an app asked
+  for in its place. So open nothing before that one is there.
+- The camera shows either its live view or the contents of its card. A request for the card waits until the live view has ended. ✅

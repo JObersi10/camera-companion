@@ -45,7 +45,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Gimbal
 
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
-- 🔄 Hand signs: a palm steers the gimbal, a peace sign starts following
+- 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
+- 🔄 Following somebody who is so close that only the face is left
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - 🔄 Following with a neural network, as an experiment to choose
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and hardly late. Only an idea

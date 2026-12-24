@@ -46,7 +46,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - Volume buttons, headsets and game controllers as the shutter
 
 ### 🎯 Follow
-- **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up your palm to steer, make a peace sign to be followed
+- **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
 - Saved positions, sleep and wake, motor calibration
 
 ### 🎬 Log takes

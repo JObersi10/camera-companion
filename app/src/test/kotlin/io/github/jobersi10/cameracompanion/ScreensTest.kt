@@ -889,23 +889,20 @@ class ScreensTest {
         Thread.sleep(300)
         compose.waitForIdle()
         compose.onNodeWithText(question).assertDoesNotExist()
-        // It stopped waiting, and photos were chosen once more.
+        // Nor when it stops and begins again, or after the app was started anew. It was answered.
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(90))
         repository.background.onWantsToSend(device.id, wantsToSend = false)
-        Thread.sleep(300)
-        compose.waitForIdle()
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(25))
-        finish { repository.preferences.setFalseSender(device.id) }
-        repository.background.onWantsToSend(device.id, wantsToSend = true)
-        waitFor(question)
-        repository.background.onWantsToSend(device.id, wantsToSend = false)
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText(question)).fetchSemanticsNodes().isEmpty() }
-        // A camera that had nothing to send the last time is not believed, also not after the app was started anew.
-        finish { repository.preferences.setFalseSender(device.id) }
         val restarted = CameraRepository(ApplicationProvider.getApplicationContext<CompanionApplication>(), client, gimbal, setup, hands)
-        restarted.background.onWantsToSend(device.id, wantsToSend = true)
+        listOf(repository, restarted).forEach { it.background.onWantsToSend(device.id, wantsToSend = true) }
         Thread.sleep(500)
         compose.waitForIdle()
-        assertEquals(null, restarted.background.sending.value)
+        assertEquals(listOf(null, null), listOf(repository, restarted).map { it.background.sending.value })
+        // Photos really came once, so the next time it is believed.
+        client.status.value = client.status.value.copy(hasChosenPhotos = true)
+        compose.waitUntil(10_000) { compose.waitForIdle(); finish { repository.preferences.falseSender.first() } == null }
+        client.status.value = client.status.value.copy(hasChosenPhotos = false)
+        repository.background.onWantsToSend(device.id, wantsToSend = true)
+        waitFor(question)
         finish { repository.preferences.setFalseSender(null) }
     }
 

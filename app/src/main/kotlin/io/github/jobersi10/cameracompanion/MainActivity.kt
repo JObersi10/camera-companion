@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
         val id = intent.getStringExtra(CameraNotifier.EXTRA_CONNECT) ?: return
         val cameras = (application as CompanionApplication).cameras
         // The notification was the answer already, so the app does not ask again.
-        cameras.background.answerSending(isWanted = false)
+        cameras.background.answerSending(isWanted = null)
         lifecycleScope.launch { cameras.connectKnown(id) }
     }
 
