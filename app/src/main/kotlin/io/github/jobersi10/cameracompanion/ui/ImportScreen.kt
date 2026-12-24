@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jobersi10.cameracompanion.ImportState
 import io.github.jobersi10.cameracompanion.R
@@ -83,6 +84,10 @@ import java.time.format.FormatStyle
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
+    LifecycleStartEffect(viewModel) {
+        viewModel.setOpen(true)
+        onStopOrDispose { viewModel.setOpen(false) }
+    }
     val card by viewModel.card.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()

@@ -52,6 +52,11 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     val size = repository.preferences.importSize.stateIn(viewModelScope, SharingStarted.Eagerly, ImportSize.Full)
 
+    /** Live view, and with it following, waits while the page is open. */
+    fun setOpen(isOpen: Boolean) {
+        repository.isCardOpen.value = isOpen
+    }
+
     val card = combine(
         client.state.map { (it as? ConnectionState.Connected)?.capabilities?.canImport },
         client.status.map { it.isCardReady },

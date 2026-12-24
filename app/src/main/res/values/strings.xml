@@ -811,6 +811,9 @@
     <string name="leave_running">Live view and following go on</string>
     <string name="leave_stop_now">Stop following</string>
     <string name="follow_stop">Stop following</string>
+    <string name="follow_start">Follow the nearest face</string>
+    <string name="follow_stopped">Stopped following.</string>
+    <string name="follow_stopped_signs">Stopped following. Hand signs wait until you turn it on again.</string>
     <string name="gimbal_pair_hint">Tap to connect it, also without a camera</string>
     <string name="hand_no_face">A peace sign, but no face. Look at the camera, a bit closer.</string>
     <string name="follow_centred">Stopped following, because the gimbal was centred</string>

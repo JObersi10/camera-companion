@@ -17,7 +17,7 @@ class HandSignsTest {
 
     @Test
     fun `whoever holds up a hand for a moment is chosen once`() {
-        assertEquals(listOf(null, null, wish, null, null, null), hold(listOf(hand), listOf(friend, me), 1_000, 6))
+        assertEquals(listOf(null, null, null, wish, null, null), hold(listOf(hand), listOf(friend, me), 1_000, 6))
     }
 
     @Test
@@ -46,14 +46,16 @@ class HandSignsTest {
     @Test
     fun `a palm steers after a second, and a peace sign right after it asks to be followed`() {
         assertEquals(listOf(null, null, null, null, HandSigns.Wish.Steer(palm), null), hold(listOf(palm), listOf(me), 1_000, 6))
-        assertEquals(listOf(null, null, wish, null), hold(listOf(hand), listOf(me), 2_500, 4))
+        assertEquals(listOf(null, null, null, wish), hold(listOf(hand), listOf(me), 2_500, 4))
     }
 
     @Test
-    fun `close to the camera a palm steers without a face, but a small one or another sign does not`() {
+    fun `a palm steers without a face, but a tiny one or another sign does not`() {
         val large = Hand(0.5f, 0.7f, 0.5f, 0.4f)
         assertEquals(HandSigns.Wish.Steer(large), hold(listOf(large), emptyList(), 1_000, 6).filterNotNull().single())
-        assertEquals(emptyList<HandSigns.Wish>(), hold(listOf(palm), emptyList(), 10_000, 8).filterNotNull())
+        assertEquals(HandSigns.Wish.Steer(palm), hold(listOf(palm), emptyList(), 10_000, 8).filterNotNull().single())
+        val tiny = Hand(0.5f, 0.5f, 0.5f, 0.46f)
+        assertEquals(emptyList<HandSigns.Wish>(), hold(listOf(tiny), emptyList(), 15_000, 8).filterNotNull())
         assertEquals(emptyList<HandSigns.Wish>(), hold(listOf(palm.copy(sign = HandSign.Other)), listOf(me), 20_000, 8).filterNotNull())
     }
 
@@ -66,11 +68,16 @@ class HandSignsTest {
     }
 
     @Test
-    fun `a sign that is unclear now and then still counts, but not after it was seen only once`() {
+    fun `a sign that is unclear now and then still counts, but not after a glimpse`() {
         val unclear = hand.copy(sign = HandSign.Other)
         fun show(from: Long, vararg shown: Hand) = shown.mapIndexedNotNull { i, it -> signs.update(listOf(it), listOf(me), from + i * 160) }
-        assertEquals(listOf(wish), show(1_000, hand, hand, unclear, unclear))
+        assertEquals(listOf(wish), show(1_000, hand, hand, hand, unclear, unclear))
         assertEquals(emptyList<HandSigns.Wish>(), show(5_000, hand, unclear, unclear, unclear, unclear))
+        // As it was in the log: two glimpses with nothing in between, and what only looks a little like it.
+        assertEquals(null, signs.update(listOf(hand), listOf(me), 10_000))
+        assertEquals(null, signs.update(emptyList(), listOf(me), 10_250))
+        assertEquals(null, signs.update(listOf(hand), listOf(me), 10_546))
+        assertEquals(emptyList<HandSigns.Wish>(), show(20_000, *Array(8) { hand.copy(isClear = false) }))
     }
 
     /** A hand with its wrist at the bottom. Each finger is given by how far its tip reaches, compared with its middle joint. */
@@ -94,9 +101,11 @@ class HandSignsTest {
     }
 
     @Test
-    fun `a palm may lean to the side, and says at once that it is up`() {
+    fun `a palm may lean a little to the side, and says at once that it is up`() {
         val leaning = Hand(0.5f, 0.4f, 0.62f, 0.34f)
-        assertEquals(HandSigns.Wish.Steer(leaning), hold(listOf(leaning), listOf(me), 1_000, 6).filterNotNull().single())
+        assertEquals("nearly lying", emptyList<HandSigns.Wish>(), hold(listOf(leaning), listOf(me), 1_000, 6).filterNotNull())
+        val tilted = Hand(0.5f, 0.4f, 0.57f, 0.3f)
+        assertEquals(HandSigns.Wish.Steer(tilted), hold(listOf(tilted), listOf(me), 5_000, 6).filterNotNull().single())
         val quick = HandSigns()
         assertEquals(listOf(false, false, true, true), (0..3).map { quick.update(listOf(palm), listOf(me), 1_000L + it * 250); quick.isPalmUp })
     }
@@ -160,5 +169,21 @@ class HandSignsTest {
         val large = Hand(0.5f, 0.7f, 0.5f, 0.4f)
         assertEquals("steers all the same", HandSigns.Wish.Steer(large), hold(listOf(large), listOf(poster), 1_000, 6).filterNotNull().single())
         assertEquals("looks for the right face", HandSigns.Wish.Follow(null), hold(listOf(large.copy(sign = HandSign.Peace)), listOf(poster), 10_000, 6).filterNotNull().single())
+    }
+
+    @Test
+    fun `only a hand with its fingers spread wide is held up on purpose`() {
+        /** [spread] is how far the outer fingertips are apart, compared with the palm. */
+        fun open(spread: Float, reach: Float = 1.6f, thumb: Float = 0.3f) = points(reach, reach, reach, reach).also {
+            val middle = 0.5f
+            val palm = 0.12f
+            it[8] = Framing(middle - palm * spread / 2, it[8].y)
+            it[20] = Framing(middle + palm * spread / 2, it[20].y)
+            it[4] = Framing(thumb, 0.65f)
+        }
+        assertEquals(true, isSpreadHand(open(spread = 2f), 1f))
+        assertEquals("straight, but the fingers are together", false, isSpreadHand(open(spread = 1f), 1f))
+        assertEquals("around an object", false, isSpreadHand(open(spread = 2f, reach = 1.1f), 1f))
+        assertEquals("the thumb lies on the palm", false, isSpreadHand(open(spread = 2f, thumb = 0.5f), 1f))
     }
 }

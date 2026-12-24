@@ -138,9 +138,12 @@ class CameraRepository(
 
     private val isMatching = MutableStateFlow(false)
 
+    /** Whether the page with the photos on the card is open. Following goes on in other menus, but a camera cannot show its card meanwhile. */
+    val isCardOpen = MutableStateFlow(false)
+
     /** True while the card is in use, when live view has to wait. */
     val isCardBusy: Flow<Boolean> =
-        combine(importer.state, autoImporter.isReading, isMatching, chosenPhotos.isTaking) { state, isReading, isMatching, isTaking -> state.isRunning || isReading || isMatching || isTaking }
+        combine(importer.state, autoImporter.isReading, isMatching, chosenPhotos.isTaking, isCardOpen) { state, isReading, isMatching, isTaking, isOpen -> state.isRunning || isReading || isMatching || isTaking || isOpen }
 
     val discovery: CameraDiscovery = object : CameraDiscovery {
         private val brands = listOf(SonyCameraDiscovery(context), GoProDiscovery(context), BlackmagicDiscovery(context))

@@ -64,14 +64,14 @@ import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.GimbalReport
 import io.github.jobersi10.cameracompanion.core.GimbalState
+import io.github.jobersi10.cameracompanion.core.Hand
+import io.github.jobersi10.cameracompanion.core.HandSign
 import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.LiveViewFrame
 import io.github.jobersi10.cameracompanion.core.LutResult
 import io.github.jobersi10.cameracompanion.core.LutSlot
 import io.github.jobersi10.cameracompanion.core.LutStatus
 import io.github.jobersi10.cameracompanion.core.MediaKind
-import io.github.jobersi10.cameracompanion.core.Hand
-import io.github.jobersi10.cameracompanion.core.HandSign
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SeriesKind
 import io.github.jobersi10.cameracompanion.core.SettingKind
@@ -100,10 +100,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -528,7 +531,7 @@ class ScreensTest {
     fun `a palm turns the gimbal, and a peace sign follows the face next to it, once hand signs are turned on`() {
         client.boxes = listOf(FocusBox(BoxKind.Face, true, 0.6f, 0.5f, 0.1f, 0.2f))
         connect()
-        show()
+        val repository = show()
         raised = listOf(Hand(0.3f, 0.6f, 0.3f, 0.4f))
         gimbal.state.value = GimbalState.Ready
         waitForPicture()
@@ -564,7 +567,41 @@ class ScreensTest {
         // The face is right of the middle, and that is where it belongs.
         waitUntil("turns to the face") { gimbal.moves.any { it.first > 0f } }
         save("raised-hand")
-        compose.onNodeWithText("Hand signs").performClick()
+        // Stopped is stopped, also for hand signs.
+        val closes = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
+        compose.mainClock.advanceTimeBy(12_000)
+        waitUntil("the message is gone") { compose.onAllNodes(closes).fetchSemanticsNodes().size == 1 }
+        compose.onNode(closes).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Stop following").performClick()
+        compose.waitForIdle()
+        gimbal.moves.clear()
+        looks = 0
+        waitUntil("nothing happens") { looks++ > 30 }
+        assertTrue("${gimbal.moves.toSet()}", gimbal.moves.none { it != 0f to 0f })
+        compose.onNodeWithContentDescription("Follow the nearest face").performClick()
+        waitUntil("follows again") { gimbal.moves.any { it != 0f to 0f } }
+        save("follow-stop")
+        finish { repository.preferences.setRaisedHand(false) }
+    }
+
+    @Test
+    fun `the import page shows the card although following goes on in other menus, and following returns after it`() {
+        connect()
+        val repository = show()
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        finish { repository.preferences.setLeaveMode(LeaveMode.KeepGoing) }
+        openGimbal()
+        compose.onNodeWithText("Follow the subject").performClick()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        openTab("Settings")
+        compose.waitUntil(10_000) { compose.waitForIdle(); repository.unseenLive.isOn.value }
+        openTab("Import")
+        waitFor("Select new")
+        openTab("Settings")
+        compose.waitUntil(10_000) { compose.waitForIdle(); repository.unseenLive.isOn.value && !repository.isCardOpen.value }
+        finish { repository.preferences.setLeaveMode(LeaveMode.Stop) }
     }
 
     @Test
@@ -1332,13 +1369,23 @@ internal class ScriptedClient : CameraClient {
 
     override fun liveView(): Flow<LiveViewFrame> = flow {
         val frame = LiveViewFrame(scene ?: picture(Color.rgb(60, 90, 120)), boxes, tilt)
-        while (true) {
-            emit(frame)
-            delay(60)
+        // Like a real camera, it shows either the live view or its card.
+        cardOrView.withLock {
+            while (true) {
+                emit(frame)
+                delay(60)
+            }
         }
     }
 
-    override fun shots(): Flow<List<CameraShot>> = flowOf(
+    private val cardOrView = Mutex()
+
+    override fun shots(): Flow<List<CameraShot>> = flow {
+        cardOrView.withLock { }
+        emitAll(card)
+    }
+
+    private val card get() = flowOf(
         List(12) { index ->
             CameraShot(
                 index.toLong(), 1_766_400_000_000L - index * 20_000_000L,

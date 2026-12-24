@@ -429,6 +429,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (state.isOn) {
             mutableTracking.update { it.copy(followsHand = false) }
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
+            chosenFace = null
             newChoice = Offset(x, y)
         }
         // Whatever the app would focus on by itself must not take this away again at once. But a tap into a picture that
@@ -638,6 +639,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** While tracking, a tap should make the camera itself hold on to the subject. */
     fun setTracking(isOn: Boolean) {
+        if (isOn) areSignsMuted = false
         if (isOn == mutableTracking.value.isOn) return
         forgetSubject()
         if (isOn) route?.cancel()
@@ -662,8 +664,27 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.preferences.setSubjectLocked(isOn) }
     }
 
+    /** After somebody stopped it, no hand sign starts it again until they turn it on themselves. */
+    private var areSignsMuted = false
+
+    /** For good, unlike a pause. */
+    fun stopFollowing() {
+        setTracking(false)
+        areSignsMuted = true
+        wantedSince = 0L
+        steeringHand = null
+        messageQueue.trySend(if (isRaisedHandOn.value) R.string.follow_stopped_signs else R.string.follow_stopped)
+    }
+
+    /** From the button over the live view: the nearest face. */
+    fun startFollowing() {
+        areSignsMuted = false
+        toggleFollowing()
+    }
+
     val isRaisedHandOn = repository.preferences.isRaisedHandOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setRaisedHand(isOn: Boolean) {
+        areSignsMuted = false
         viewModelScope.launch { repository.preferences.setRaisedHand(isOn) }
     }
 
@@ -709,11 +730,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Looks for hands now and then beside the live view, so that neither the picture nor the gimbal waits for it. */
     private fun watchForHand(boxes: List<FocusBox>, picture: Bitmap) {
         val now = SystemClock.elapsedRealtime()
-        if (!isRaisedHandOn.value || lookingForHands?.isActive == true) return
+        if (!isRaisedHandOn.value || areSignsMuted || lookingForHands?.isActive == true) return
         val state = mutableTracking.value
         val isFollowing = state.run { isOn && !followsHand && !isPaused && subject != null }
         // Somebody else who raises a hand must not take the gimbal away.
-        val followed = if (isFollowing && isSubjectLocked.value) followedHead() ?: return else null
+        val followed = if (isFollowing && isSubjectLocked.value) followedHead() else null
         if (now - lastHandLookMillis < if (state.followsHand) HAND_STEERING_MILLIS else if (isFollowing) HAND_FOLLOWING_MILLIS else HAND_INTERVAL_MILLIS) return
         lastHandLookMillis = now
         val roomX = backgroundShift.x
@@ -782,13 +803,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             if (handSigns.isPalmUp && canTurn) palmMillis = SystemClock.elapsedRealtime()
             val wish = asked ?: late ?: return@launch
             withContext(Dispatchers.Main) {
+                if (areSignsMuted) return@withContext
                 when (wish) {
                     is HandSigns.Wish.Steer -> if (!mutableTracking.value.followsHand || wantedSince != 0L) followHand(SteeringHand(now, wish.hand.box.inPicture(turn), roomX, roomY))
                     // Whoever is followed already need not ask.
                     is HandSigns.Wish.Follow -> {
                         val face = wish.face
                         wantedSince = if (face == null && (followed == null || isOther)) now else 0L
-                        if (face != null && (followed == null || isOther)) followFace(turn.toPicture(Offset(face.centerX, face.centerY)))
+                        if (face != null && (followed == null || isOther)) followFace(face.inPicture(turn))
                     }
                 }
             }
@@ -820,6 +842,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var lastFaces: Pair<Long, List<FocusBox>>? = null
     private var lastHandHintMillis = -HAND_HINT_MILLIS
 
+    /** The face of whoever asked to be followed, so that nothing else at that place is. */
+    @Volatile
+    private var chosenFace: FocusBox? = null
+
     // A gimbal that sleeps was put to sleep on purpose.
     private val canTurn get() = gimbalState.value == GimbalState.Ready && !gimbalReport.value.isAsleep
 
@@ -835,11 +861,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         messageQueue.trySend(R.string.hand_steers)
     }
 
-    /** [face] is a place in the picture as the camera sends it. */
-    private fun followFace(face: Offset) {
+    /** [face] is given the way the camera sends the picture. */
+    private fun followFace(face: FocusBox) {
         if (canTurn) setTracking(true)
         mutableTracking.update { it.copy(isPaused = false) }
-        focusAt(face.x, face.y)
+        focusAt(face.centerX, face.centerY)
+        chosenFace = face
         messageQueue.trySend(R.string.hand_seen)
     }
 
@@ -1113,7 +1140,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         newChoice = null
         chosenMillis = SystemClock.elapsedRealtime()
-        val body = bodies?.filter { it.isAt(choice.x, choice.y) }?.minByOrNull { abs(it.chest.centerX - choice.x) }
+        val body = bodies?.filter { it.isAt(choice.x, choice.y) }?.minByOrNull { abs(it.chest.centerX - choice.x) } ?: chosenFace?.let(Body::ofFace)
         // Somebody, a face or a subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = body?.chest ?: boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
             .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }

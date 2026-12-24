@@ -13,6 +13,7 @@ import io.github.jobersi10.cameracompanion.core.HandSign
 import io.github.jobersi10.cameracompanion.core.isClosedHand
 import io.github.jobersi10.cameracompanion.core.isOpenHand
 import io.github.jobersi10.cameracompanion.core.isPeaceSign
+import io.github.jobersi10.cameracompanion.core.isSpreadHand
 import io.github.jobersi10.cameracompanion.core.showsPalm
 
 /**
@@ -44,7 +45,11 @@ class HandFinder(private val context: Context) : AutoCloseable {
                     else -> HandSign.Other
                 }
                 // Turned well towards the camera, or else with all fingers far stretched.
-                val isClear = sign != HandSign.Palm || best?.categoryName() == "Open_Palm" && best.score() > CLEAR_SCORE || isOpenHand(places, shape, stretch = 1.3f)
+                val isClear = when (sign) {
+                    HandSign.Palm -> isSpreadHand(places, shape)
+                    HandSign.Peace -> best?.categoryName() == "Victory" && best.score() > CLEAR_SCORE || isPeaceSign(places, shape, isStrict = true)
+                    else -> true
+                }
                 Hand(points[WRIST].x(), points[WRIST].y(), points[MIDDLE_FINGER_TIP].x(), points[MIDDLE_FINGER_TIP].y(), sign, isClear)
             }
         } catch (error: RuntimeException) {

@@ -111,6 +111,7 @@ import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.CameraStatus
 import io.github.jobersi10.cameracompanion.core.ConnectionState
+import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.Heat
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
 import io.github.jobersi10.cameracompanion.core.SettingGroup
@@ -439,6 +440,9 @@ fun LiveView(
                 if (tracking.isPaused) Icon(Icons.Default.PlayArrow, stringResource(R.string.follow_resume), tint = TrackingOrange)
                 else Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.follow_pause), tint = Color.White)
             }
+            val gimbal by viewModel.gimbalState.collectAsStateWithLifecycle()
+            if (tracking.isOn && hasButtons) IconButton(viewModel::stopFollowing) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.follow_stop), tint = TrackingOrange) }
+            else if (hasButtons && gimbal == GimbalState.Ready) IconButton(viewModel::startFollowing) { Icon(painterResource(R.drawable.ic_gimbal), stringResource(R.string.follow_start), tint = Color.White) }
             if (focusPoint != null) IconButton({
                 focusPoint = null
                 viewModel.clearFocus()

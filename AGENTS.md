@@ -71,6 +71,7 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - The live view is late, so the camera must only be told to focus once everybody was still for that long. Before, it focused on the wall.
 - Somebody who comes close grows as if the lens was zoomed. Where the camera names its focal length, believe that. Believing in a zoom that never
   was left the gimbal hardly tilting for the rest of the session.
+- A Sony camera shows either its live view or its card. Whatever keeps the live view running makes the import page wait forever, so it has to be in `isCardBusy`.
 - Somebody on a poster looks like a person to every finder. They give themselves away by never moving, and by their size:
   nobody shrinks to a tenth within a second. Check the size wherever a face is taken for somebody.
 - One picture that MediaPipe cannot cope with must not switch it off for good. Never give it a cut-out of a few pixels.
