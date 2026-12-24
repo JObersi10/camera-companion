@@ -57,6 +57,7 @@ private enum class Guide(val icon: Int, @get:StringRes val title: Int, val steps
     Dji(R.drawable.ic_gimbal, R.string.guide_dji, R.array.guide_dji_steps, R.string.guide_dji_note),
     Follow(R.drawable.ic_focus, R.string.guide_follow, R.array.guide_follow_steps, R.string.guide_follow_note),
     Monitor(R.drawable.ic_monitor, R.string.guide_monitor, R.array.guide_monitor_steps, R.string.guide_monitor_note),
+    Shortcuts(R.drawable.ic_shortcut, R.string.guide_shortcuts, R.array.guide_shortcuts_steps, R.string.guide_shortcuts_note),
     Buttons(R.drawable.ic_accessories, R.string.guide_buttons, R.array.guide_buttons_steps, R.string.guide_buttons_note),
 }
 

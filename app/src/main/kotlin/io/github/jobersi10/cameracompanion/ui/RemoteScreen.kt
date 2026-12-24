@@ -330,6 +330,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var isTimeLapseOpen by remember { mutableStateOf(false) }
     var isFocusOpen by remember { mutableStateOf(false) }
     if (isFocusOpen) FocusSheet(viewModel, status.settings.firstOrNull { it.kind == SettingKind.FocusMode }) { isFocusOpen = false }
+    var areShortcutsOpen by remember { mutableStateOf(false) }
+    if (areShortcutsOpen) ShortcutsSheet(viewModel, status) { areShortcutsOpen = false }
     var isPanoramaOpen by remember { mutableStateOf(false) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
@@ -360,6 +362,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
                         onOpenAll = { areAllSettingsOpen = true },
                         onOpenTakes = { viewModel.setTakesOpen(true) },
+                        onOpenShortcuts = { areShortcutsOpen = true },
                     )
                     ShutterRow(viewModel, state, status, tracking.isOn, isCompact) { areAccessoriesOpen = true }
                 }
@@ -459,6 +462,7 @@ fun LiveView(
     val volumeKeys by viewModel.volumeKeys.collectAsStateWithLifecycle()
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val series by viewModel.series.collectAsStateWithLifecycle()
+    val shortcutRun by viewModel.shortcutRun.collectAsStateWithLifecycle()
     Box(contentAlignment = Alignment.Center) {
         MonitorView(
             current, options, tracking, focusPoint, status.focus, overlay?.let { remember(it) { it.asImageBitmap() } },
@@ -514,6 +518,7 @@ fun LiveView(
                 )
             }
             series?.let { SeriesNotice(it, viewModel::stopSeries) }
+            shortcutRun?.let { ShortcutNotice(it, viewModel::stopShortcut) }
             if (focusPoint == null && status.canTouchFocus && !hasTapped && !isFullScreen && !tracking.isOn) Text(
                 stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
                 Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
@@ -628,11 +633,12 @@ fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel, size: Dp = 84.dp) 
 }
 
 @Composable
-private fun ToolRow(isCompact: Boolean, onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit, onOpenTakes: () -> Unit) =
+private fun ToolRow(isCompact: Boolean, onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit, onOpenTakes: () -> Unit, onOpenShortcuts: () -> Unit) =
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
         Tool(R.drawable.ic_monitor, R.string.monitor, isCompact, onOpenMonitor)
         if (onOpenLook != null) Tool(R.drawable.ic_look, R.string.group_look, isCompact, onOpenLook)
         Tool(R.drawable.ic_takes, R.string.takes, isCompact, onOpenTakes)
+        Tool(R.drawable.ic_shortcut, R.string.shortcuts, isCompact, onOpenShortcuts)
         // Short, so that all fit next to each other. The full name is for screen readers.
         Tool(R.drawable.ic_more, R.string.more, isCompact, onOpenAll, description = R.string.all_settings)
     }

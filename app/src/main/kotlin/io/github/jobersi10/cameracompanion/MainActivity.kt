@@ -122,10 +122,17 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The page where buttons are assigned wants to know which one it was.
         keyListener?.let { listener -> if (event.isAssignable) return (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0 || listener(event.keyCode)) }
-        val action = actionOf(event.keyCode) ?: return super.dispatchKeyEvent(event)
-        if (event.repeatCount == 0) camera.press(action, isDown = event.action == KeyEvent.ACTION_DOWN)
+        if (actionOf(event.keyCode) == null && shortcutOf(event.keyCode) == null) return super.dispatchKeyEvent(event)
+        if (event.repeatCount == 0) press(event.keyCode, isDown = event.action == KeyEvent.ACTION_DOWN)
         return true
     }
+
+    private fun press(keyCode: Int, isDown: Boolean) {
+        val shortcut = shortcutOf(keyCode)
+        if (shortcut == null) actionOf(keyCode)?.let { camera.press(it, isDown) } else if (isDown) camera.toggleShortcut(shortcut)
+    }
+
+    private fun shortcutOf(keyCode: Int): String? = if (camera.isLiveViewShown) camera.remoteKeys.value.run { shortcuts[current][keyCode] } else null
 
     private fun actionOf(keyCode: Int): RemoteAction? = if (!camera.isLiveViewShown) null else when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> when (camera.volumeKeys.value) {
@@ -154,8 +161,8 @@ class MainActivity : ComponentActivity() {
         )
         val before = heldCross
         heldCross = held
-        (before - held).forEach { key -> actionOf(key)?.let { camera.press(it, isDown = false) } }
-        (held - before).forEach { key -> actionOf(key)?.let { camera.press(it, isDown = true) } }
+        (before - held).forEach { press(it, isDown = false) }
+        (held - before).forEach { press(it, isDown = true) }
     }
 
     /** The left stick of a game controller turns the gimbal. */

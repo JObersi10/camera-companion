@@ -15,6 +15,7 @@ import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalDevice
 import io.github.jobersi10.cameracompanion.core.MediaKind
 import io.github.jobersi10.cameracompanion.ui.TrackingSpeed
+import io.github.jobersi10.cameracompanion.core.Shortcut
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -173,6 +174,11 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     val remoteKeys: Flow<RemoteKeys> = store.data.map { saved -> saved[REMOTE_KEYS]?.let(RemoteKeys::ofJson) ?: RemoteKeys.usual }.distinctUntilChanged()
     suspend fun setRemoteKeys(keys: RemoteKeys) {
         store.edit { it[REMOTE_KEYS] = keys.toJson().toString() }
+    }
+
+    val shortcuts: Flow<List<Shortcut>> = store.data.map { saved -> saved[SHORTCUTS]?.let(::shortcutsOf).orEmpty() }.distinctUntilChanged()
+    suspend fun changeShortcuts(change: (List<Shortcut>) -> List<Shortcut>) {
+        store.edit { it[SHORTCUTS] = change(it[SHORTCUTS]?.let(::shortcutsOf).orEmpty()).toJson() }
     }
 
     /** Whether the phone records the live view whenever the camera records, and whether with the sound around the phone. */
@@ -436,6 +442,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val WELCOMED = booleanPreferencesKey("welcomed")
         val AUTHOR = stringPreferencesKey("author")
         val COPYRIGHT = stringPreferencesKey("copyright")
+        val SHORTCUTS = stringPreferencesKey("shortcuts")
         val REMOTE_KEYS = stringPreferencesKey("remote_keys")
         val SOUND = booleanPreferencesKey("sound")
         val VIBRATION = booleanPreferencesKey("vibration")

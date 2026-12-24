@@ -25,12 +25,16 @@ enum class RemoteAction(val title: Int, val step: Pair<SettingKind, Boolean>? = 
 /** Which key does what. There are several sets, so that a few buttons can do many things. */
 data class KeySet(val title: Int, val keys: Map<Int, RemoteAction>)
 
-data class RemoteKeys(val sets: List<Map<Int, RemoteAction>>, val current: Int = 0) {
+/** [shortcuts] has the ids of shortcuts for keys that start one, set by set. */
+data class RemoteKeys(val sets: List<Map<Int, RemoteAction>>, val current: Int = 0, val shortcuts: List<Map<Int, String>> = sets.map { emptyMap() }) {
     val keys get() = sets[current]
     fun next() = copy(current = (current + 1) % sets.size)
-    fun with(key: Int, action: RemoteAction?) = copy(sets = sets.mapIndexed { index, set -> if (index != current) set else if (action == null) set - key else set + (key to action) })
+    fun with(key: Int, action: RemoteAction?) = copy(sets = sets.mapIndexed { index, set -> if (index != current) set else if (action == null) set - key else set + (key to action) }, shortcuts = shortcuts.mapIndexed { index, set -> if (index == current) set - key else set })
+    fun withShortcut(key: Int, id: String) = with(key, null).run { copy(shortcuts = shortcuts.mapIndexed { index, set -> if (index == current) set + (key to id) else set }) }
+    fun withoutShortcut(id: String) = copy(shortcuts = shortcuts.map { set -> set.filterValues { it != id } })
 
     fun toJson(): JSONObject = JSONObject().put("current", current).put("sets", JSONArray(sets.map { set -> JSONObject().also { json -> set.forEach { (key, action) -> json.put(key.toString(), action.name) } } }))
+        .put("shortcuts", JSONArray(shortcuts.map { set -> JSONObject().also { json -> set.forEach { (key, id) -> json.put(key.toString(), id) } } }))
 
     companion object {
         private val pads = mapOf(
@@ -63,7 +67,10 @@ data class RemoteKeys(val sets: List<Map<Int, RemoteAction>>, val current: Int =
             val sets = json.getJSONArray("sets").let { list -> List(list.length()) { list.getJSONObject(it) } }.map { set ->
                 set.keys().asSequence().mapNotNull { key -> RemoteAction.entries.find { it.name == set.getString(key) }?.let { action -> key.toIntOrNull()?.to(action) } }.toMap()
             }
-            if (sets.size != titles.size) null else RemoteKeys(sets, json.optInt("current").coerceIn(sets.indices))
+            val shortcuts = json.optJSONArray("shortcuts").let { list -> List(sets.size) { list?.optJSONObject(it) } }.map { set ->
+                set?.keys()?.asSequence()?.mapNotNull { key -> key.toIntOrNull()?.to(set.getString(key)) }?.toMap().orEmpty()
+            }
+            if (sets.size != titles.size) null else RemoteKeys(sets, json.optInt("current").coerceIn(sets.indices), shortcuts)
         } catch (_: JSONException) {
             null
         }

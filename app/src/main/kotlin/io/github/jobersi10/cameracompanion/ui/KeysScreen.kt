@@ -74,6 +74,7 @@ import io.github.jobersi10.cameracompanion.MainActivity
 import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.RemoteAction
 import io.github.jobersi10.cameracompanion.RemoteKeys
+import io.github.jobersi10.cameracompanion.core.Shortcut
 import io.github.jobersi10.cameracompanion.keyName
 
 /** A button of the drawn controller. [x] and [y] run from 0 to 1 across the drawing. */
@@ -139,11 +140,14 @@ private fun faceOf(action: RemoteAction): Pair<Int?, String> = when (action) {
 }
 
 @Composable
-private fun Face(action: RemoteAction, color: Color, size: Int = 18) = Row(verticalAlignment = Alignment.CenterVertically) {
-    val (icon, sign) = faceOf(action)
+private fun Face(face: Pair<Int?, String>, color: Color, size: Int = 18) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val (icon, sign) = face
     icon?.let { Icon(painterResource(it), null, Modifier.size(size.dp), tint = color) }
     if (sign.isNotEmpty()) Text(sign, color = color, style = if (icon == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelSmall)
 }
+
+private val SHORTCUT_FACE: Pair<Int?, String> = R.drawable.ic_shortcut to ""
+private fun faceOf(action: RemoteAction?, shortcut: Shortcut?) = if (shortcut != null) SHORTCUT_FACE else action?.let(::faceOf)
 
 private fun nameOf(key: Int) = PAD.find { it.key == key }?.label ?: keyName(key)
 
@@ -152,6 +156,8 @@ private fun nameOf(key: Int) = PAD.find { it.key == key }?.label ?: keyName(key)
 @Composable
 fun KeysScreen(viewModel: CameraViewModel, onClose: () -> Unit) {
     val keys by viewModel.remoteKeys.collectAsStateWithLifecycle()
+    val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
+    val started = keys.shortcuts[keys.current].mapNotNull { (key, id) -> shortcuts.find { it.id == id }?.let { key to it } }.toMap()
     var chosen by rememberSaveable { mutableIntStateOf(KeyEvent.KEYCODE_BUTTON_A) }
     var isAdding by remember { mutableStateOf(false) }
     val activity = LocalActivity.current as? MainActivity
@@ -177,23 +183,35 @@ fun KeysScreen(viewModel: CameraViewModel, onClose: () -> Unit) {
                 RemoteKeys.titles.forEachIndexed { index, title -> Tab(index == keys.current, { viewModel.setRemoteKeys(keys.copy(current = index)) }, text = { Text(stringResource(title)) }) }
             }
             // The drawing stays in sight while one looks for an action.
-            Controller(keys.keys, chosen) { chosen = it }
+            Controller(keys.keys, started, chosen) { chosen = it }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
                 // One that was just added has no action yet, and is shown all the same.
-                val others = (keys.keys.keys + chosen).filter { key -> PAD.none { it.key == key } }.distinct().sorted()
+                val others = (keys.keys.keys + started.keys + chosen).filter { key -> PAD.none { it.key == key } }.distinct().sorted()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     others.forEach { key ->
-                        FilterChip(key == chosen, { chosen = key }, { Text(nameOf(key)) }, leadingIcon = keys.keys[key]?.let { action -> { Face(action, if (key == chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) } })
+                        FilterChip(key == chosen, { chosen = key }, { Text(nameOf(key)) }, leadingIcon = faceOf(keys.keys[key], started[key])?.let { face -> { Face(face, if (key == chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) } })
                     }
                     FilledTonalButton({ isAdding = true }) { Text(stringResource(R.string.keys_add)) }
                 }
                 val action = keys.keys[chosen]
+                val shortcut = started[chosen]
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(nameOf(chosen), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(action?.title ?: R.string.keys_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(shortcut?.let { nameOf(it) } ?: stringResource(action?.title ?: R.string.keys_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (action != null) QuietButton({ viewModel.setRemoteKeys(keys.with(chosen, null)) }) { Text(stringResource(R.string.keys_remove)) }
+                    if (action != null || shortcut != null) QuietButton({ viewModel.setRemoteKeys(keys.with(chosen, null)) }) { Text(stringResource(R.string.keys_remove)) }
+                }
+                if (shortcuts.isNotEmpty()) {
+                    Text(stringResource(R.string.shortcuts), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shortcuts.forEach { option ->
+                            FilterChip(
+                                option == shortcut, { viewModel.setRemoteKeys(keys.withShortcut(chosen, option.id)) }, { Text(nameOf(option)) },
+                                leadingIcon = { Face(SHORTCUT_FACE, if (option == shortcut) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) },
+                            )
+                        }
+                    }
                 }
                 ActionGroup.entries.forEach { group ->
                     Text(stringResource(group.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -201,7 +219,7 @@ fun KeysScreen(viewModel: CameraViewModel, onClose: () -> Unit) {
                         group.actions.forEach { option ->
                             FilterChip(
                                 option == action, { viewModel.setRemoteKeys(keys.with(chosen, option)) }, { Text(stringResource(option.title)) },
-                                leadingIcon = { Face(option, if (option == action) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) },
+                                leadingIcon = { Face(faceOf(option), if (option == action) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) },
                             )
                         }
                     }
@@ -220,7 +238,7 @@ fun KeysScreen(viewModel: CameraViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Controller(keys: Map<Int, RemoteAction>, chosen: Int, onChoose: (Int) -> Unit) {
+private fun Controller(keys: Map<Int, RemoteAction>, started: Map<Int, Shortcut>, chosen: Int, onChoose: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).aspectRatio(1.62f)) {
@@ -235,18 +253,20 @@ private fun Controller(keys: Map<Int, RemoteAction>, chosen: Int, onChoose: (Int
             }
             PAD.forEach { button ->
                 val action = keys[button.key]
+                val shortcut = started[button.key]
+                val face = faceOf(action, shortcut)
                 val isChosen = button.key == chosen
-                val label = button.label + ", " + stringResource(action?.title ?: R.string.keys_nothing)
+                val label = button.label + ", " + (shortcut?.let { nameOf(it) } ?: stringResource(action?.title ?: R.string.keys_nothing))
                 val content = if (isChosen) colors.onPrimary else colors.onSurface
                 val side = 40.dp
                 Column(
                     Modifier.offset(maxWidth * button.x - side / 2, maxHeight * button.y - side / 2).size(side).clip(CircleShape)
-                        .background(if (isChosen) colors.primary else colors.surfaceContainerLow).border(1.dp, if (action == null) colors.outlineVariant else colors.outline, CircleShape)
+                        .background(if (isChosen) colors.primary else colors.surfaceContainerLow).border(1.dp, if (face == null) colors.outlineVariant else colors.outline, CircleShape)
                         .clickable(role = Role.Button) { onChoose(button.key) }.semantics { contentDescription = label; selected = isChosen },
                     Arrangement.Center, Alignment.CenterHorizontally,
                 ) {
-                    if (action != null) Face(action, content, size = 16)
-                    Text(button.label, color = if (action == null) colors.onSurfaceVariant else content.copy(alpha = 0.7f), style = if (action == null) MaterialTheme.typography.labelMedium else SMALL_LABEL, maxLines = 1)
+                    if (face != null) Face(face, content, size = 16)
+                    Text(button.label, color = if (face == null) colors.onSurfaceVariant else content.copy(alpha = 0.7f), style = if (face == null) MaterialTheme.typography.labelMedium else SMALL_LABEL, maxLines = 1)
                 }
             }
             Surface(Modifier.align(Alignment.BottomCenter), CircleShape, colors.surfaceContainerLow) {

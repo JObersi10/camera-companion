@@ -1044,4 +1044,55 @@
     <string name="keys_group_camera">Camera</string>
     <string name="keys_group_focus">Focus and zoom</string>
     <string name="keys_group_exposure">Exposure</string>
+    <string name="shortcuts">Shortcuts</string>
+    <string name="shortcuts_body">Let camera and gimbal do several things by themselves, one after the other or at the same time. Start a shortcut here, or with a button of a controller.</string>
+    <string name="shortcut_new">New shortcut</string>
+    <string name="shortcut_examples">Begin with an example</string>
+    <string name="shortcut_example_clip">Ten-second clip</string>
+    <string name="shortcut_example_focus">Focus pull on film</string>
+    <string name="shortcut_example_center">Follow me and record</string>
+    <string name="shortcut_example_photos">Three photos</string>
+    <string name="shortcut_name">Name</string>
+    <string name="shortcut_unnamed">Shortcut</string>
+    <string name="shortcut_empty">Add steps below. They happen from top to bottom.</string>
+    <string name="shortcut_times">How many times</string>
+    <string name="shortcut_run">Run</string>
+    <string name="shortcut_run_name">Run %1$s</string>
+    <string name="shortcut_delete_sure">Really delete?</string>
+    <string name="shortcut_done">Shortcut done</string>
+    <string name="shortcut_series">Stop the time lapse or panorama first</string>
+    <string name="shortcut_failed">Stopped at step %1$d, %2$s. %3$s</string>
+    <string name="shortcut_not_begun">Not started, because of step %1$d, %2$s. %3$s</string>
+    <string name="shortcut_round">%1$d of %2$d · %3$s</string>
+    <string name="step_then">Then</string>
+    <string name="step_together">At the same time</string>
+    <string name="step_earlier">Move step %1$d up</string>
+    <string name="step_later">Move step %1$d down</string>
+    <string name="step_delete">Delete step %1$d</string>
+    <string name="step_add">Add a step</string>
+    <string name="step_setting">Camera setting</string>
+    <string name="step_all_settings">All as they are now</string>
+    <string name="step_wait">Wait</string>
+    <string name="step_for">For</string>
+    <string name="step_within">Within</string>
+    <string name="step_after">Begin after</string>
+    <string name="step_turn">Turn the gimbal to %1$d°, %2$d°</string>
+    <string name="step_turn_here">Turn the gimbal to where it points now</string>
+    <string name="step_follow">Follow the largest face</string>
+    <string name="step_follow_stop">Stop following</string>
+    <string name="step_focus">Focus on point %1$d</string>
+    <string name="step_needs_gimbal">Connect a gimbal to add its movements.</string>
+    <string name="step_needs_focus">To add a focus pull, mark focus points first: choose manual focus, tap Focus, then the three dots.</string>
+    <string name="step_refused">The camera did not accept it.</string>
+    <string name="step_not_offered">The camera does not offer this now.</string>
+    <string name="step_no_gimbal">The gimbal is not connected, or asleep.</string>
+    <string name="step_no_focus">This focus point is not marked. Points are lost when the app closes or autofocus is used.</string>
+    <string name="guide_shortcuts">Shortcuts</string>
+    <string-array name="guide_shortcuts_steps">
+        <item>Connect a camera, and tap Shortcuts below the picture.</item>
+        <item>Begin with an example, or with an empty one, and add steps.</item>
+        <item>Choose between the steps whether the next one waits, or happens at the same time. For a camera move, turn the gimbal and pull the focus at the same time.</item>
+        <item>Tap Run. To start it with a controller or pedal, open Settings, then Buttons, pedals and controllers.</item>
+    </string-array>
+    <string name="guide_shortcuts_note">If you stop a shortcut, the gimbal and the zoom stop at once. A recording goes on until you stop it, so that nothing is lost.</string>
 </resources>

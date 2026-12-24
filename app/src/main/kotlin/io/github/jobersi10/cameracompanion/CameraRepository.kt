@@ -216,8 +216,11 @@ class CameraRepository(
     @Volatile
     var isSeriesRunning = false
 
+    @Volatile
+    var isShortcutRunning = false
+
     /** True while leaving the camera would interrupt something. */
-    val isBusy get() = importer.state.value.isRunning || isMatching.value || client.status.value.isRecording || recorder.since.value != null || unseenLive.isOn.value || isSeriesRunning || gimbal.state.value == GimbalState.Ready
+    val isBusy get() = importer.state.value.isRunning || isMatching.value || client.status.value.isRecording || recorder.since.value != null || unseenLive.isOn.value || isSeriesRunning || isShortcutRunning || gimbal.state.value == GimbalState.Ready
 
     init {
         background.begin()

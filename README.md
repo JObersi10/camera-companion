@@ -44,6 +44,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **Full screen**, with one button that brings the controls back
 - **Every setting the camera offers**, zoom, video, bursts, time lapse and panorama
 - **Onion skin** to match the next shot to the last one, and a clean picture for a monitor or HDMI recorder
+- **Shortcuts** that do several things by themselves, such as recording while the gimbal turns and the focus is pulled
 - Volume buttons, headsets, **game controllers, pedals and key pads** with buttons that do what you choose
 - **Over Wi-Fi or a [USB cable](docs/protocols/sony-usb.md)**
 - **An app for [Wear OS watches](docs/watch.md)**

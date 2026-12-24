@@ -50,6 +50,11 @@ import io.github.jobersi10.cameracompanion.core.FieldOfView
 import io.github.jobersi10.cameracompanion.core.FocusBox
 import io.github.jobersi10.cameracompanion.core.FocusMark
 import io.github.jobersi10.cameracompanion.core.FocusPuller
+import io.github.jobersi10.cameracompanion.core.Shortcut
+import io.github.jobersi10.cameracompanion.core.ShortcutRunner
+import io.github.jobersi10.cameracompanion.core.StepFailure
+import io.github.jobersi10.cameracompanion.core.StepProblem
+import io.github.jobersi10.cameracompanion.ShortcutSteps
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
@@ -135,6 +140,9 @@ class MonitorFrame(
 enum class SeriesKind { TimeLapse, Panorama }
 
 /** A running time lapse or panorama. [progress] is null while the gimbal turns to the first place. */
+/** With a [failure], it has ended there, or did not even begin, and is shown until somebody has read why. */
+data class ShortcutRun(val shortcut: Shortcut, val round: Int = 0, val steps: List<Int> = emptyList(), val failure: StepFailure? = null, val hasBegun: Boolean = true)
+
 data class SeriesState(val kind: SeriesKind, val progress: SeriesProgress?, val secondsPerPhoto: Float)
 
 /** Who finds the subject: the camera with its autofocus, or this phone by its looks. */
@@ -434,6 +442,82 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun stopPulling() {
         pulling?.cancel()
+    }
+
+    val shortcuts = repository.preferences.shortcuts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val mutableShortcutRun = MutableStateFlow<ShortcutRun?>(null)
+    val shortcutRun = mutableShortcutRun.asStateFlow()
+    private var runningShortcut: Job? = null
+    private val shortcutSteps by lazy { ShortcutSteps(client, gimbal, ::shootForShortcut, ::pullForShortcut) { if (it != mutableTracking.value.isOn) toggleFollowing() } }
+
+    fun saveShortcut(shortcut: Shortcut) {
+        viewModelScope.launch {
+            repository.preferences.changeShortcuts { all -> if (all.any { it.id == shortcut.id }) all.map { if (it.id == shortcut.id) shortcut else it } else all + shortcut }
+        }
+    }
+
+    fun deleteShortcut(id: String) {
+        viewModelScope.launch {
+            repository.preferences.changeShortcuts { all -> all.filter { it.id != id } }
+            repository.preferences.setRemoteKeys(remoteKeys.value.withoutShortcut(id))
+        }
+    }
+
+    /** From a button: pressed again, it stops. */
+    fun toggleShortcut(id: String) {
+        if (runningShortcut?.isActive == true) return stopShortcut()
+        val shortcut = shortcuts.value.find { it.id == id }
+        if (shortcut == null) signal(Signal.Refused) else runShortcut(shortcut)
+    }
+
+    fun runShortcut(shortcut: Shortcut) {
+        if (runningShortcut?.isActive == true || shortcut.steps.isEmpty()) return
+        // A time lapse and a shortcut would fight over camera and gimbal.
+        if (mutableSeries.value != null) {
+            messageQueue.trySend(R.string.shortcut_series)
+            return
+        }
+        shortcutSteps.obstacle(shortcut, mutableFocusMarks.value.size)?.let { (index, problem) ->
+            signal(Signal.Refused)
+            mutableShortcutRun.value = ShortcutRun(shortcut, failure = StepFailure(index, problem), hasBegun = false)
+            return
+        }
+        stopPulling()
+        route?.cancel()
+        repository.isShortcutRunning = true
+        mutableShortcutRun.value = ShortcutRun(shortcut)
+        runningShortcut = viewModelScope.launch {
+            var failure: StepFailure? = null
+            try {
+                failure = ShortcutRunner(SystemClock::elapsedRealtime, shortcutSteps::perform).run(shortcut) { round, steps -> mutableShortcutRun.value = ShortcutRun(shortcut, round, steps) }
+                if (failure == null) messageQueue.send(R.string.shortcut_done) else signal(Signal.Refused)
+            } finally {
+                repository.isShortcutRunning = false
+                mutableShortcutRun.value = failure?.let { ShortcutRun(shortcut, failure = it) }
+            }
+        }
+    }
+
+    /** A recording that it began goes on, so that nothing is lost by stopping. */
+    fun stopShortcut() {
+        runningShortcut?.cancel()
+        mutableShortcutRun.value = null
+    }
+
+    private suspend fun shootForShortcut(): CaptureResult {
+        withTimeoutOrNull(CAPTURE_WAIT_MILLIS) { mutableIsCapturing.first { !it } }
+        if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return CaptureResult.Rejected
+        return try {
+            client.capture().also { if (it == CaptureResult.Captured) signal(Signal.Photo) }
+        } finally {
+            mutableIsCapturing.value = false
+        }
+    }
+
+    private suspend fun pullForShortcut(point: Int, seconds: Float): StepProblem? {
+        val mark = mutableFocusMarks.value.getOrNull(point) ?: return StepProblem.NoFocusPoint
+        focusToDo = 0
+        return if (puller.pull(mark.place, seconds)) null else StepProblem.Refused
     }
 
     private var heldFocus: Job? = null
@@ -1599,6 +1683,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** For buttons that are either pressed or not. */
         const val KEY_SPEED = 0.35f
         const val MOST_FOCUS_TO_DO = 12
+        const val CAPTURE_WAIT_MILLIS = 10_000L
         const val LOST_SIGNAL_MILLIS = 1_200L
 
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */

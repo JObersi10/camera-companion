@@ -33,6 +33,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performKeyInput
 import kotlinx.coroutines.flow.update
@@ -475,6 +476,59 @@ class ScreensTest {
         save("upright-large")
         compose.onNodeWithContentDescription("Accessories").performClick()
         waitFor("DJI Ronin Gimbal")
+    }
+
+    @Test
+    fun `a shortcut is put together, does its steps, and says where it ended`() {
+        client.result = CaptureResult.Captured
+        gimbal.state.value = GimbalState.Ready
+        connect()
+        val repository = show()
+        waitForPicture()
+        fun until(isTrue: () -> Boolean) = compose.waitUntil(20_000) {
+            compose.mainClock.advanceTimeBy(50)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            isTrue()
+        }
+        fun tap(text: String) {
+            compose.onAllNodesWithText(text).onLast().performScrollTo().performClick()
+            compose.waitForIdle()
+        }
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        waitFor("Begin with an example")
+        save("shortcuts-empty")
+        tap("New shortcut")
+        waitFor("Add steps below")
+        compose.onNodeWithText("Name").performTextInput("Reveal")
+        tap("Camera setting")
+        tap("Aperture")
+        tap("f/4")
+        tap("Start recording")
+        tap("Turn the gimbal to where it points now")
+        tap("Take a photo")
+        tap("At the same time")
+        tap("Stop recording")
+        waitFor("Begin after")
+        compose.onNodeWithText("Name").performScrollTo()
+        save("shortcut-editor")
+        until { runBlocking { repository.preferences.shortcuts.first() }.singleOrNull()?.steps?.size == 5 }
+        val kept = runBlocking { repository.preferences.shortcuts.first() }.single()
+        assertEquals("Reveal", kept.name)
+        assertEquals(listOf(listOf(0), listOf(1), listOf(2, 3), listOf(4)), kept.groups)
+        tap("Run")
+        until { client.recordings == listOf(true, false) }
+        assertEquals(listOf(SettingKind.Aperture to 400L), client.changes.toList())
+        assertEquals(1, client.photos)
+        assertEquals(GimbalAngles(12f, -3f), gimbal.places.first())
+        // Without its gimbal, it does not even begin.
+        gimbal.state.value = GimbalState.Lost
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        waitFor("Begin with an example")
+        save("shortcuts")
+        compose.onNodeWithContentDescription("Run Reveal").performClick()
+        waitFor("Not started, because of step 3")
+        save("shortcut-stopped")
+        assertEquals(listOf(true, false), client.recordings.toList())
     }
 
     @Test
@@ -1598,5 +1652,10 @@ internal class ScriptedClient : CameraClient {
         sentLuts += index to fileName
         return LutResult.Done
     }
-    override suspend fun setRecording(isRecording: Boolean) = true
+    val recordings = mutableListOf<Boolean>()
+    override suspend fun setRecording(isRecording: Boolean): Boolean {
+        recordings += isRecording
+        status.update { it.copy(isRecording = isRecording) }
+        return true
+    }
 }

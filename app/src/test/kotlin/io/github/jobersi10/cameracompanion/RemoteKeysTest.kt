@@ -5,6 +5,10 @@ import android.view.KeyEvent
 import io.github.jobersi10.cameracompanion.core.CameraSetting
 import io.github.jobersi10.cameracompanion.core.SettingKind
 import io.github.jobersi10.cameracompanion.core.SettingOption
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
+import io.github.jobersi10.cameracompanion.core.Shortcut
+import io.github.jobersi10.cameracompanion.core.ShortcutStep
+import io.github.jobersi10.cameracompanion.core.StepAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,9 +45,27 @@ class RemoteKeysTest {
         val changed = RemoteKeys.usual.next().with(KeyEvent.KEYCODE_F5, RemoteAction.IsoUp).with(KeyEvent.KEYCODE_BUTTON_B, null)
         assertEquals(changed, RemoteKeys.ofJson(changed.toJson().toString()))
         assertNull(RemoteKeys.ofJson("{"))
+        val started = changed.withShortcut(KeyEvent.KEYCODE_BUTTON_A, "clip")
+        assertEquals(started, RemoteKeys.ofJson(started.toJson().toString()))
+        assertNull("a button does one thing only", started.keys[KeyEvent.KEYCODE_BUTTON_A])
+        assertEquals(emptyMap<Int, String>(), started.with(KeyEvent.KEYCODE_BUTTON_A, RemoteAction.Record).shortcuts[started.current])
+        assertEquals(emptyMap<Int, String>(), started.withoutShortcut("clip").shortcuts[started.current])
+        assertEquals("from before there were shortcuts", RemoteKeys.usual, RemoteKeys.ofJson(RemoteKeys.usual.toJson().apply { remove("shortcuts") }.toString()))
         val odd = RemoteKeys.usual.toJson().apply { getJSONArray("sets").getJSONObject(0).put("99999", "FlyAway") }
         assertEquals(RemoteKeys.usual, RemoteKeys.ofJson(odd.toString()))
         assertEquals(0, RemoteKeys.usual.next().next().next().current)
+    }
+
+    @Test
+    fun `shortcuts are kept, and those with an unknown step are left out`() {
+        val actions = listOf(
+            StepAction.Setting(SettingKind.Iso, "800"), StepAction.Photo, StepAction.Record(true), StepAction.Record(false), StepAction.Wait(2.5f), StepAction.Turn(GimbalAngles(-30.5f, 4f), 6f),
+            StepAction.Center, StepAction.Follow(true), StepAction.Focus(1, 3f), StepAction.Zoom(true, 0.5f),
+        )
+        val all = listOf(Shortcut("1", "Reveal \u201cone\u201d", actions.mapIndexed { index, action -> ShortcutStep(action, isTogether = index == 5, afterSeconds = if (index == 5) 1.5f else 0f) }, times = 3))
+        assertEquals(all, shortcutsOf(all.toJson()))
+        assertEquals(emptyList<Shortcut>(), shortcutsOf(all.toJson().replace("\"photo\"", "\"fly\"")))
+        assertEquals(emptyList<Shortcut>(), shortcutsOf("["))
     }
 
     @Test

@@ -143,7 +143,7 @@ fun FocusSheet(viewModel: CameraViewModel, mode: CameraSetting?, onClose: () -> 
 }
 
 @Composable
-private fun Seconds(title: Int, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun Seconds(title: Int, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
     val name = stringResource(title)
     Text(name, Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium)
     Slider(value, { onChange((it * 10).toInt() / 10f) }, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = range)
