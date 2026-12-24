@@ -80,6 +80,7 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A large face can be the subject although it was noted as a stranger, when a small one was followed by mistake. Whoever fills a third of the
   picture is taken without asking about colours (`VisualTracker.nearest`).
 - An import that was stopped has no failed files. Only `ImportState.isComplete` says that everything arrived.
+- At a USB cable a Sony camera is not a camera until its owner chose a mode on its screen. In PC Remote its card is closed, and in MTP it cannot be controlled.
 - ExifInterface turns every letter that is not plain English into a question mark. Write those as XMP with numbers.
 - DaVinci Resolve finds the clips of an EDL by itself, but those of an FCPXML only in a folder that is chosen while importing.
 - A test that ends in the middle of saving a setting makes every later test wait forever. Tests that use `CameraRepository`

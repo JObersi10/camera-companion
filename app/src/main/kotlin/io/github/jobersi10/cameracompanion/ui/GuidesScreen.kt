@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 /** [steps] is a list of texts, in order. [note] says what to do when it does not work. */
 private enum class Guide(val icon: Int, @get:StringRes val title: Int, val steps: Int, @get:StringRes val note: Int) {
     Sony(R.drawable.ic_camera, R.string.guide_sony, R.array.guide_sony_steps, R.string.guide_sony_note),
+    Cable(R.drawable.ic_import, R.string.guide_cable, R.array.guide_cable_steps, R.string.guide_cable_note),
     GoPro(R.drawable.ic_camera, R.string.guide_gopro, R.array.guide_gopro_steps, R.string.guide_gopro_note),
     Blackmagic(R.drawable.ic_video, R.string.guide_blackmagic, R.array.guide_blackmagic_steps, R.string.guide_blackmagic_note),
     Dji(R.drawable.ic_gimbal, R.string.guide_dji, R.array.guide_dji_steps, R.string.guide_dji_note),

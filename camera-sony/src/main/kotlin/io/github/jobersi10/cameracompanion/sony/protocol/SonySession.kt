@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ internal object Operation {
     const val GET_DEVICE_INFO = 0x1001
     const val OPEN_SESSION = 0x1002
     const val CLOSE_SESSION = 0x1003
+    const val GET_OBJECT = 0x1009
     const val SDIO_CONNECT = 0x9201
     const val GET_EXTENDED_DEVICE_INFO = 0x9202
     const val CONTROL_DEVICE = 0x9207
@@ -102,8 +104,9 @@ private val NAMED = SettingKind.entries.mapNotNullTo(HashSet()) { it.property } 
 
 /** An initialised Sony remote-shooting session on top of [connection]. */
 internal class SonySession private constructor(
-    private val connection: PtpIpConnection,
-    private val cameraHost: String,
+    private val connection: PtpConnection,
+    /** Null at a cable, where nothing is fetched over HTTP. */
+    private val cameraHost: String?,
     private val operations: Set<Int>,
     private val extended: ExtendedDeviceInfo,
     private val vendorVersion: Int,
@@ -136,6 +139,7 @@ internal class SonySession private constructor(
 
     @Volatile
     private var hasTakenModeDial = false
+    private val isCable get() = cameraHost == null
 
     private val library = SonyLibrary { operation, parameters -> connection.transact(operation, *parameters) }
 
@@ -143,7 +147,7 @@ internal class SonySession private constructor(
 
     val capabilities = CameraCapabilities(
         canCapture = supportsControl(Control.HALF_PRESS) && supportsControl(Control.FULL_PRESS),
-        canLiveView = (descriptionLiveViewUrl != null || supportsProperty(Property.LIVE_VIEW_URL)) &&
+        canLiveView = isCable && Operation.GET_OBJECT in operations || (descriptionLiveViewUrl != null || supportsProperty(Property.LIVE_VIEW_URL)) &&
             (!isCombinedSession || supportsControl(Control.LIVE_VIEW_ENABLE)),
         canRecord = supportsControl(Control.RECORD),
         canImport = isCombinedSession && operations.containsAll(
@@ -551,7 +555,7 @@ internal class SonySession private constructor(
     fun liveView(): Flow<LiveViewFrame> = flow {
         liveViewLock.withLock {
             try {
-                emitAll(frames())
+                emitAll(if (isCable) framesByCable() else frames())
             } finally {
                 withContext(NonCancellable) { disableLiveView() }
             }
@@ -579,10 +583,29 @@ internal class SonySession private constructor(
         awaitClose { stream.get()?.close() }
     }
 
+    /** At a cable, the picture is an object with a fixed number, which is fetched again and again. */
+    private fun framesByCable(): Flow<LiveViewFrame> = flow {
+        var misses = 0
+        while (!connection.closed.isCompleted) {
+            val data = connection.transact(Operation.GET_OBJECT, LIVE_VIEW_OBJECT).takeIf { it.isOk }?.data
+            val frame = data?.let(::cableFrame)
+            if (frame == null) {
+                // The camera refuses while it takes a photo, and before its first picture is ready.
+                if (++misses > MOST_MISSES) throw IOException("The camera sends no live view")
+                delay(100)
+            } else {
+                misses = 0
+                emit(frame)
+                // Leaves room for everything else that goes over the same cable.
+                delay(5)
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
     private suspend fun enableLiveView(): String {
         if (descriptionLiveViewUrl == null && Property.LIVE_VIEW_URL !in properties) refreshProperties(onlyChanged = false)
         val url = descriptionLiveViewUrl
-            ?: properties[Property.LIVE_VIEW_URL]?.text?.takeIf { isCameraUrl(it, cameraHost) }
+            ?: properties[Property.LIVE_VIEW_URL]?.text?.takeIf { isCameraUrl(it, cameraHost.orEmpty()) }
             ?: throw IOException("Camera offers no live view address")
         if (isCombinedSession) {
             if (supportsControl(Control.POSTVIEW_ENABLE)) control(Control.POSTVIEW_ENABLE, down = true)
@@ -644,6 +667,8 @@ internal class SonySession private constructor(
         private const val FOCUS_TIMEOUT_MILLIS = 1_500L
         private const val LIVE_VIEW_OPEN_ATTEMPTS = 4
         private const val DESCRIPTION_FILE = 1
+        private const val LIVE_VIEW_OBJECT = 0xffffc002.toInt()
+        private const val MOST_MISSES = 80
         private const val HOLD_LIMIT_MILLIS = 60_000L
         private const val MAX_UPLOAD = 4L * 1024 * 1024
         private const val UPLOAD_RESULT_MILLIS = 30_000L
@@ -656,9 +681,9 @@ internal class SonySession private constructor(
 
         /** The camera only accepts Sony operations after this exact sequence. */
         suspend fun open(
-            connection: PtpIpConnection,
-            cameraHost: String,
-            openStream: (url: String) -> InputStream,
+            connection: PtpConnection,
+            cameraHost: String?,
+            openStream: (url: String) -> InputStream = { throw IOException("Not over a cable") },
             halfPressMillis: Long = 500,
         ): SonySession {
             val deviceInfo = connection.require(Operation.GET_DEVICE_INFO)
@@ -670,10 +695,10 @@ internal class SonySession private constructor(
 
             var liveViewUrl: String? = null
             var isCombined = false
-            if (Operation.GET_DESCRIPTION_FILE in operations) {
+            if (cameraHost != null && Operation.GET_DESCRIPTION_FILE in operations) {
                 val description = connection.require(Operation.GET_DESCRIPTION_FILE, DESCRIPTION_FILE).requireData()
                 liveViewUrl = xmlValue(description, "X_ScalarWebAPI_LiveView_URL")
-                    ?.takeIf { isCameraUrl(it, cameraHost) }
+                    ?.takeIf { isCameraUrl(it, cameraHost.orEmpty()) }
                 val imaging = connection.require(Operation.GET_DESCRIPTION_FILE, DIGITAL_IMAGING_FILE).requireData()
                 val serverVersion = xmlValue(imaging, "X_ServerVersion")?.substringBefore('.')?.toIntOrNull() ?: 0
                 isCombined = serverVersion >= 4
@@ -704,7 +729,7 @@ internal class SonySession private constructor(
             )
         }
 
-        private suspend fun PtpIpConnection.require(operation: Int, vararg parameters: Int): PtpResponse {
+        private suspend fun PtpConnection.require(operation: Int, vararg parameters: Int): PtpResponse {
             val reply = transact(operation, *parameters)
             if (!reply.isOk) {
                 throw CameraException(
@@ -717,4 +742,19 @@ internal class SonySession private constructor(
 
         private fun PtpResponse.requireData() = data ?: throw IOException("Camera sent no data")
     }
+}
+
+/** The same as a frame over Wi-Fi if the camera adds its focus boxes. Otherwise only the JPEG in it is used. */
+internal fun cableFrame(data: ByteArray): LiveViewFrame? {
+    try {
+        return LiveViewReader(data.inputStream()).next().takeIf { it.jpeg.size > 4 && it.jpeg[0] == 0xff.toByte() && it.jpeg[1] == 0xd8.toByte() } ?: jpegIn(data)
+    } catch (_: IOException) {
+        return jpegIn(data)
+    }
+}
+
+private fun jpegIn(data: ByteArray): LiveViewFrame? {
+    val start = (0 until data.size - 3).firstOrNull { data[it] == 0xff.toByte() && data[it + 1] == 0xd8.toByte() && data[it + 2] == 0xff.toByte() } ?: return null
+    val end = (data.size - 2 downTo start).firstOrNull { data[it] == 0xff.toByte() && data[it + 1] == 0xd9.toByte() } ?: return null
+    return LiveViewFrame(data.copyOfRange(start, end + 2))
 }

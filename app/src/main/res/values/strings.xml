@@ -955,6 +955,15 @@
         <item>Android asks to join the camera’s Wi-Fi. Allow it. The live view starts by itself.</item>
     </string-array>
     <string name="guide_sony_note">It does not connect? Close Sony’s own app on every phone, because the camera serves one at a time. If your phone remembers a Wi-Fi network that begins with “DIRECT-”, forget it in the phone’s Wi-Fi settings.</string>
+    <string name="usb_note">Connected with a cable</string>
+    <string name="guide_cable">Camera at a USB cable</string>
+    <string-array name="guide_cable_steps">
+        <item>Connect the camera to the phone with a cable that has USB-C at the phone’s end and can carry data.</item>
+        <item>If the camera asks, choose remote shooting to control it, or file transfer (MTP) to copy photos.</item>
+        <item>Android offers to open this app. If it does not, tap the camera on the Remote page.</item>
+        <item>Allow the app to use the camera.</item>
+    </string-array>
+    <string name="guide_cable_note">Copying photos should work with cameras of any brand. Remote control is for Sony. The camera can do only one of both at a time.</string>
     <string name="guide_gopro">GoPro</string>
     <string-array name="guide_gopro_steps">
         <item>Swipe down on the camera and open Preferences, then Connections.</item>

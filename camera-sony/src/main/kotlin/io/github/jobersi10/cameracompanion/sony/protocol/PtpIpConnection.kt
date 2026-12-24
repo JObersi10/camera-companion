@@ -10,7 +10,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.Closeable
 import java.io.DataInputStream
 import java.io.IOException
 import java.net.Socket
@@ -30,7 +29,7 @@ internal class PtpIpConnection private constructor(
     private val command: Socket,
     private val event: Socket,
     scope: CoroutineScope,
-) : Closeable {
+) : PtpConnection {
     private val input = DataInputStream(command.getInputStream().buffered(64 * 1024))
     private val output = command.getOutputStream()
     private val transactions = Mutex()
@@ -40,8 +39,8 @@ internal class PtpIpConnection private constructor(
         extraBufferCapacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
-    val events = eventFlow.asSharedFlow()
-    val closed = CompletableDeferred<Unit>()
+    override val events = eventFlow.asSharedFlow()
+    override val closed = CompletableDeferred<Unit>()
 
     init {
         scope.launch(Dispatchers.IO) { readEvents() }
@@ -51,11 +50,11 @@ internal class PtpIpConnection private constructor(
      * Runs one PTP transaction. The blocking exchange always completes or times out, even if the
      * caller is cancelled, so the next transaction never reads a stale reply.
      */
-    suspend fun transact(
+    override suspend fun transact(
         operation: Int,
         vararg parameters: Int,
-        dataOut: ByteArray? = null,
-        timeoutMillis: Int = 10_000,
+        dataOut: ByteArray?,
+        timeoutMillis: Int,
     ): PtpResponse = transactions.withLock {
         withContext(Dispatchers.IO) {
             try {

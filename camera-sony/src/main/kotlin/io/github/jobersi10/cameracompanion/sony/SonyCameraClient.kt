@@ -25,6 +25,8 @@ import io.github.jobersi10.cameracompanion.core.SettingOption
 import io.github.jobersi10.cameracompanion.link.CameraNetwork
 import io.github.jobersi10.cameracompanion.link.ensureBonded
 import io.github.jobersi10.cameracompanion.link.requireBluetoothPermissions
+import io.github.jobersi10.cameracompanion.sony.protocol.PtpConnection
+import io.github.jobersi10.cameracompanion.sony.protocol.PtpUsbConnection
 import io.github.jobersi10.cameracompanion.sony.protocol.PtpIpConnection
 import io.github.jobersi10.cameracompanion.sony.protocol.SonySession
 import java.io.FilterInputStream
@@ -34,9 +36,11 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
@@ -134,18 +138,43 @@ class SonyCameraClient(
     }
 
     override fun shots(): Flow<List<CameraShot>> = flow {
+        storage?.let { return@flow emitAll(it.shots()) }
         val session = requireSession()
         emitAll(session.shots())
         // Tells whether a camera lists a small version of its videos, and how.
         Log.i(TAG, "Kinds of files besides photos: ${session.videoFiles.joinToString()}")
     }
-    override suspend fun thumbnail(file: CameraFile, isLarge: Boolean) = requireSession().thumbnail(file, isLarge)
+    override suspend fun thumbnail(file: CameraFile, isLarge: Boolean): ByteArray? {
+        storage?.let { return it.thumbnail(file, isLarge) }
+        return requireSession().thumbnail(file, isLarge)
+    }
     override suspend fun download(file: CameraFile, offset: Long, write: suspend (ByteArray) -> Unit) =
-        requireSession().download(file, offset, write)
+        storage?.download(file, offset, write) ?: requireSession().download(file, offset, write)
+
+    /** Set while a camera at the cable only shows its files. */
+    @Volatile
+    private var storage: UsbLibrary? = null
 
     private fun requireSession() = session ?: throw IOException("Not connected")
 
-    override fun liveView(): Flow<LiveViewFrame> = flow { session?.let { emitAll(it.liveView()) } }
+    override fun liveView(): Flow<LiveViewFrame> = flow {
+        var since = System.nanoTime()
+        var pictures = 0
+        var bytes = 0L
+        session?.liveView()?.collect { frame ->
+            emit(frame)
+            pictures++
+            bytes += frame.jpeg.size
+            val seconds = (System.nanoTime() - since) / 1e9
+            // Shows whether the connection or the phone is what holds it up.
+            if (seconds >= 20) {
+                Log.i(TAG, "Live view: %.1f pictures a second, %d KB each".format(Locale.ROOT, pictures / seconds, bytes / pictures / 1024))
+                since = System.nanoTime()
+                pictures = 0
+                bytes = 0
+            }
+        }
+    }
 
     private suspend fun runSession(
         device: CameraDevice,
@@ -158,6 +187,7 @@ class SonyCameraClient(
             if (mutableState.value !is ConnectionState.Reconnecting) publish(ConnectionState.Connecting(device, step))
         }
         try {
+            if (device.isUsb) return runOverCable(device.id, step) { hasConnected = true; onConnected(it) }
             context.requireBluetoothPermissions()
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
                 ?: throw CameraException(CameraFailure.BluetoothOff, "Bluetooth is off")
@@ -212,12 +242,52 @@ class SonyCameraClient(
         }
     }
 
+    /** A camera at a cable either lets itself be controlled, or shows its files. That is chosen in its menu. */
+    private suspend fun runOverCable(id: String, step: (ConnectionStep) -> Unit, onConnected: (CameraCapabilities) -> Unit) {
+        val camera = UsbCamera.open(context, id)
+        try {
+            step(ConnectionStep.OpeningSession)
+            val control = PtpUsbConnection(camera.pipes(), scope)
+            try {
+                serve(control, camera.unplugged, turnsOffWifi = false, { SonySession.open(control, cameraHost = null) }, onConnected)
+                return
+            } catch (error: CameraException) {
+                if (error.failure != CameraFailure.Unsupported) throw error
+                Log.i(TAG, "This camera only shows its files over the cable")
+            } finally {
+                control.close()
+            }
+        } finally {
+            camera.close()
+        }
+        val files = UsbCamera.open(context, id)
+        val library = files.library()
+        try {
+            if (library == null) throw IOException("The files of the camera cannot be read")
+            storage = library
+            mutableStatus.value = CameraStatus(isCardReady = true)
+            onConnected(CameraCapabilities(canCapture = false, canLiveView = false, canImport = true, model = library.model))
+            files.unplugged.await()
+        } finally {
+            storage = null
+            mutableStatus.value = CameraStatus()
+            library?.close()
+            files.close()
+        }
+    }
+
     private suspend fun runOnNetwork(network: CameraNetwork, onConnected: (CameraCapabilities) -> Unit) {
         val connection = openConnection(network)
+        serve(connection, network.lost, turnsOffWifi = true, { SonySession.open(connection, network.cameraHost, { network.network.openStream(it) }) }, onConnected)
+    }
+
+    private suspend fun serve(
+        connection: PtpConnection, lost: Deferred<Unit>, turnsOffWifi: Boolean, open: suspend () -> SonySession, onConnected: (CameraCapabilities) -> Unit,
+    ) {
         var opened: SonySession? = null
         var endedByUser = false
         try {
-            opened = SonySession.open(connection, network.cameraHost, { network.network.openStream(it) })
+            opened = open()
             session = opened
             onConnected(opened.capabilities)
             Log.i(TAG, "Connected: ${opened.capabilities}")
@@ -226,15 +296,18 @@ class SonyCameraClient(
             coroutineScope {
                 val updates = launch {
                     var lens = ""
-                    var unnamed = opened.unnamed
+                    var unnamed = emptyMap<Int, Long>()
                     val changes = HashMap<Int, Int>()
-                    Log.i(TAG, "Numbers: ${unnamed.entries.joinToString(" ") { (code, value) -> "${code.toString(16)}=$value" }}")
                     opened.status.collect {
                         mutableStatus.value = it
                         if (opened.lens != lens) Log.i(TAG, "Lens: ${opened.lens}")
                         lens = opened.lens
                         // Some count all the time, and would fill the log.
                         val now = opened.unnamed
+                        if (unnamed.isEmpty() && now.isNotEmpty()) {
+                            Log.i(TAG, "Numbers: ${now.entries.joinToString(" ") { (code, value) -> "${code.toString(16)}=$value" }}")
+                            unnamed = now
+                        }
                         val changed = now.filter { (code, value) -> unnamed[code] != value && (changes[code] ?: 0) < MOST_CHANGES }
                         if (changed.isNotEmpty()) Log.i(TAG, "Changed: " + changed.entries.joinToString(" ") { (code, value) -> "${code.toString(16)}: ${unnamed[code]} to $value" })
                         changed.keys.forEach { changes[it] = (changes[it] ?: 0) + 1 }
@@ -251,7 +324,7 @@ class SonyCameraClient(
                     }
                 }
                 select<Unit> {
-                    network.lost.onAwait { }
+                    lost.onAwait { }
                     connection.closed.onAwait { }
                 }
                 updates.cancel()
@@ -264,7 +337,7 @@ class SonyCameraClient(
         } finally {
             session = null
             mutableStatus.value = CameraStatus()
-            opened?.close(turnOffWifi = endedByUser) ?: connection.close()
+            opened?.close(turnOffWifi = endedByUser && turnsOffWifi) ?: connection.close()
         }
     }
 

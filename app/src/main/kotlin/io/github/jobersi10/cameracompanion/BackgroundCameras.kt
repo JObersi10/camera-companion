@@ -15,6 +15,7 @@ import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.CameraShot
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.gopro.isGoPro
+import io.github.jobersi10.cameracompanion.sony.isUsb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +40,7 @@ enum class BackgroundMode {
 }
 
 /** Only the ones that announce whether they are on. */
-val CameraDevice.canBeWatched get() = !isGoPro && !isBlackmagic
+val CameraDevice.canBeWatched get() = !isGoPro && !isBlackmagic && !isUsb
 
 /** Decides what happens when cameras come and go while the app is closed. */
 class BackgroundCameras(private val context: Context, private val scope: CoroutineScope, private val repository: CameraRepository) {

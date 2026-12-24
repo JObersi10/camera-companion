@@ -84,6 +84,7 @@ import io.github.jobersi10.cameracompanion.core.CameraFailure
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.gopro.isGoPro
+import io.github.jobersi10.cameracompanion.sony.isUsb
 import io.github.jobersi10.cameracompanion.internet
 import io.github.jobersi10.cameracompanion.link.bluetoothPermissions
 import io.github.jobersi10.cameracompanion.link.hasBluetoothPermissions
@@ -127,6 +128,7 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSet
 /** Brands that are not as well tested as Sony say so. */
 private val CameraDevice.note
     get() = when {
+        isUsb -> R.string.usb_note
         isGoPro -> R.string.gopro_beta
         isBlackmagic -> R.string.blackmagic_beta
         else -> null
@@ -224,7 +226,7 @@ private fun CameraMenu(device: CameraDevice, onSetup: (CameraDevice) -> Unit, on
     ) {
         content()
         DropdownMenu(isOpen, { isOpen = false }) {
-            if (!device.isBlackmagic) DropdownMenuItem({ Text(setupTitle(null)) }, { isOpen = false; onSetup(device) })
+            if (!device.isBlackmagic && !device.isUsb) DropdownMenuItem({ Text(setupTitle(null)) }, { isOpen = false; onSetup(device) })
             DropdownMenuItem({ Text(stringResource(R.string.camera_forget)) }, { isOpen = false; asksToForget = true })
         }
     }

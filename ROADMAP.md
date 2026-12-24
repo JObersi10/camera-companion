@@ -25,7 +25,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Switching a Sony camera to 5 GHz before connecting
 - 🔄 Waking up when a Sony camera is switched on nearby, and importing in the background
 - ⬜ The same for GoPro and Blackmagic
-- ⬜ Sony over a USB cable
+- ✅ Sony over a USB cable: connecting. 🔄 Everything after that, and copying photos from any brand at a cable
+- ⬜ A version for F-Droid whose watch app talks over plain Bluetooth, without Google's library
 - ⬜ Canon, Nikon, Fujifilm, Panasonic and others. [Owners wanted](README.md#help-wanted)
 
 ## Shooting

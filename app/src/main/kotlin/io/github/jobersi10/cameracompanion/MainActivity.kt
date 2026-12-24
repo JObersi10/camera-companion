@@ -3,6 +3,7 @@ package io.github.jobersi10.cameracompanion
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -174,8 +175,12 @@ class MainActivity : ComponentActivity() {
     private var lastStick = 0f to 0f
 
     private fun connectFrom(intent: Intent) {
-        val id = intent.getStringExtra(CameraNotifier.EXTRA_CONNECT) ?: return
         val cameras = (application as CompanionApplication).cameras
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            lifecycleScope.launch { cameras.connectCable() }
+            return
+        }
+        val id = intent.getStringExtra(CameraNotifier.EXTRA_CONNECT) ?: return
         // The notification was the answer already, so the app does not ask again.
         cameras.background.answerSending(isWanted = null)
         lifecycleScope.launch { cameras.connectKnown(id) }

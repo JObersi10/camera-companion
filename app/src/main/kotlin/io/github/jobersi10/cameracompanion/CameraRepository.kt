@@ -46,6 +46,8 @@ import io.github.jobersi10.cameracompanion.sony.SonyCameraClient
 import io.github.jobersi10.cameracompanion.sony.SonyCameraDiscovery
 import io.github.jobersi10.cameracompanion.sony.SonyCameraSetup
 import io.github.jobersi10.cameracompanion.sony.SonyLocationLink
+import io.github.jobersi10.cameracompanion.sony.UsbCameraDiscovery
+import io.github.jobersi10.cameracompanion.sony.isUsb
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -59,6 +61,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -182,7 +185,7 @@ class CameraRepository(
         combine(importer.state, autoImporter.isReading, isMatching, chosenPhotos.isTaking, isCardOpen) { state, isReading, isMatching, isTaking, isOpen -> state.isRunning || isReading || isMatching || isTaking || isOpen }
 
     val discovery: CameraDiscovery = object : CameraDiscovery {
-        private val brands = listOf(SonyCameraDiscovery(context), GoProDiscovery(context), BlackmagicDiscovery(context))
+        private val brands = listOf(UsbCameraDiscovery(context), SonyCameraDiscovery(context), GoProDiscovery(context), BlackmagicDiscovery(context))
         override fun discover() = combine(brands.map { it.discover() }) { lists -> lists.flatMap { it } }
     }
 
@@ -230,7 +233,8 @@ class CameraRepository(
         scope.launch { takes.run(client.state, client.status) }
         scope.launch { TransferNotifier(context).run(importer.state) }
         scope.launch {
-            client.state.filterIsInstance<ConnectionState.Connected>().collect { connected ->
+            // One at a cable is only there while it is plugged in, so there is nothing to remember.
+            client.state.filterIsInstance<ConnectionState.Connected>().filter { !it.device.isUsb }.collect { connected ->
                 context.dataStore.edit {
                     it[LAST_ID] = connected.device.id
                     it[LAST_NAME] = connected.device.name
@@ -275,7 +279,7 @@ class CameraRepository(
      * lets it use the location again only once the app is on screen.
      */
     suspend fun resumeLocationTagging() {
-        lastCamera.first()?.takeUnless { it.isGoPro || it.isBlackmagic }?.let { preferences.adoptOldLocationSwitch(it.id) }
+        lastCamera.first()?.takeUnless { it.isGoPro || it.isBlackmagic || it.isUsb }?.let { preferences.adoptOldLocationSwitch(it.id) }
         // Asleep until a camera is there. Looking anew also finds one that was switched on before.
         if (preferences.backgroundMode.first() == BackgroundMode.Dynamic) return background.refresh()
         val isWanted = preferences.locationCameras.first().isNotEmpty()
@@ -366,6 +370,15 @@ class CameraRepository(
     suspend fun connectKnown(id: String) {
         val camera = knownCameras.first().find { it.id == id } ?: return
         if (client.state.value.isOver) connect(camera)
+    }
+
+    /** Somebody plugged a camera in and chose this app for it. */
+    suspend fun connectCable() {
+        val camera = UsbCameraDiscovery(context).discover().first().firstOrNull() ?: return
+        val state = client.state.value
+        // The cable is quicker than whatever is connected, unless that is busy.
+        if (state.deviceId == camera.id && !state.isOver || isBusy) return
+        connect(camera)
     }
 
     fun connect(device: CameraDevice) {
