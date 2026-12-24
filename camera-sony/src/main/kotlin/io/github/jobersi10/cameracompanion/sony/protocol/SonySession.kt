@@ -16,6 +16,8 @@ import io.github.jobersi10.cameracompanion.core.SettingOption
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -76,6 +78,7 @@ private object Control {
     const val FULL_PRESS = 0xd2c2
     const val RECORD = 0xd2c8
     const val ZOOM = 0xd2dd
+    const val FOCUS_STEP = 0xd2d1
     const val TOUCH_FOCUS = 0xd2e4
     const val CANCEL_TOUCH_FOCUS = 0xd2e5
     const val WIFI_POWER_OFF = 0xd2e8
@@ -97,6 +100,9 @@ private object EventCode {
     const val CHOSEN_TRANSFER_CHANGED = 0xc235
     const val NAMES_CHANGED = 0xc20f
 }
+
+/** Manual focus, and the one that can be corrected by hand. */
+private val MANUAL_MODES = setOf(MANUAL_FOCUS, 0x8006L)
 
 private val NAMED = SettingKind.entries.mapNotNullTo(HashSet()) { it.property } + Property.ABOUT_LENS + listOf(
     Property.FOCUS_INDICATION, Property.RECORDING_SECONDS, Property.PHOTOS_LEFT, Property.VIDEO_SECONDS_LEFT, Property.CARD_UPDATE_TIME, Property.HEAT, Property.BATTERY_PERCENT, Property.RECORDING_STATE,
@@ -204,7 +210,8 @@ internal class SonySession private constructor(
     private var lookNames = emptyMap<Long, String>()
 
     private fun currentStatus() =
-        properties.toStatus(lookNames).copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()), chosenRound = chosenRound)
+        properties.toStatus(lookNames).copy(luts = lutStatus(properties[Property.LOOK], lutNames, canImportLuts()), chosenRound = chosenRound,
+            canTurnFocus = supportsControl(Control.FOCUS_STEP) && properties[Property.FOCUS_MODE]?.number in MANUAL_MODES)
 
     private fun canImportLuts() = Operation.UPLOAD in operations && Operation.USE_UPLOAD in operations &&
         listOf(Property.LOOK_IMPORT_VERSION, Property.MAX_UPLOAD_BYTES).all { properties[it]?.isEnabled == true }
@@ -309,6 +316,13 @@ internal class SonySession private constructor(
         if (!supportsControl(Control.RECORD)) return false
         if (status.value.isRecording == isRecording) return true
         return pressAndRelease(Control.RECORD)
+    }
+
+    /** The camera knows seven sizes of steps each way. Two are enough, and make the way back countable. */
+    suspend fun turnFocus(step: Int): Boolean {
+        if (!status.value.canTurnFocus || step == 0) return false
+        val size = (if (abs(step) > 1) LARGE_FOCUS_STEP else 1) * step.sign
+        return withContext(NonCancellable) { send(Operation.CONTROL_DEVICE, Control.FOCUS_STEP, byteArrayOf(size.toByte(), (size shr 8).toByte())).isOk }
     }
 
     /** Stopping is always sent, so that a lens never runs on by itself. */
@@ -667,6 +681,7 @@ internal class SonySession private constructor(
         private const val FOCUS_TIMEOUT_MILLIS = 1_500L
         private const val LIVE_VIEW_OPEN_ATTEMPTS = 4
         private const val DESCRIPTION_FILE = 1
+        private const val LARGE_FOCUS_STEP = 4
         private const val LIVE_VIEW_OBJECT = 0xffffc002.toInt()
         private const val MOST_MISSES = 80
         private const val HOLD_LIMIT_MILLIS = 60_000L

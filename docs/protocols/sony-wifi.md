@@ -53,6 +53,7 @@ Operation `0x9207` works buttons. Value 2 presses, 1 releases.
 | `0xD2C1` | Shutter pressed halfway |
 | `0xD2C2` | Shutter pressed fully |
 | `0xD2C8` | Record |
+| `0xD2D1` | Moves the focus by one step in manual focus, as a number of 16 bits: 1 to 7 further away, −1 to −7 nearer. The camera does not say how far a step is or where the lens is. 📖 Offered by the α6700 ✅ |
 | `0xD2DD` | Zoom, one signed byte: 1 in, -1 out, 0 stop 📖 |
 
 Always release both, also after an error. Event `0xC206` confirms the photo. **Without it nobody

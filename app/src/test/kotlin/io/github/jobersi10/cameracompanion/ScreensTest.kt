@@ -33,6 +33,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import kotlinx.coroutines.flow.update
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -462,6 +464,35 @@ class ScreensTest {
         save("upright-large")
         compose.onNodeWithContentDescription("Accessories").performClick()
         waitFor("DJI Ronin Gimbal")
+    }
+
+    @Test
+    fun `in manual focus the dial is the ring of the lens, and marks are pulled to`() {
+        connect()
+        show()
+        waitForPicture()
+        client.status.update { it.copy(canTurnFocus = true) }
+        compose.onNodeWithContentDescription("Focus").performClick()
+        waitFor("Near")
+        save("focus-dial")
+        val ring = compose.onNodeWithContentDescription("Focus ring. Drag to focus.")
+        ring.performTouchInput { swipe(centerLeft, centerRight, 300) }
+        compose.waitUntil(5_000) { client.focusSteps.isNotEmpty() && client.focusSteps.all { it == 2 } }
+        compose.onNodeWithContentDescription("Focus points").performClick()
+        waitFor("Mark this focus")
+        compose.waitForIdle()
+        compose.onNodeWithText("Mark this focus").performClick()
+        waitFor("Point 1, in focus now")
+        val there = client.focusSteps.sum()
+        compose.onAllNodesWithContentDescription("Focus ring. Drag to focus.").onLast().performTouchInput { swipe(centerRight, centerLeft, 300) }
+        compose.waitUntil(5_000) { client.focusSteps.sum() < there }
+        waitFor("Point 1")
+        save("focus-points")
+        compose.onNodeWithText("Go").performClick()
+        compose.waitUntil(10_000) { compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); client.focusSteps.sum() == there }
+        // The autofocus moves the lens without counting, so the marks go.
+        client.status.update { it.copy(canTurnFocus = false) }
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodes(hasText("Point 1", substring = true)).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -1430,6 +1461,8 @@ internal class ScriptedClient : CameraClient {
         options.map { SettingOption(it.first, it.second) }.let { CameraSetting(kind, it.first(), it) }
 
     val zooms = mutableListOf<Int>()
+    val focusSteps = mutableListOf<Int>()
+    override suspend fun turnFocus(step: Int) = focusSteps.add(step)
     override suspend fun zoom(direction: Int) = zooms.add(direction)
     override val status = MutableStateFlow(
         CameraStatus(

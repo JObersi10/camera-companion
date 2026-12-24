@@ -41,7 +41,9 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 GoPro live view that shows every picture that arrives
 - 🔄 Zoom and stabilisation of Sony cameras
 - ⬜ Controlling playback on the camera, and showing its warnings
-- ⬜ Pulling focus between two marked places
+- 🔄 Focusing by hand with the dial, and pulling focus between marked points
+- ⬜ Moving the gimbal, focus and zoom together along one timeline
+- ⬜ Focus stacking, and a trigger for movement
 - 🔄 Onion skin, buttons to assign, sounds, warnings, a clean picture for monitors, recording along with sound
 - ⬜ What the camera's other warnings mean. The app notes on the phone which numbers change
 - ⬜ Matching the colours of two cameras, with a phone as the reference

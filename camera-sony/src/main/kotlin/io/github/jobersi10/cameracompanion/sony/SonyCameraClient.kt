@@ -109,6 +109,7 @@ class SonyCameraClient(
     override suspend fun change(kind: SettingKind, option: SettingOption) = command { it.change(kind, option) }
     override suspend fun focusAt(x: Float, y: Float) = command { it.focusAt(x, y) }
     override suspend fun setRecording(isRecording: Boolean) = command { it.setRecording(isRecording) }
+    override suspend fun turnFocus(step: Int) = command { it.turnFocus(step) }
     override suspend fun zoom(direction: Int) = command { it.zoom(direction) }
     override suspend fun cancelFocus() {
         command { it.cancelFocus(); true }

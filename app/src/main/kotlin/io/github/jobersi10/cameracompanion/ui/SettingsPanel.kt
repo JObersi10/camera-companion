@@ -102,6 +102,8 @@ fun SettingsPanel(
     onZoom: (Int) -> Unit = { },
     /** In landscape the dial stands upright at the edge, under the thumb. This is what else stands beside it. */
     beside: (@Composable () -> Unit)? = null,
+    /** Takes the place of the wheel while the lens is focused by hand. True if it has to stand upright. */
+    focusDial: (@Composable (isUpright: Boolean) -> Unit)? = null,
 ) {
     val quick = status.settings.filter { status.quickKinds?.contains(it.kind) ?: it.kind.isQuick }
     if (quick.isEmpty()) return beside?.invoke() ?: Unit
@@ -116,6 +118,7 @@ fun SettingsPanel(
         if (beside == null) Box(Modifier.fillMaxWidth().height(if (isCompact) 76.dp else 100.dp), Alignment.Center) {
             // The rocker takes the place of the wheel.
             if (isZoom) ZoomRocker(zoom!!, text = zoomText(status), onZoom = onZoom)
+            else if (current?.kind == SettingKind.FocusMode && status.canTurnFocus && focusDial != null) focusDial(false)
             else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange)
         }
         // Null stands for the zoom, which is no setting with a value. Two rows are enough for everything.
@@ -151,6 +154,7 @@ fun SettingsPanel(
         tilesAndMore(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()))
         Box(Modifier.width(96.dp).fillMaxHeight(), Alignment.Center) {
             if (isZoom) ZoomRocker(zoom!!, Modifier.fillMaxHeight().padding(vertical = 8.dp), zoomText(status), isUpright = true, onZoom)
+            else if (current?.kind == SettingKind.FocusMode && status.canTurnFocus && focusDial != null) focusDial(true)
             else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange, isUpright = true)
         }
     }

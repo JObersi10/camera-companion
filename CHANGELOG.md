@@ -6,6 +6,7 @@ What changed for people who use the app. Technical details are in the
 ## 0.20.0 – not released
 
 ### Added
+- In manual focus, the dial is the focus ring. Focus points can be marked, and pulled between in a time you choose, one by one or all in order
 - Sony cameras at a USB cable: connected in a moment, without Bluetooth and Wi-Fi. Photos can be copied from cameras of any brand
 - An app for Wear OS watches: live picture, shutter, recording, marks for takes, turning and following with the gimbal, ISO, shutter speed and aperture
 - Photos, bursts and videos of the same thing are stacked, on the camera and in the library, by when they were taken and what they look like

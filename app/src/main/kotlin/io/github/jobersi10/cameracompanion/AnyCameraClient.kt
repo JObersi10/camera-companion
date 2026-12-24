@@ -49,6 +49,7 @@ class AnyCameraClient(
     override suspend fun change(kind: SettingKind, option: SettingOption) = active.value.change(kind, option)
     override suspend fun focusAt(x: Float, y: Float) = active.value.focusAt(x, y)
     override suspend fun cancelFocus() = active.value.cancelFocus()
+    override suspend fun turnFocus(step: Int) = active.value.turnFocus(step)
     override suspend fun zoom(direction: Int) = active.value.zoom(direction)
     override suspend fun setRecording(isRecording: Boolean) = active.value.setRecording(isRecording)
     override suspend fun importLut(index: Int, fileName: String, content: ByteArray) = active.value.importLut(index, fileName, content)

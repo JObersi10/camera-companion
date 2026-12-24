@@ -48,6 +48,8 @@ import io.github.jobersi10.cameracompanion.core.CaptureResult
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FieldOfView
 import io.github.jobersi10.cameracompanion.core.FocusBox
+import io.github.jobersi10.cameracompanion.core.FocusMark
+import io.github.jobersi10.cameracompanion.core.FocusPuller
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.Framing
 import io.github.jobersi10.cameracompanion.core.GimbalAngles
@@ -371,6 +373,71 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         .map { if (it) SystemClock.elapsedRealtime() else null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val puller = FocusPuller({ client.turnFocus(it) }, SystemClock::elapsedRealtime)
+    val focusPlace = puller.place
+    private val mutableFocusMarks = MutableStateFlow(emptyList<FocusMark>())
+    val focusMarks = mutableFocusMarks.asStateFlow()
+    private val mutablePulling = MutableStateFlow<Int?>(null)
+
+    /** The mark that the focus is on its way to, or null. */
+    val pullingTo = mutablePulling.asStateFlow()
+    private var pulling: Job? = null
+    private var turningFocus: Job? = null
+
+    /** Steps the dial was turned by, and that the camera does not know yet. */
+    private var focusToDo = 0
+    private var isFocusFine = false
+
+    /** From the dial. Whoever turns it wants to be in charge at once, so a running pull ends. */
+    fun turnFocus(steps: Int, isFine: Boolean) {
+        stopPulling()
+        // A lens that goes on after the finger stopped would be no dial. So what cannot be done in time is dropped.
+        focusToDo = (if (isFine == isFocusFine) focusToDo + steps else steps).coerceIn(-MOST_FOCUS_TO_DO, MOST_FOCUS_TO_DO)
+        isFocusFine = isFine
+        if (turningFocus?.isActive == true) return
+        turningFocus = viewModelScope.launch {
+            while (focusToDo != 0) {
+                val direction = if (focusToDo > 0) 1 else -1
+                focusToDo -= direction
+                if (!puller.turn(direction, isFocusFine)) focusToDo = 0
+            }
+        }
+    }
+
+    fun addFocusMark() = mutableFocusMarks.update { it + FocusMark(puller.place.value) }
+    fun changeFocusMark(index: Int, change: (FocusMark) -> FocusMark) = mutableFocusMarks.update { all -> all.mapIndexed { at, mark -> if (at == index) change(mark) else mark } }
+    fun removeFocusMark(index: Int) = mutableFocusMarks.update { all -> all.filterIndexed { at, _ -> at != index } }
+
+    /** Goes to one mark in its own time. */
+    fun pullTo(index: Int) = startPulling(listOf(index), stays = false)
+
+    /** Waits at the first mark, and then visits all others in order. */
+    fun playFocus() = startPulling(mutableFocusMarks.value.indices.toList(), stays = true)
+
+    private fun startPulling(marks: List<Int>, stays: Boolean) {
+        stopPulling()
+        focusToDo = 0
+        pulling = viewModelScope.launch {
+            try {
+                marks.forEachIndexed { order, index ->
+                    val mark = mutableFocusMarks.value.getOrNull(index) ?: return@launch
+                    mutablePulling.value = index
+                    // The way to the first one is not part of the plan.
+                    if (!puller.pull(mark.place, if (stays && order == 0) 0.3f else mark.moveSeconds)) return@launch messageQueue.send(R.string.command_refused)
+                    if (stays) delay((mark.staySeconds * 1000).toLong())
+                }
+            } finally {
+                mutablePulling.value = null
+            }
+        }
+    }
+
+    fun stopPulling() {
+        pulling?.cancel()
+    }
+
+    private var heldFocus: Job? = null
+
     /** While locked, the screen ignores touches. Buttons on the phone keep working. */
     private val mutableIsLocked = MutableStateFlow(false)
     val isLocked = mutableIsLocked.asStateFlow()
@@ -462,6 +529,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         when {
             turn != null -> if (isDown) steerGimbal(turn.first, turn.second) else steerGimbal(0f, 0f)
             action == RemoteAction.Shutter -> if (isDown) pressShutter() else releaseShutter()
+            action == RemoteAction.FocusNear || action == RemoteAction.FocusFar -> {
+                heldFocus?.cancel()
+                if (isDown) heldFocus = viewModelScope.launch {
+                    while (true) {
+                        turnFocus(if (action == RemoteAction.FocusFar) 1 else -1, isFine = false)
+                        delay(60)
+                    }
+                }
+            }
             action == RemoteAction.ZoomIn -> zoom(if (isDown) 1 else 0)
             action == RemoteAction.ZoomOut -> zoom(if (isDown) -1 else 0)
             !isDown -> Unit
@@ -482,6 +558,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 RemoteAction.OnionSkin -> keepOnionSkin().also { signal(Signal.Step) }
                 RemoteAction.Peaking -> setMonitor(monitor.value.run { copy(peaking = !peaking) })
                 RemoteAction.Grid -> setMonitor(monitor.value.run { copy(grid = !grid) })
+                RemoteAction.NextFocus -> focusMarks.value.takeIf { it.isNotEmpty() }?.let { marks ->
+                    val here = marks.indexOfFirst { it.place == puller.place.value }
+                    pullTo((here + 1) % marks.size)
+                }
                 RemoteAction.NextSet -> {
                     val next = remoteKeys.value.next()
                     setRemoteKeys(next)
@@ -1432,6 +1512,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             mutableTracking.update { it.copy(speed = speed, framing = framing) }
         }
         viewModelScope.launch { repository.overlay.load() }
+        // The autofocus moved the lens without counting.
+        viewModelScope.launch {
+            client.status.map { it.canTurnFocus }.distinctUntilChanged().collect { canTurn ->
+                if (canTurn) return@collect
+                stopPulling()
+                puller.forget()
+                mutableFocusMarks.value = emptyList()
+            }
+        }
         // The beeps come right after the recording and not into it.
         viewModelScope.launch {
             client.status.map { it.isRecording }.distinctUntilChanged().drop(1).collect { isOn -> feedback.give(if (isOn) Signal.RecordStart else Signal.RecordStop, isQuiet = isOn); recordAlong(isOn) }
@@ -1509,6 +1598,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private companion object {
         /** For buttons that are either pressed or not. */
         const val KEY_SPEED = 0.35f
+        const val MOST_FOCUS_TO_DO = 12
         const val LOST_SIGNAL_MILLIS = 1_200L
 
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */

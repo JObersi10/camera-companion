@@ -111,6 +111,8 @@ data class CameraStatus(
     /** Null when the camera does not say. */
     val heat: Heat? = null,
     val canTouchFocus: Boolean = false,
+    /** Whether the lens can be focused from here by hand, which needs manual focus. */
+    val canTurnFocus: Boolean = false,
     /** Null when the camera does not say. */
     val isCardReady: Boolean? = null,
     val luts: LutStatus? = null,

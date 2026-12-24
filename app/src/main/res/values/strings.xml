@@ -1021,4 +1021,22 @@
     <string name="welcome_next">Next</string>
     <string name="welcome_start">Start</string>
     <string name="welcome_page">Page %1$d of %2$d</string>
+    <string name="focus_ring">Focus ring. Drag to focus.</string>
+    <string name="focus_near">Near</string>
+    <string name="focus_far">Far</string>
+    <string name="focus_fine">Fine</string>
+    <string name="focus_pull">Focus points</string>
+    <string name="focus_pull_body">Focus on something and mark it, then on the next. The app counts its own steps, so turn the focus only here and not on the lens. Changing to autofocus clears the points.</string>
+    <string name="focus_mark_add">Mark this focus</string>
+    <string name="focus_mark">Point %1$d</string>
+    <string name="focus_mark_here">Point %1$d, in focus now</string>
+    <string name="focus_go">Go</string>
+    <string name="focus_move">Get there in</string>
+    <string name="focus_stay">Stay for</string>
+    <string name="focus_seconds">%1$s s</string>
+    <string name="focus_play">Play all points</string>
+    <string name="key_focus_near">Focus nearer</string>
+    <string name="key_focus_far">Focus further away</string>
+    <string name="key_focus_next">Pull to the next focus point</string>
+    <string name="stop">Stop</string>
 </resources>

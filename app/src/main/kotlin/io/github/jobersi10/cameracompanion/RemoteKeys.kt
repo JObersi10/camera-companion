@@ -17,6 +17,7 @@ enum class RemoteAction(val title: Int, val step: Pair<SettingKind, Boolean>? = 
     ApertureOpen(R.string.key_aperture_open, SettingKind.Aperture to false), ApertureClose(R.string.key_aperture_close, SettingKind.Aperture to true),
     Brighter(R.string.key_ev_up, SettingKind.ExposureCompensation to true), Darker(R.string.key_ev_down, SettingKind.ExposureCompensation to false),
     ZoomIn(R.string.key_zoom_in), ZoomOut(R.string.key_zoom_out),
+    FocusNear(R.string.key_focus_near), FocusFar(R.string.key_focus_far), NextFocus(R.string.key_focus_next),
     Good(R.string.key_good), Bad(R.string.key_bad), Favourite(R.string.key_favourite),
     OnionSkin(R.string.key_onion), Peaking(R.string.key_peaking), Grid(R.string.key_grid), NextSet(R.string.key_next),
 }

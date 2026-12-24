@@ -328,6 +328,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var isGimbalOpen by remember { mutableStateOf(false) }
     var areAccessoriesOpen by remember { mutableStateOf(false) }
     var isTimeLapseOpen by remember { mutableStateOf(false) }
+    var isFocusOpen by remember { mutableStateOf(false) }
+    if (isFocusOpen) FocusSheet(viewModel, status.settings.firstOrNull { it.kind == SettingKind.FocusMode }) { isFocusOpen = false }
     var isPanoramaOpen by remember { mutableStateOf(false) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
 
@@ -348,6 +350,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                     SettingsPanel(
                         status, selected, onSelect = { selected = it }, onChange = viewModel::change,
                         onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true }, isCompact, viewModel::zoom, beside,
+                        focusDial = { isUpright -> FocusDial(viewModel, isUpright) { isFocusOpen = true } },
                     )
                 }
                 val tools = @Composable {
