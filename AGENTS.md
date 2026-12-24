@@ -80,6 +80,7 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.
 - A large face can be the subject although it was noted as a stranger, when a small one was followed by mistake. Whoever fills a third of the
   picture is taken without asking about colours (`VisualTracker.nearest`).
+- A Sony camera's announcement only tells that it could send photos, not that some were chosen. Only `CC03` over a Bluetooth connection says that (`isWaitingToSend`).
 - An import that was stopped has no failed files. Only `ImportState.isComplete` says that everything arrived.
 - At a USB cable a Sony camera is not a camera until its owner chose a mode on its screen. In PC Remote its card is closed, and in MTP it cannot be controlled.
 - ExifInterface turns every letter that is not plain English into a question mark. Write those as XMP with numbers.

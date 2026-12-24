@@ -8,7 +8,7 @@ data class CameraDevice(
     val name: String,
     val isPaired: Boolean = false,
     val isReadyToPair: Boolean = false,
-    /** Photos were chosen on it to be sent. */
+    /** It would send photos that are chosen on it. This does not say that there are any. */
     val wantsToSend: Boolean = false,
 )
 

@@ -13,7 +13,7 @@ import app.jobersi10.cameracompanion.sony.protocol.wantsToSendPatterns
  */
 fun switchedOnFilters(): List<ScanFilter> = switchedOnPatterns().map { (data, mask) -> ScanFilter.Builder().setManufacturerData(SONY_COMPANY_ID, data, mask).build() }
 
-/** Match only cameras on which photos were chosen to be sent. */
+/** Match only cameras that could send photos which are chosen on them. */
 fun wantsToSendFilters(): List<ScanFilter> = wantsToSendPatterns().map { (data, mask) -> ScanFilter.Builder().setManufacturerData(SONY_COMPANY_ID, data, mask).build() }
 
 val ScanResult.isCameraWantingToSend: Boolean

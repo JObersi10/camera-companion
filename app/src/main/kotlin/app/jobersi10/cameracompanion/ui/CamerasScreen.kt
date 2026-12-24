@@ -144,6 +144,7 @@ private enum class CameraPresence(val text: Int) {
 private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit, onSetup: (CameraDevice) -> Unit, insets: PaddingValues) {
     val last by viewModel.lastCamera.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
+    val sending by viewModel.sendingCamera.collectAsStateWithLifecycle()
     val active = when (connection) {
         is ConnectionState.Connected -> connection.device
         is ConnectionState.Reconnecting -> connection.device
@@ -165,7 +166,7 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
             item(key = device.id) {
                 CameraMenu(device, onSetup, viewModel::forget) {
                     MainCamera(
-                        device, presence, models[device.id] ?: device.name, wantsToSend = active == null && search.cameras.any { it.id == device.id && it.wantsToSend },
+                        device, presence, models[device.id] ?: device.name, wantsToSend = active == null && sending?.id == device.id,
                         onConnect = { viewModel.connect(device) }, onDisconnect = viewModel::disconnect, onOpen = onOpen,
                     )
                 }

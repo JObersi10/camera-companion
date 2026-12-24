@@ -1211,6 +1211,57 @@ class ScreensTest {
     }
 
     @Test
+    fun `nobody is asked about photos unless the camera itself says that some were chosen`() {
+        connect()
+        val repository = show()
+        finish { repository.knownCameras.first { known -> known.any { it.id == device.id } } }
+        client.state.value = ConnectionState.Disconnected
+        var asked = 0
+        var answer: Boolean? = false
+        repository.background.isWaitingToSend = { asked++; answer }
+        fun look() {
+            ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+            val before = asked
+            repository.background.onMayWantToSend(device.id)
+            compose.waitUntil(5_000) { compose.waitForIdle(); asked > before }
+            Thread.sleep(200)
+            compose.waitForIdle()
+        }
+        look()
+        assertEquals(null, repository.background.sending.value)
+        // No answer is no reason to ask either.
+        answer = null
+        look()
+        assertEquals(null, repository.background.sending.value)
+        // Not again and again, and not while a camera is connected.
+        val before = asked
+        repository.background.onMayWantToSend(device.id)
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true))
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        repository.background.onMayWantToSend(device.id)
+        Thread.sleep(200)
+        compose.waitForIdle()
+        assertEquals(before, asked)
+        client.state.value = ConnectionState.Disconnected
+        answer = true
+        look()
+        waitFor("Wants to send photos to this phone")
+        compose.onNodeWithText("Not now").performClick()
+        // The same request is not asked about twice, but the next one is.
+        look()
+        assertEquals(null, repository.background.sending.value)
+        answer = false
+        look()
+        answer = true
+        look()
+        waitFor("Wants to send photos to this phone")
+        compose.onNodeWithText("Not now").performClick()
+        // The answer is saved on the main thread, which has to get its turn before anything else is saved.
+        repeat(20) { Thread.sleep(20); compose.waitForIdle() }
+        finish { repository.preferences.setFalseSender(null) }
+    }
+
+    @Test
     fun `a camera that wants to send photos pops up on any page, and once`() {
         connect()
         val repository = show()

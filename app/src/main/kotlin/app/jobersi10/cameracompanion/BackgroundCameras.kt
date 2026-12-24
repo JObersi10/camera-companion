@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
 
 /** What the app does while it is not on the screen. */
 enum class BackgroundMode {
@@ -137,14 +140,49 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
         }
     }
 
-    /** Photos were chosen on the camera to be sent, or not any more. It waits for the phone before it starts its Wi-Fi. */
+    /** Asks a camera itself, because what it announces only tells that it could send. */
+    var isWaitingToSend: suspend (String) -> Boolean? = { app.jobersi10.cameracompanion.sony.isWaitingToSend(context, it) }
+    private val looking = Mutex()
+    private var lastLookMillis = -LOOK_PAUSE_MILLIS
+
+    /** The camera could have photos for this phone. Nobody is bothered before it confirmed that. */
+    fun onMayWantToSend(id: String, finished: () -> Unit = {}) {
+        scope.launch {
+            try {
+                if (!looking.tryLock()) return@launch
+                try {
+                    val now = SystemClock.elapsedRealtime()
+                    val client = repository.client.state
+                    if (now - lastLookMillis < LOOK_PAUSE_MILLIS || !client.value.isOver || repository.knownCameras.first().none { it.id == id }) return@launch
+                    // Whoever connects must not have to wait for this.
+                    val look = async { isWaitingToSend(id) }
+                    val busy = launch { client.first { !it.isOver }; look.cancel() }
+                    val isWaiting = try { look.await() } catch (_: CancellationException) { null }
+                    busy.cancel()
+                    lastLookMillis = SystemClock.elapsedRealtime()
+                    if (isWaiting == true) onWantsToSend(id, wantsToSend = true)
+                    else if (isWaiting == false) {
+                        // The request is over, so the next one is a new one.
+                        hideQuestion()
+                        forgetQuestion()
+                    }
+                } finally {
+                    looking.unlock()
+                }
+            } finally {
+                finished()
+            }
+        }
+    }
+
+    /** Photos were chosen on the camera to be sent, or not any more. This has to be certain. It waits for the phone before it starts its Wi-Fi. */
     fun onWantsToSend(id: String, wantsToSend: Boolean, finished: () -> Unit = {}) {
         scope.launch {
             try {
                 val camera = repository.knownCameras.first().find { it.id == id }
                 // Once connected, the photos come by themselves.
                 if (!wantsToSend) return@launch hideQuestion()
-                // What it says flickers and can be wrong, so it is asked about once. Only photos that really came make it credible again.
+                // One question for one request.
                 if (camera == null || !repository.client.state.value.isOver || asked == id || preferences.falseSender.first() == id) return@launch
                 asked = id
                 Log.i(TAG, "The camera wants to send photos")
@@ -228,6 +266,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
     }
 
     companion object {
+        const val LOOK_PAUSE_MILLIS = 30_000L
         private const val TAG = "BackgroundCameras"
         /** Shorter than that, only its message was missed. */
         private const val CHOSEN_KNOWN_MILLIS = 5_000L

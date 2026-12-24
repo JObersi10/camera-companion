@@ -63,6 +63,8 @@ import app.jobersi10.cameracompanion.core.Movement
 import app.jobersi10.cameracompanion.core.MovementRecorder
 import app.jobersi10.cameracompanion.core.PhoneAim
 import app.jobersi10.cameracompanion.core.play
+import app.jobersi10.cameracompanion.BackgroundCameras
+import kotlinx.coroutines.flow.transformLatest
 import java.util.UUID
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.onCompletion
@@ -205,9 +207,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     val search = searchRequests.flatMapLatest {
         var sending = emptySet<String>()
         repository.discovery.discover()
+            // Photos may also be chosen while this page is open, which a camera does not announce.
+            .transformLatest { cameras -> while (true) { emit(cameras); delay(BackgroundCameras.LOOK_PAUSE_MILLIS + 1_000) } }
             .onEach { cameras ->
                 val now = cameras.filter { it.isPaired && it.wantsToSend }.map { it.id }.toSet()
-                (now - sending).forEach { repository.background.onWantsToSend(it, wantsToSend = true) }
+                now.forEach { repository.background.onMayWantToSend(it) }
                 (sending - now).forEach { repository.background.onWantsToSend(it, wantsToSend = false) }
                 sending = now
             }

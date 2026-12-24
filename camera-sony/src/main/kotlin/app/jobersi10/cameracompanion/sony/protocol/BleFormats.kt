@@ -3,7 +3,7 @@ package app.jobersi10.cameracompanion.sony.protocol
 internal const val SONY_COMPANY_ID = 0x012d
 internal val SONY_CAMERA_PREFIX = byteArrayOf(3, 0)
 
-/** [wantsToSend] is set after photos were chosen on the camera to be sent. */
+/** [wantsToSend] only tells that the camera would send photos that are chosen on it. Whether it has some says `CC03`. */
 internal class CameraAdvertisement(val isReadyToPair: Boolean, val isPoweredOn: Boolean, val wantsToSend: Boolean = false)
 
 /** [data] is the manufacturer record without its two company-ID bytes, as Android delivers it. */
@@ -31,7 +31,7 @@ internal fun parseAdvertisement(data: ByteArray): CameraAdvertisement? {
  */
 internal fun switchedOnPatterns() = patterns(tag = 0x21, flag = 0x40)
 
-/** The same for a camera that has photos to send, which were chosen on it. */
+/** The same for a camera that would send photos which are chosen on it. */
 internal fun wantsToSendPatterns() = patterns(tag = 0x23, flag = 0x01)
 
 private fun patterns(tag: Byte, flag: Byte): List<Pair<ByteArray, ByteArray>> = (0 until MARK_PLACES).map { place ->

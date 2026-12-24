@@ -119,6 +119,7 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- The app asked whether to receive photos although none were chosen on the camera. Now it asks the camera itself first
 - While recording in full screen, buttons lay on top of each other, and on half a screen the controls were cut off
 - An import in the background that was stopped no longer counts as complete, which had left photos behind on the camera for good
 - Copies of photos above 26 megapixels are no longer made smaller without saying so, and every copy is opened once more before it counts as saved

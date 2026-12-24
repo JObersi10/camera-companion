@@ -60,7 +60,7 @@ class SonyLocationLink(private val context: Context) {
                 val sending = launch(start = CoroutineStart.UNDISPATCHED) { gatt.messages(WANTS_TO_SEND).mapNotNull(::parseWantsToSend).distinctUntilChanged().collect { onWantsToSend(it) } }
                 val battery = launch(start = CoroutineStart.UNDISPATCHED) { gatt.messages(BATTERY).mapNotNull(::parseBattery).distinctUntilChanged().collect { onBattery(it) } }
                 try {
-                    sendPositions(gatt, position, onBattery, onLinked)
+                    sendPositions(gatt, position, onWantsToSend, onBattery, onLinked)
                 } finally {
                     sending.cancel()
                     battery.cancel()
@@ -69,7 +69,7 @@ class SonyLocationLink(private val context: Context) {
         }
     }
 
-    private suspend fun sendPositions(gatt: GattClient, position: StateFlow<Location?>, onBattery: (Int) -> Unit, onLinked: (Boolean) -> Unit) {
+    private suspend fun sendPositions(gatt: GattClient, position: StateFlow<Location?>, onWantsToSend: (Boolean) -> Unit, onBattery: (Int) -> Unit, onLinked: (Boolean) -> Unit) {
         // From here on the phone needs to know where it is.
         onLinked(true)
         // Older cameras lack these two switches and accept positions straight away.
@@ -77,7 +77,11 @@ class SonyLocationLink(private val context: Context) {
         gatt.write(TRANSFER, ENABLE)
         try {
             val includeZone = wantsTimeZone(gatt.read(FEATURES))
-            if (gatt.has(WANTS_TO_SEND)) gatt.listen(WANTS_TO_SEND, true)
+            if (gatt.has(WANTS_TO_SEND)) {
+                gatt.listen(WANTS_TO_SEND, true)
+                // It only tells what changes, and the photos may have been chosen before.
+                gatt.read(WANTS_TO_SEND)?.let(::parseWantsToSend)?.let(onWantsToSend)
+            }
             if (gatt.has(BATTERY)) {
                 gatt.read(BATTERY)?.let(::parseBattery)?.let(onBattery)
                 gatt.listen(BATTERY, true)
@@ -105,8 +109,8 @@ class SonyLocationLink(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val TAG = "SonyLocation"
+    internal companion object {
+        private const val TAG = "SonyLocation"
         const val WANTS_TO_SEND = 0xcc03
         const val BATTERY = 0xcc10
         const val LOCATION = 0xdd11

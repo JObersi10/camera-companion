@@ -83,7 +83,9 @@ class CameraSeenReceiver : BroadcastReceiver() {
         val isGone = intent.getIntExtra(BluetoothLeScannerExtras.TYPE, 0) == ScanSettings.CALLBACK_TYPE_MATCH_LOST
         val cameras = (context.applicationContext as CompanionApplication).cameras
         if (intent.getBooleanExtra(CameraWatch.EXTRA_SENDING, false)) {
-            cameras.background.onWantsToSend(results.first().device.address, wantsToSend = !isGone && results.any { it.isCameraWantingToSend }, finished = goAsync()::finish)
+            val finished = goAsync()::finish
+            val id = results.first().device.address
+            if (!isGone && results.any { it.isCameraWantingToSend }) cameras.background.onMayWantToSend(id, finished) else cameras.background.onWantsToSend(id, wantsToSend = false, finished)
             return
         }
         cameras.background.handle(
