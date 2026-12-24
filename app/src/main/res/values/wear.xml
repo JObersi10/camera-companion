@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The watch finds the phone by this name. -->
+    <string-array name="android_wear_capabilities" tools:ignore="UnusedResources" translatable="false">
+        <item>camera_companion_phone</item>
+    </string-array>
+</resources>

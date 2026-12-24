@@ -23,6 +23,9 @@ official releases and checks them against a checksum, so anyone can build the ap
 MediaPipe normally reports its use to Google. The library that does so is left out, and
 [a stand-in](../gestures/src/main/kotlin) that does nothing takes its place.
 
+The app for watches and the one for phones talk through [Google's Wear OS library](https://developer.android.com/training/wearables/data/overview) (`play-services-wearable`, Android Software Development Kit License). It hands
+messages to the services that every phone with a watch has, and brings no statistics.
+
 ## Neural networks
 
 They run on the phone. No picture leaves it.

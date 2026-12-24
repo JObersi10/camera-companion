@@ -49,12 +49,14 @@ jobs:
             echo "$KEY" | base64 -d > ~/.android/debug.keystore
           fi
       - name: Check and build
-        run: ./gradlew :app:lintRelease :app:assembleRelease
+        run: ./gradlew :app:lintRelease :app:assembleRelease :wear:lintRelease :wear:assembleRelease
       - name: Keep the APK
         uses: actions/upload-artifact@v7
         with:
           name: camera-companion-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            wear/build/outputs/apk/release/wear-release.apk
           if-no-files-found: error
       - name: Keep reports of a failed run
         if: failure()
@@ -86,11 +88,13 @@ jobs:
           name: camera-companion-apk
       - name: Publish as cc-debug.apk
         run: |
-          mv app-release.apk cc-debug.apk
+          mv app/build/outputs/apk/release/app-release.apk cc-debug.apk
+          mv wear/build/outputs/apk/release/wear-release.apk cc-watch-debug.apk
           cat > notes.md <<END
           The newest build of Camera Companion, replaced after every change. It passed the automated tests, but nobody may have tried it on a camera yet.
 
           **Install:** download \`cc-debug.apk\` below and open it on a phone with Android 10 or newer.
+          **Watch:** \`cc-watch-debug.apk\` is for Wear OS watches. [How to install it]($GITHUB_SERVER_URL/$GH_REPO/blob/$COMMIT/docs/watch.md).
           **Update:** just install the new one over the old one. Settings and edits stay.
 
           Tell us [how it works with your camera](${{ github.server_url }}/${{ github.repository }}/issues/new?template=camera_report.yml).
@@ -105,4 +109,4 @@ jobs:
           else
             gh release create dev --verify-tag --prerelease --latest=false --title "Development build" --notes-file notes.md
           fi
-          gh release upload dev cc-debug.apk --clobber
+          gh release upload dev cc-debug.apk cc-watch-debug.apk --clobber

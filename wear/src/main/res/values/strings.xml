@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Camera Companion</string>
+    <string name="no_phone">Install Camera Companion on your phone, and keep the phone nearby.</string>
+    <string name="looking">Looking for your phone…</string>
+    <string name="not_connected">Not connected</string>
+    <string name="connecting">Connecting…</string>
+    <string name="connect">Connect</string>
+    <string name="connect_hint">If nothing happens, open the app on your phone.</string>
+    <string name="shutter">Take a photo</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop recording</string>
+    <string name="time">%1$d:%2$02d</string>
+    <string name="percent">%1$d%%</string>
+    <string name="take">Scene %1$s, take %2$d</string>
+    <string name="good">Good</string>
+    <string name="bad">Bad</string>
+    <string name="favourite">Favourite</string>
+    <string name="follow">Follow</string>
+    <string name="follow_stop">Stop</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Go on</string>
+    <string name="centre">Centre</string>
+    <string name="no_gimbal">No gimbal connected</string>
+    <string name="open_phone">Open the app on your phone to use the gimbal.</string>
+    <string name="up">Up</string>
+    <string name="down">Down</string>
+    <string name="left">Left</string>
+    <string name="right">Right</string>
+    <string name="iso">ISO</string>
+    <string name="shutter_speed">Shutter</string>
+    <string name="aperture">Aperture</string>
+    <string name="less">Less</string>
+    <string name="more">More</string>
+</resources>

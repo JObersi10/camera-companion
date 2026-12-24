@@ -25,6 +25,7 @@ import io.github.jobersi10.cameracompanion.R
 import io.github.jobersi10.cameracompanion.RemoteAction
 import io.github.jobersi10.cameracompanion.RemoteKeys
 import io.github.jobersi10.cameracompanion.Signal
+import io.github.jobersi10.cameracompanion.WatchScreen
 import io.github.jobersi10.cameracompanion.outlinesOf
 import io.github.jobersi10.cameracompanion.stepped
 import io.github.jobersi10.cameracompanion.core.OptionSymbol
@@ -1413,8 +1414,17 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         )
     }
 
+    private val watchScreen by lazy {
+        object : WatchScreen {
+            override val following = tracking.map { WatchScreen.Following(it.isOn, it.isPaused) }.distinctUntilChanged()
+            override val pictures = liveView.map { it.picture.asAndroidBitmap() to mutableTracking.value.turn.quarters }
+            override fun press(action: RemoteAction, isDown: Boolean) = this@CameraViewModel.press(action, isDown)
+        }
+    }
+
     init {
         // Here at the end, because it starts at once and needs everything above.
+        repository.watch.screen.value = watchScreen
         waitForGimbal()
         viewModelScope.launch {
             val speed = repository.preferences.trackingSpeed.first()
@@ -1474,6 +1484,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     override fun onCleared() {
+        repository.watch.screen.compareAndSet(watchScreen, null)
         recorder.stop()
         // Its memory is outside of what Android cleans up by itself. Not while it is looking at a picture.
         val looking = lookingForFaces
@@ -1495,7 +1506,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private var wasFollowing = false
-
     private companion object {
         /** For buttons that are either pressed or not. */
         const val KEY_SPEED = 0.35f

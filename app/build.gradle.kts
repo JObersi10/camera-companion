@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.effect)
+    // Talks to the app on a watch, through what every Android phone with a watch has anyway. Brings no statistics.
+    implementation(libs.play.services.wearable)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     // Runs the neural networks on a computer.

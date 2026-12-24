@@ -40,6 +40,7 @@ jobs:
           :tracking:testReleaseUnitTest
           :app:testDebugUnitTest
           :app:lintRelease
+          :wear:lintRelease
       - name: Build with the private key
         env:
           KEY: ${{ secrets.SIGNING_KEY }}
@@ -49,12 +50,13 @@ jobs:
         run: |
           trap 'rm -f "$SIGNING_KEY_FILE"' EXIT
           echo "$KEY" | base64 -d > "$SIGNING_KEY_FILE"
-          ./gradlew --no-configuration-cache :app:assembleRelease
+          ./gradlew --no-configuration-cache :app:assembleRelease :wear:assembleRelease
       - name: Prepare the draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv app/build/outputs/apk/release/app-release.apk "camera-companion-${GITHUB_REF_NAME#v}.apk"
+          mv wear/build/outputs/apk/release/wear-release.apk "camera-companion-watch-${GITHUB_REF_NAME#v}.apk"
           sha256sum camera-companion-*.apk > SHA256SUMS.txt
           awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on = ($2 == version); next} on' RELEASE_NOTES.md > notes.md
           test -s notes.md || { echo "::error::RELEASE_NOTES.md says nothing about this version"; exit 1; }

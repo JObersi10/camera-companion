@@ -6,6 +6,22 @@ What changed for people who use the app. Technical details are in the
 ## 0.20.0 – not released
 
 ### Added
+- An app for Wear OS watches: live picture, shutter, recording, marks for takes, turning and following with the gimbal, ISO, shutter speed and aperture
+- Photos, bursts and videos of the same thing are stacked, on the camera and in the library, by when they were taken and what they look like
+- A stack opens at its sharpest photo, and the sharpest ones have a star
+- Onion skin: lay what the camera sees now, or the last photo, over the live view, also as outlines only
+- Buttons of game controllers, Bluetooth pedals, keyboards and key pads can be given any of 27 jobs, in three sets
+- Short sounds and vibration for photos, recording, and when the gimbal finds or loses somebody
+- A monitor or HDMI recorder at the phone shows only the picture of the camera
+- The phone can record along whenever the camera records, and with sound from its own microphone
+- Warnings when a battery, the card or the heat will soon end the shoot, and the battery of the gimbal beside that of the camera
+- An interrupted import can go on where it stopped, also after the phone was restarted
+- Imported files can be checked by reading them again
+- Title, author, copyright, time and place of a photo can be changed, in a copy or in a file beside it
+- The editor takes over the light and colours of another photo
+- The library shows photos the way they were edited, and the original while a finger rests on them
+- Two videos are put in step by their timecode or by what both heard
+- Welcome pages, and step-by-step guides for cameras, gimbals, monitors and buttons
 - A choice of what happens while the app is closed: Dynamic, Always on, or Not in the background
 - In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
 - Live view in a small window over other apps, or following without a picture, if chosen in the settings
@@ -29,6 +45,9 @@ What changed for people who use the app. Technical details are in the
 - Hand signs: a palm held up for a second makes the gimbal go where the hand goes, closing the hand stops it, and a peace sign makes it follow that person’s face and eyes
 - A button over the live view starts and stops following.
 - The photos on the camera appear although following goes on in other menus. It waits while that page is open
+- Whoever stands right in front of the camera is found again within a moment, also if a small face was followed by mistake before
+- Following steers as strongly as the lens needs from the first second, and no longer becomes lame when it is unsure
+- Close up, the camera is told to focus again when it focused beside the face
 - Following can be paused with a button over the live view. The camera goes on focusing on the subject, and the gimbal can be turned by hand
 - Somebody who comes very close is followed by the face alone, which a network made for close faces finds, and coming close no longer passes for zooming in, after which the gimbal hardly tilted any more
 - The camera no longer hangs up again and again when the phone remembers its Wi-Fi by itself
@@ -84,6 +103,10 @@ What changed for people who use the app. Technical details are in the
 - One calm slider at a time in the editor
 
 ### Fixed
+- An import in the background that was stopped no longer counts as complete, which had left photos behind on the camera for good
+- Copies of photos above 26 megapixels are no longer made smaller without saying so, and every copy is opened once more before it counts as saved
+- A full phone says so instead of failing file by file, and the phone stays awake while files arrive
+- Copies keep the copyright and author of the photo
 - Raised hands and selecting by a tap never worked in release builds, because R8 broke MediaPipe
 - After losing its subject, the gimbal could turn on at nearly full speed and tip the camera over
 - Sending locations kept the phone awake all day, also while the camera was off

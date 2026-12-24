@@ -12,9 +12,10 @@ edits them. Start here, then read [ROADMAP.md](ROADMAP.md) for what is open and
 | `camera-link` | Bluetooth and Wi-Fi plumbing shared by all cameras | `core-camera` |
 | `camera-sony`, `camera-gopro`, `camera-blackmagic` | One brand each, behind `CameraClient` | `camera-link` |
 | `gimbal-dji` | DJI RS gimbals over Bluetooth | `core-camera` |
-| `tracking` | Neural networks on ONNX Runtime: following a subject, cutting it out | `core-camera` |
+| `tracking` | Neural networks on ONNX Runtime: finding the subject and the sky of a photo | `core-camera` |
 | `gestures` | MediaPipe: hand signs, finding people, selecting what was tapped. Google's statistics are removed here | `core-camera` |
 | `media` | JPEG, HIF and RAW decoding (C++ with libheif, libde265 and LibRaw), metadata | – |
+| `wear` | The app for watches. Shows what `WatchServer` in `app` sends, and asks it to do things. Both speak `WatchLink` from `core-camera` | `core-camera` |
 | `app` | Screens in Jetpack Compose, the photo editor in `edit/`, the video player in `video/` | all |
 
 A new brand is a new module that implements `CameraClient`. The app only learns about it in `AnyCameraClient.kt`.
@@ -26,12 +27,12 @@ JDK 17, Android SDK 36, NDK 28.2 and CMake 3.22.1. The first build downloads the
 ```bash
 ./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :camera-blackmagic:testReleaseUnitTest :gimbal-dji:testReleaseUnitTest \
   :media:testReleaseUnitTest :tracking:testReleaseUnitTest :app:testDebugUnitTest \
-  :app:lintRelease :app:assembleRelease
+  :app:lintRelease :app:assembleRelease :wear:lintRelease :wear:assembleRelease
 ```
 
 `ScreensTest` draws every screen with Robolectric and saves pictures to `app/build/screens/`. Look at them after
 changing a screen. `ReadmePicturesTest` draws the pictures of the README into `app/build/readme/`; copy them to
-`docs/images/` when those screens change. `FakeCamera.kt` speaks Sony's protocol, so connections are tested without a camera.
+`docs/images/` and, as PNG, to `fastlane/metadata/android/en-US/images/` when those screens change. `StorePicturesTest` draws the icon and banner for stores. `FakeCamera.kt` speaks Sony's protocol, so connections are tested without a camera.
 
 ## Rules
 
@@ -76,5 +77,10 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
   nobody shrinks to a tenth within a second. Check the size wherever a face is taken for somebody.
 - One picture that MediaPipe cannot cope with must not switch it off for good. Never give it a cut-out of a few pixels.
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.
+- A large face can be the subject although it was noted as a stranger, when a small one was followed by mistake. Whoever fills a third of the
+  picture is taken without asking about colours (`VisualTracker.nearest`).
+- An import that was stopped has no failed files. Only `ImportState.isComplete` says that everything arrived.
+- ExifInterface turns every letter that is not plain English into a question mark. Write those as XMP with numbers.
+- DaVinci Resolve finds the clips of an EDL by itself, but those of an FCPXML only in a folder that is chosen while importing.
 - A test that ends in the middle of saving a setting makes every later test wait forever. Tests that use `CameraRepository`
   need the rule `FinishSaves`.

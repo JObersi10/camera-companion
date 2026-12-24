@@ -43,7 +43,9 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **Live view** with touch focus, peaking, zebra, false colour, LUTs, frame guides, histogram, waveform and vectorscope
 - **Full screen**, with one button that brings the controls back
 - **Every setting the camera offers**, zoom, video, bursts, time lapse and panorama
-- Volume buttons, headsets and game controllers as the shutter
+- **Onion skin** to match the next shot to the last one, and a clean picture for a monitor or HDMI recorder
+- Volume buttons, headsets, **game controllers, pedals and key pads** with buttons that do what you choose
+- **An app for [Wear OS watches](docs/watch.md)**
 
 ### 🎯 Follow
 - **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
@@ -56,7 +58,8 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **Export for DaVinci Resolve** as a timeline with coloured markers, and for Final Cut Pro and spreadsheets
 
 ### 🖼️ Import and view
-- JPEG, **HIF** and **RAW**, by day, with bursts grouped, and continued after a lost connection
+- JPEG, **HIF** and **RAW**, by day, and continued after an interruption
+- **Stacks what belongs together**, and marks the sharpest photos of a burst
 - **Choose photos on a Sony camera and send them**. A notification offers to receive them, and you see them arrive
 - **Watch videos before you import them**, straight from the card, in the small version (proxy) if there is one
 - Inspect sharpness and clipping, compare two photos, rate them, read all metadata
@@ -66,6 +69,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **Auto** with a strength you choose, and **tap anything in the photo to change only that**. The subject, the background and the sky are found by themselves
 - Curves, colour mixer, grading wheels, brush, gradients, control points, noise, perspective, LUTs and presets
 - **All shades of RAW and HIF are kept**, originals are never changed, and every step can be undone
+- **Take the look of another photo**, and hold a finger on a photo to see it as it was
 - Many photos at once, saved as JPEG, PNG or TIFF
 
 ### 🧭 Set up

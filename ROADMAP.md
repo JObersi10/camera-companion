@@ -7,7 +7,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Before 1.0
 
 - ⬜ Dynamic mode, background import, editor and takes tried on a phone with a real camera, for a few days
-- ⬜ An export opened in DaVinci Resolve
+- ✅ An export opened in DaVinci Resolve. ⬜ Its marks compared one by one
 - ⬜ Reports from at least one other Sony and one other GoPro
 - ✅ Logo
 - ⬜ The name checked against existing apps and trademarks
@@ -41,6 +41,9 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Zoom and stabilisation of Sony cameras
 - ⬜ Controlling playback on the camera, and showing its warnings
 - ⬜ Pulling focus between two marked places
+- 🔄 Onion skin, buttons to assign, sounds, warnings, a clean picture for monitors, recording along with sound
+- ⬜ What the camera's other warnings mean. The app notes on the phone which numbers change
+- ⬜ Matching the colours of two cameras, with a phone as the reference
 
 ## Gimbal
 
@@ -49,7 +52,6 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ Following somebody who is so close that only the face is left
 - 🔄 A place in the picture of one's own, while the gimbal follows
 - 🔄 Following that adapts to the lens at once, and tells people from posters
-- 🔄 Following with a neural network, as an experiment to choose
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
 - ⬜ Other DJI gimbals
 - 🔄 A path of places with their own times
@@ -58,7 +60,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 
 - 🔄 Notes every recording, with scene, take, marks and spoken notes
 - 🔄 Export for DaVinci Resolve, Final Cut Pro and spreadsheets
-- ⬜ Checked in DaVinci Resolve itself
+- ✅ Resolve 20 finds all clips of the EDL, and those of the FCPXML in the folder that is chosen while importing
 - ⬜ Turning everything that is said in a take into text
 
 ## Photos and videos
@@ -69,6 +71,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Editor: light, colour, curves, mixer, grading, detail, perspective, presets, history, versions, several photos at once
 - 🔄 Selecting the subject, the sky, or whatever is tapped
 - 🔄 Video player with jog wheel, shuttle, LUT, loop, levels and two takes side by side
+- 🔄 Stacks of what belongs together, stars for the sharpest photos, looks taken from other photos, details to edit
+- 🔄 Two videos in step by timecode or sound
 - ⬜ Removing small things from a photo
 - ⬜ Export with 16 bits per colour
 
@@ -78,5 +82,6 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Android 10 and 11
 - 🔄 Ready for translations. See [how to translate](docs/translating.md)
 - ⬜ Tablets
-- ⬜ A small app for Wear OS watches that works through the phone: shutter, recording, notes on takes, ISO and other settings, starting an import. Only an idea
+- 🔄 [An app for Wear OS watches](docs/watch.md) that works through the phone
+- 🔄 Welcome pages and step-by-step guides
 - ⬜ A page in an app store

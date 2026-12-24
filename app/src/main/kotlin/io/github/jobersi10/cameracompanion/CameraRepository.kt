@@ -204,6 +204,7 @@ class CameraRepository(
     val background = BackgroundCameras(context, scope, this)
 
     val unseenLive = UnseenLive(context)
+    val watch = WatchServer(context, scope, this)
 
     /** Whether the app is on the screen, also as a small window. */
     val isVisible: StateFlow<Boolean> = (context.applicationContext as? CompanionApplication)?.isVisible ?: MutableStateFlow(true)
@@ -217,6 +218,7 @@ class CameraRepository(
 
     init {
         background.begin()
+        watch.begin()
         scope.launch {
             unfinished.load()
             // Only what an earlier run of the app left behind.

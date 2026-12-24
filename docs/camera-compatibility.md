@@ -51,7 +51,7 @@
 
 ¹ Used to show about 5 of the 29 pictures that arrive each second. This has been rewritten, and is not tried yet.<br>
 ² Only if the camera offers it over Wi-Fi.<br>
-³ With the DJI RS 4 Mini. The new tracker with a neural network is not tried on a gimbal yet.<br>
+³ With the DJI RS 4 Mini.<br>
 ⁴ A GoPro with GPS writes it by itself. The app only turns that on or off.<br>
 ⁵ They arrive. That the camera ends the transfer by itself afterwards is built, but not confirmed yet.
 

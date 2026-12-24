@@ -29,6 +29,6 @@ class Diary(private val context: Context) {
     private companion object {
         const val FILE_KILOBYTES = 1024
         const val OLD_FILES = 4
-        val TAGS = listOf("Follow", "Hands", "SonyCamera", "GoPro", "BackgroundCameras", "CameraNetwork", "HandFinder", "BodyFinder", "CloseFaceFinder", "SonySetup")
+        val TAGS = listOf("Follow", "Hands", "SonyCamera", "GoPro", "BackgroundCameras", "CameraNetwork", "HandFinder", "BodyFinder", "CloseFaceFinder", "SonySetup", "WatchServer")
     }
 }

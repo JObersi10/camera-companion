@@ -10,6 +10,8 @@
 | The time and, if you turn it on, your location | Your camera | Clock and location tagging |
 | A request for a picture of your camera model | Sony's server for its camera apps, over HTTPS | Once per model, if the phone has internet |
 
+If you use the app on a watch, it gets the live picture and the settings of the camera from your phone, through the Wear OS services of your phone. Nothing of it goes over the internet.
+
 The request to Sony holds the name of the model, such as "ILCE-6700", and nothing about you. Like any website,
 Sony's server sees the internet address it comes from. GoPro and other cameras are drawn by the app itself.
 
@@ -34,7 +36,8 @@ When you share or export a photo, you choose whether its location goes along.
 | Location all the time | Optional. Lets that start by itself when your camera is switched on. Without it, a tap on the notification starts it. The position is only looked up while a camera is listening |
 | Starting with the phone | Going on to look for your camera after a restart |
 | Notifications | Showing an import or a connection that goes on in the background |
-| Microphone | Only for voice notes in the take logger, and only once you record one |
+| Microphone | Only for voice notes in the take logger, and for the sound of recordings on the phone if you turn that on |
+| Vibration | Telling you without a look at the screen that a photo was taken or somebody was lost |
 
 Everything here can be checked: the app is open source. If you find something else, please
 [tell us](security.md).

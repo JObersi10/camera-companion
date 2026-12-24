@@ -14,7 +14,19 @@ small and in the corner, zoom is a button like aperture, and tapping an on-or-of
 your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, or turn
 the gimbal while it follows. One button starts, pauses or stops it.
 
-**Hand signs.** Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
+**On your wrist.** A small app for Wear OS watches shows the picture, takes photos, records, marks takes and turns the gimbal.
+
+**The best of a burst, right away.** What belongs together is stacked, a stack opens at its sharpest photo, and the sharpest have a star.
+
+**Onion skin.** Lay the last photo over the live view and match the next one to it, also with outlines only.
+
+**Your buttons.** Give the buttons of a game controller, a Bluetooth pedal or a key pad any job you like, in three sets.
+
+**On a large screen.** A monitor at the phone shows only the camera's picture.
+
+**Nothing gets lost.** An import that was interrupted goes on where it stopped, and warnings tell you before a battery or the card is empty.
+
+**Hand signs. Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
 
 **Your camera's card on your phone.** Watch videos before you import them, or choose photos on a Sony camera and send them over.
 
@@ -42,7 +54,7 @@ Automatic changes are much better, and you choose how strong they are.
 **Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
 [Help us to make it work](https://github.com/JObersi10/sony-creators#help-wanted). You do not have to program.
 
-**Good to know:** waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
+**Good to know:** the watch app, sound recording and the monitor output are new and have hardly been tried. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
 Tap yourself, and it comes back.
 
 ## 0.19.0
