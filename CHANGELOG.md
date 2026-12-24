@@ -12,7 +12,7 @@ What changed for people who use the app. Technical details are in the
 - Photos, bursts and videos of the same thing are stacked, on the camera and in the library, by when they were taken and what they look like
 - A stack opens at its sharpest photo, and the sharpest ones have a star
 - Onion skin: lay what the camera sees now, or the last photo, over the live view, also as outlines only
-- Buttons of game controllers, Bluetooth pedals, keyboards and key pads can be given any of 27 jobs, in three sets
+- Buttons of game controllers, Bluetooth pedals, keyboards and key pads can be given any of 29 jobs, in three sets. A drawn controller shows what each button does, and other buttons are added by pressing them
 - Short sounds and vibration for photos, recording, and when the gimbal finds or loses somebody
 - A monitor or HDMI recorder at the phone shows only the picture of the camera
 - The phone can record along whenever the camera records, and with sound from its own microphone

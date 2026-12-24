@@ -33,6 +33,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
 import kotlinx.coroutines.flow.update
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onLast
@@ -195,18 +197,27 @@ class ScreensTest {
         compose.onAllNodes(hasContentDescription("Live view from the camera")).fetchSemanticsNodes().isNotEmpty()
     }
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
     fun `buttons of a controller can be given another meaning`() {
         val repository = show()
         openTab("Settings")
         compose.onNodeWithText("Choose what each button does").performScrollTo().performClick()
-        waitFor("Take a photo")
+        waitFor("Add button")
         save("keys")
         compose.onNodeWithText("Video").performClick()
-        waitFor("Mark the take as good")
-        compose.onAllNodesWithText("Mark the take as good").onFirst().performClick()
-        waitFor("Remove")
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodes(hasContentDescription("Y, Mark the take as good")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Y, Mark the take as good").performClick()
         compose.onNodeWithText("Peaking on or off").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodes(hasContentDescription("Y, Peaking on or off")).fetchSemanticsNodes().isNotEmpty() }
+        // A pedal that nobody drew is heard once it is pressed.
+        compose.onNodeWithText("Add button").performScrollTo().performClick()
+        waitFor("Press the button now")
+        compose.onNode(androidx.compose.ui.test.isDialog()).performKeyInput { pressKey(androidx.compose.ui.input.key.Key.F5) }
+        waitFor("Does nothing yet")
+        save("keys-added")
+        compose.onNodeWithText("Zoom in").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.waitForIdle(); runBlocking { repository.preferences.remoteKeys.first() }.keys[android.view.KeyEvent.KEYCODE_F5] == RemoteAction.ZoomIn }
         compose.waitUntil(10_000) { compose.waitForIdle(); runBlocking { repository.preferences.remoteKeys.first() }.let { it.current == 1 && RemoteAction.Peaking in it.keys.values } }
         finish { repository.preferences.setRemoteKeys(RemoteKeys.usual) }
     }

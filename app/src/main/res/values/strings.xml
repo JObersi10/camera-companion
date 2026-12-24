@@ -865,9 +865,6 @@
     <string name="settings_keys">Buttons, pedals and controllers</string>
     <string name="keys_open">Choose what each button does</string>
     <string name="keys_open_body">For game controllers, Bluetooth pedals and remotes, keyboards and small key pads. Works while the live view is open.</string>
-    <string name="keys_hint">Press a button on your controller or pedal to choose what it does. The left stick of a controller always turns the gimbal.</string>
-    <string name="keys_none">No buttons yet. Press one.</string>
-    <string name="keys_choose">What does “%1$s” do?</string>
     <string name="keys_remove">Remove</string>
     <string name="keys_reset">Back to the usual buttons</string>
     <string name="keys_now">Buttons: %1$s</string>
@@ -1006,7 +1003,7 @@
     <string-array name="guide_buttons_steps">
         <item>Pair the controller, pedal or key pad in the phone’s Bluetooth settings.</item>
         <item>Open Settings, then Buttons, pedals and controllers.</item>
-        <item>Press a button on it, and choose what it does. There are three sets, and a button can switch between them.</item>
+        <item>Tap a button in the drawing, or press it on your controller, and choose what it does. For a pedal or key pad, tap Add button and press it.</item>
     </string-array>
     <string name="guide_buttons_note">Anything that works like a keyboard or a game controller will do. A Stream Deck speaks a language of its own and needs a computer.</string>
     <string name="welcome_control">Your camera, in your hand</string>
@@ -1039,4 +1036,12 @@
     <string name="key_focus_far">Focus further away</string>
     <string name="key_focus_next">Pull to the next focus point</string>
     <string name="stop">Stop</string>
+    <string name="keys_add">Add button</string>
+    <string name="keys_nothing">Does nothing yet</string>
+    <string name="keys_press_now">Press the button now</string>
+    <string name="keys_press_body">On your pedal, remote, key pad or controller. It has to be connected to the phone already.</string>
+    <string name="keys_stick">The left stick turns the gimbal</string>
+    <string name="keys_group_camera">Camera</string>
+    <string name="keys_group_focus">Focus and zoom</string>
+    <string name="keys_group_exposure">Exposure</string>
 </resources>
