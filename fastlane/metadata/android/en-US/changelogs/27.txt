@@ -1,5 +1,6 @@
 • The app sleeps until your camera is switched on
 • Following keeps your eyes in the middle, up close too
+• Shortcuts: record, turn and pull the focus by themselves, also from Tasker
 • Hand signs, onion skin, buttons for controllers and pedals
 • An app for Wear OS watches
 • Stacks what belongs together, and finds the sharpest photos

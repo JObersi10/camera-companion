@@ -176,6 +176,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[REMOTE_KEYS] = keys.toJson().toString() }
     }
 
+    /** Whether other apps on this phone may work the camera and are told what happens. */
+    val isAutomationOn: Flow<Boolean> = store.data.map { it[AUTOMATION] == true }.distinctUntilChanged()
+    suspend fun setAutomation(isOn: Boolean) {
+        store.edit { it[AUTOMATION] = isOn }
+    }
+
     val shortcuts: Flow<List<Shortcut>> = store.data.map { saved -> saved[SHORTCUTS]?.let(::shortcutsOf).orEmpty() }.distinctUntilChanged()
     suspend fun changeShortcuts(change: (List<Shortcut>) -> List<Shortcut>) {
         store.edit { it[SHORTCUTS] = change(it[SHORTCUTS]?.let(::shortcutsOf).orEmpty()).toJson() }
@@ -442,6 +448,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val WELCOMED = booleanPreferencesKey("welcomed")
         val AUTHOR = stringPreferencesKey("author")
         val COPYRIGHT = stringPreferencesKey("copyright")
+        val AUTOMATION = booleanPreferencesKey("automation")
         val SHORTCUTS = stringPreferencesKey("shortcuts")
         val REMOTE_KEYS = stringPreferencesKey("remote_keys")
         val SOUND = booleanPreferencesKey("sound")

@@ -54,6 +54,7 @@ import io.github.jobersi10.cameracompanion.core.Shortcut
 import io.github.jobersi10.cameracompanion.core.ShortcutRunner
 import io.github.jobersi10.cameracompanion.core.StepFailure
 import io.github.jobersi10.cameracompanion.core.StepProblem
+import io.github.jobersi10.cameracompanion.AutomationEvent
 import io.github.jobersi10.cameracompanion.ShortcutSteps
 import io.github.jobersi10.cameracompanion.core.FocusState
 import io.github.jobersi10.cameracompanion.core.Framing
@@ -444,6 +445,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         pulling?.cancel()
     }
 
+    val preferences = repository.preferences
     val shortcuts = repository.preferences.shortcuts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val mutableShortcutRun = MutableStateFlow<ShortcutRun?>(null)
     val shortcutRun = mutableShortcutRun.asStateFlow()
@@ -470,17 +472,18 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (shortcut == null) signal(Signal.Refused) else runShortcut(shortcut)
     }
 
-    fun runShortcut(shortcut: Shortcut) {
-        if (runningShortcut?.isActive == true || shortcut.steps.isEmpty()) return
+    /** Returns false if it does not even begin. */
+    fun runShortcut(shortcut: Shortcut): Boolean {
+        if (repository.isShortcutRunning || shortcut.steps.isEmpty()) return false
         // A time lapse and a shortcut would fight over camera and gimbal.
         if (mutableSeries.value != null) {
             messageQueue.trySend(R.string.shortcut_series)
-            return
+            return false
         }
         shortcutSteps.obstacle(shortcut, mutableFocusMarks.value.size)?.let { (index, problem) ->
             signal(Signal.Refused)
             mutableShortcutRun.value = ShortcutRun(shortcut, failure = StepFailure(index, problem), hasBegun = false)
-            return
+            return false
         }
         stopPulling()
         route?.cancel()
@@ -491,11 +494,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             try {
                 failure = ShortcutRunner(SystemClock::elapsedRealtime, shortcutSteps::perform).run(shortcut) { round, steps -> mutableShortcutRun.value = ShortcutRun(shortcut, round, steps) }
                 if (failure == null) messageQueue.send(R.string.shortcut_done) else signal(Signal.Refused)
+                repository.automation.tell(if (failure == null) AutomationEvent.SHORTCUT_DONE else AutomationEvent.SHORTCUT_FAILED, shortcut.name)
             } finally {
                 repository.isShortcutRunning = false
                 mutableShortcutRun.value = failure?.let { ShortcutRun(shortcut, failure = it) }
             }
         }
+        return true
     }
 
     /** A recording that it began goes on, so that nothing is lost by stopping. */
@@ -504,11 +509,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableShortcutRun.value = null
     }
 
+    private fun photoTaken() {
+        signal(Signal.Photo)
+        repository.automation.tell(AutomationEvent.PHOTO_TAKEN)
+    }
+
     private suspend fun shootForShortcut(): CaptureResult {
         withTimeoutOrNull(CAPTURE_WAIT_MILLIS) { mutableIsCapturing.first { !it } }
         if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return CaptureResult.Rejected
         return try {
-            client.capture().also { if (it == CaptureResult.Captured) signal(Signal.Photo) }
+            client.capture().also { if (it == CaptureResult.Captured) photoTaken() }
         } finally {
             mutableIsCapturing.value = false
         }
@@ -707,7 +717,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             try {
                 val result = shoot()
                 if (result == CaptureResult.Captured) {
-                    signal(Signal.Photo)
+                    photoTaken()
                     if (monitor.value.overlayFollows) keepOnionSkin()
                 } else if (result != CaptureResult.Cancelled) signal(Signal.Refused)
                 val message = when (result) {
@@ -1583,6 +1593,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             override val following = tracking.map { WatchScreen.Following(it.isOn, it.isPaused) }.distinctUntilChanged()
             override val pictures = liveView.map { it.picture.asAndroidBitmap() to mutableTracking.value.turn.quarters }
             override fun press(action: RemoteAction, isDown: Boolean) = this@CameraViewModel.press(action, isDown)
+            override fun run(shortcut: Shortcut) = runShortcut(shortcut)
+            override fun stopShortcut() = this@CameraViewModel.stopShortcut()
         }
     }
 

@@ -6,6 +6,7 @@ What changed for people who use the app. Technical details are in the
 ## 0.20.0 – not released
 
 ### Added
+- Tasker, MacroDroid and other apps can take photos, record and run shortcuts, and are told what happens. Off until you allow it
 - Shortcuts: camera and gimbal do several things by themselves, one after the other or at the same time, such as turning while the focus is pulled during a recording. Started on the screen or with a button of a controller
 - In manual focus, the dial is the focus ring. Focus points can be marked, and pulled between in a time you choose, one by one or all in order
 - Sony cameras at a USB cable: connected in a moment, without Bluetooth and Wi-Fi. Photos can be copied from cameras of any brand

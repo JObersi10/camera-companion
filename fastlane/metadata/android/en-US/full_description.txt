@@ -4,6 +4,7 @@ See what your camera sees, control it, bring the photos over and edit them, all 
 * Live view with touch focus, peaking, zebra, false colour, LUTs, histogram, waveform and vectorscope
 * Every setting the camera offers, time lapse and panorama
 * Onion skin: match your next shot to the one before
+* Shortcuts: record, turn the gimbal and pull the focus by themselves, also from Tasker and MacroDroid
 * Game controllers, Bluetooth pedals and key pads as buttons, and an app for Wear OS watches
 
 <b>Follow</b>

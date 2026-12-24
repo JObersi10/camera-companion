@@ -34,6 +34,10 @@
 | Recording videos | ✅ | ✅ | 🔄 |
 | Changing settings | ✅ | ✅ | 🔄 |
 | Touch focus | ✅ | ➖ | ➖ |
+| Focusing by hand, and pulling focus between points | 🔄 ⁶ | ➖ | ➖ |
+| Shortcuts | 🔄 | 🔄 | 🔄 |
+| USB cable: connecting | ✅ | ➖ | ➖ |
+| USB cable: copying photos | 🔄 | 🔄 | 🔄 |
 | Zoom | 🔄 ² | ➖ | ➖ |
 | Stabilisation | 🔄 ² | 🔄 | ➖ |
 | Heat warning | ✅ | ➖ | ➖ |
@@ -53,7 +57,8 @@
 ² Only if the camera offers it over Wi-Fi.<br>
 ³ With the DJI RS 4 Mini.<br>
 ⁴ A GoPro with GPS writes it by itself. The app only turns that on or off.<br>
-⁵ They arrive. That the camera ends the transfer by itself afterwards is built, but not confirmed yet.
+⁵ They arrive. That the camera ends the transfer by itself afterwards is built, but not confirmed yet.<br>
+⁶ In manual focus, if the camera offers it. The α6700 does.
 
 The photo editor and the video player work without a camera, with everything that is on the phone. Sony's HIF and ARW files open with all of their shades.
 

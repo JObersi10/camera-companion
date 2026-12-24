@@ -12,6 +12,9 @@
 
 If you use the app on a watch, it gets the live picture and the settings of the camera from your phone, through the Wear OS services of your phone. Nothing of it goes over the internet.
 
+If you allow automation, every app on your phone can work the camera and is told when something happens, such as a recording. They get the model of the camera, and
+the names you gave your shortcuts, but no pictures, places or other names. This is off until you turn it on.
+
 The request to Sony holds the name of the model, such as "ILCE-6700", and nothing about you. Like any website,
 Sony's server sees the internet address it comes from. GoPro and other cameras are drawn by the app itself.
 

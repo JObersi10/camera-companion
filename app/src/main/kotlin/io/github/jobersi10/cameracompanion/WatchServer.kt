@@ -13,6 +13,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.GimbalState
 import io.github.jobersi10.cameracompanion.core.SettingKind
+import io.github.jobersi10.cameracompanion.core.Shortcut
 import io.github.jobersi10.cameracompanion.core.WatchAction
 import io.github.jobersi10.cameracompanion.core.WatchPaths
 import io.github.jobersi10.cameracompanion.core.WatchState
@@ -36,13 +37,17 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What only an open app can do for the watch, because following and the picture live there. */
+/** What only an open app can do for the watch and for other apps, because following and the picture live there. */
 interface WatchScreen {
     val following: Flow<Following>
 
     /** Pictures of the live view and by how many quarters they have to be turned. */
     val pictures: Flow<Pair<Bitmap, Int>>
     fun press(action: RemoteAction, isDown: Boolean)
+
+    /** Returns false if it does not even begin. */
+    fun run(shortcut: Shortcut): Boolean
+    fun stopShortcut()
 
     data class Following(val isOn: Boolean, val isPaused: Boolean)
 }

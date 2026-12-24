@@ -14,19 +14,27 @@ small and in the corner, zoom is a button like aperture, and tapping an on-or-of
 your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, or turn
 the gimbal while it follows. One button starts, pauses or stops it.
 
+**Shortcuts for your camera.** Put steps in a list, and camera and gimbal do them by themselves: record, turn, pull the focus, stop. One after the other,
+or at the same time. Start one with a tap, a button of a controller, or from Tasker and MacroDroid.
+
+**Focus like on a lens.** In manual focus, the dial is the focus ring. Mark two or more points and let the app pull between them.
+
+**Faster with a cable.** Plug your Sony camera into the phone, and it is connected in a moment.
+
 **On your wrist.** A small app for Wear OS watches shows the picture, takes photos, records, marks takes and turns the gimbal.
 
 **The best of a burst, right away.** What belongs together is stacked, a stack opens at its sharpest photo, and the sharpest have a star.
 
 **Onion skin.** Lay the last photo over the live view and match the next one to it, also with outlines only.
 
-**Your buttons.** Give the buttons of a game controller, a Bluetooth pedal or a key pad any job you like, in three sets.
+**Your buttons.** Give the buttons of a game controller, a Bluetooth pedal or a key pad any job you like, in three sets. A drawn controller shows
+what each button does.
 
 **On a large screen.** A monitor at the phone shows only the camera's picture.
 
 **Nothing gets lost.** An import that was interrupted goes on where it stopped, and warnings tell you before a battery or the card is empty.
 
-**Hand signs. Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
+**Hand signs.** Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
 
 **Your camera's card on your phone.** Watch videos before you import them, or choose photos on a Sony camera and send them over.
 
@@ -54,7 +62,7 @@ Automatic changes are much better, and you choose how strong they are.
 **Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
 [Help us to make it work](https://github.com/JObersi10/sony-creators#help-wanted). You do not have to program.
 
-**Good to know:** the watch app, sound recording and the monitor output are new and have hardly been tried. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
+**Good to know:** shortcuts, pulling focus, Tasker and MacroDroid, the watch app, sound recording and the monitor output are new and have hardly been tried. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
 Tap yourself, and it comes back.
 
 ## 0.19.0

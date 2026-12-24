@@ -1095,4 +1095,34 @@
         <item>Tap Run. To start it with a controller or pedal, open Settings, then Buttons, pedals and controllers.</item>
     </string-array>
     <string name="guide_shortcuts_note">If you stop a shortcut, the gimbal and the zoom stop at once. A recording goes on until you stop it, so that nothing is lost.</string>
+    <string name="automation">Tasker, MacroDroid and other apps</string>
+    <string name="automation_body">Let them work the camera, and tell them what happens</string>
+    <string name="automation_allow">Allow automation</string>
+    <string name="automation_allow_body">Every app on this phone can then take photos, record and run your shortcuts. They are told when something happens, such as a recording, but get no pictures, places or names of cameras.</string>
+    <string name="automation_how">How it works</string>
+    <string name="automation_plugin">The easy way: in Tasker, add the action Plugin, Camera Companion. In MacroDroid, add the action Tasker/Locale Plugin. Then choose what to do.</string>
+    <string name="automation_intents">To react to something, wait for an intent with one of the names below. To send an action yourself, send it as a broadcast to the package %1$s. Tap a name to copy it.</string>
+    <string name="automation_actions">What it can do</string>
+    <string name="automation_events">What it tells</string>
+    <string name="automation_extra">With the extra “%1$s”</string>
+    <string name="automation_copied">Copied</string>
+    <string name="automation_choose">What should it do?</string>
+    <string name="automation_run_shortcut">Run a shortcut</string>
+    <string name="automation_stop_shortcut">Stop the shortcut</string>
+    <string name="automation_connect">Connect the last camera</string>
+    <string name="automation_connected">Camera connected</string>
+    <string name="automation_disconnected">Camera disconnected</string>
+    <string name="automation_photo">Photo taken with this phone</string>
+    <string name="automation_recording">Recording started</string>
+    <string name="automation_recorded">Recording stopped</string>
+    <string name="automation_imported">Import done</string>
+    <string name="automation_import_incomplete">Import ended before everything arrived</string>
+    <string name="automation_gimbal">Gimbal connected</string>
+    <string name="automation_gimbal_gone">Gimbal disconnected</string>
+    <string name="automation_following">Following started</string>
+    <string name="automation_followed">Following stopped</string>
+    <string name="automation_shortcut_done">Shortcut done</string>
+    <string name="automation_shortcut_failed">Shortcut could not be finished</string>
+    <string name="automation_battery">Camera battery at 15 % or less</string>
+    <string name="automation_refused">An action was not possible</string>
 </resources>

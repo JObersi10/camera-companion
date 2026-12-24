@@ -10,7 +10,9 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -18,6 +20,10 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -28,7 +34,11 @@ import io.github.jobersi10.cameracompanion.core.CameraCapabilities
 import io.github.jobersi10.cameracompanion.core.CameraDevice
 import io.github.jobersi10.cameracompanion.core.ConnectionState
 import io.github.jobersi10.cameracompanion.core.FocusBox
+import io.github.jobersi10.cameracompanion.core.GimbalAngles
 import io.github.jobersi10.cameracompanion.core.Heat
+import io.github.jobersi10.cameracompanion.core.Shortcut
+import io.github.jobersi10.cameracompanion.core.ShortcutStep
+import io.github.jobersi10.cameracompanion.core.StepAction
 import io.github.jobersi10.cameracompanion.core.takes.MarkerKind
 import io.github.jobersi10.cameracompanion.edit.MaskFinder
 import io.github.jobersi10.cameracompanion.ui.CameraViewModel
@@ -116,6 +126,7 @@ internal fun Bitmap.jpeg() = ByteArrayOutputStream().also { compress(Bitmap.Comp
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+@OptIn(ExperimentalTestApi::class)
 class ReadmePicturesTest {
     @get:Rule(order = 0)
     val saves = FinishSaves()
@@ -156,6 +167,11 @@ class ReadmePicturesTest {
 
     private fun waitFor(text: String) = compose.waitUntil(20_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
+    /** Every page begins its live view anew, which takes a moment. */
+    private fun waitForPicture() = compose.waitUntil(20_000) {
+        compose.onAllNodes(hasContentDescription("Live view from the camera")).fetchSemanticsNodes().isNotEmpty() && compose.onAllNodes(hasText("Starting live view", substring = true)).fetchSemanticsNodes().isEmpty()
+    }
+
     private fun app(): CameraRepository {
         val device = CameraDevice("id", "My camera", isPaired = true)
         client.state.value = ConnectionState.Connected(device, CameraCapabilities(canCapture = true, canLiveView = true, canRecord = true, canImport = true, model = "ILCE-6700"))
@@ -165,7 +181,7 @@ class ReadmePicturesTest {
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
         compose.setContent { CompanionApp(camera, import, library, SetupViewModel(repository), emptyList()) { } }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Live view from the camera")).fetchSemanticsNodes().isNotEmpty() }
+        waitForPicture()
         return repository
     }
 
@@ -181,7 +197,42 @@ class ReadmePicturesTest {
         repository.takes.mark(MarkerKind.Good)
         compose.onNodeWithContentDescription("Takes").performClick()
         waitFor("Recording on")
+        waitForPicture()
+        settle()
         save("takes")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun `a shortcut and the buttons of a controller`() {
+        val repository = app()
+        val steps = listOf(
+            ShortcutStep(StepAction.Record(true)), ShortcutStep(StepAction.Turn(GimbalAngles(35f, 0f), 6f)), ShortcutStep(StepAction.Focus(1, 3f), isTogether = true, afterSeconds = 2f),
+            ShortcutStep(StepAction.Record(false)),
+        )
+        runBlocking { repository.preferences.changeShortcuts { listOf(Shortcut("1", "Reveal", steps)) } }
+        // Without those that are not on the drawing, because a computer knows no names for them.
+        val drawn = RemoteKeys.usual.sets.map { set -> set.filterKeys { it !in listOf(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN) && !KeyEvent.isMediaSessionKey(it) } }
+        runBlocking { repository.preferences.setRemoteKeys(RemoteKeys(drawn).withShortcut(KeyEvent.KEYCODE_BUTTON_R2, "1")) }
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        waitFor("Reveal")
+        settle()
+        compose.onNodeWithText("Reveal").performClick()
+        waitFor("Begin after")
+        settle()
+        save("shortcuts")
+        compose.onNodeWithText("Done").performScrollTo().performClick()
+        settle()
+        compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.Back) }
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Choose what each button does").performScrollTo().performClick()
+        waitFor("Add button")
+        settle()
+        save("controller")
+        runBlocking {
+            repository.preferences.changeShortcuts { emptyList() }
+            repository.preferences.setRemoteKeys(RemoteKeys.usual)
+        }
     }
 
     @Test
@@ -189,6 +240,8 @@ class ReadmePicturesTest {
     fun `full screen`() {
         app()
         compose.onNodeWithContentDescription("Full screen").performClick()
+        settle()
+        waitForPicture()
         save("full-screen")
     }
 

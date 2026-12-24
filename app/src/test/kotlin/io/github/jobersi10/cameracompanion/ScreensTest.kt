@@ -221,6 +221,13 @@ class ScreensTest {
         compose.waitUntil(5_000) { compose.waitForIdle(); runBlocking { repository.preferences.remoteKeys.first() }.keys[android.view.KeyEvent.KEYCODE_F5] == RemoteAction.ZoomIn }
         compose.waitUntil(10_000) { compose.waitForIdle(); runBlocking { repository.preferences.remoteKeys.first() }.let { it.current == 1 && RemoteAction.Peaking in it.keys.values } }
         finish { repository.preferences.setRemoteKeys(RemoteKeys.usual) }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Tasker, MacroDroid and other apps").performScrollTo().performClick()
+        waitFor("Allow automation")
+        save("automation")
+        compose.onNodeWithText("Allow automation").performClick()
+        compose.waitUntil(5_000) { compose.waitForIdle(); runBlocking { repository.preferences.isAutomationOn.first() } }
+        runBlocking { repository.preferences.setAutomation(false) }
     }
 
     @Test

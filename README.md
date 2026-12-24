@@ -30,6 +30,8 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | Shoot | Log takes |
 |:---:|:---:|
 | [<img src="docs/images/remote.webp" alt="Live view with exposure settings below" width="300">](docs/images/remote.webp) | [<img src="docs/images/takes.webp" alt="Live view with timer, scene, take and coloured buttons below" width="300">](docs/images/takes.webp) |
+| **Let it do the move** | **Give every button a job** |
+| [<img src="docs/images/shortcuts.webp" alt="A shortcut that records while the gimbal turns and the focus is pulled" width="300">](docs/images/shortcuts.webp) | [<img src="docs/images/controller.webp" alt="A drawn game controller with a symbol on each button for what it does" width="300">](docs/images/controller.webp) |
 | **Edit** | **Tap what you want to change** |
 | [<img src="docs/images/editor.webp" alt="Photo editor with automatic changes and presets" width="300">](docs/images/editor.webp) | [<img src="docs/images/editor-select.webp" alt="Cut-outs of the subject, the background and the sky to choose from" width="300">](docs/images/editor-select.webp) |
 
@@ -44,10 +46,14 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **Full screen**, with one button that brings the controls back
 - **Every setting the camera offers**, zoom, video, bursts, time lapse and panorama
 - **Onion skin** to match the next shot to the last one, and a clean picture for a monitor or HDMI recorder
-- **Shortcuts** that do several things by themselves, such as recording while the gimbal turns and the focus is pulled
+- **Focus by hand** with a dial that works like the ring of a lens, and pull focus between points you mark
 - Volume buttons, headsets, **game controllers, pedals and key pads** with buttons that do what you choose
 - **Over Wi-Fi or a [USB cable](docs/protocols/sony-usb.md)**
 - **An app for [Wear OS watches](docs/watch.md)**
+
+### ⚡ Automate
+- **[Shortcuts](docs/shortcuts.md)** do several things by themselves, one after the other or at the same time: record, turn the gimbal, pull the focus, change settings
+- Start one on the screen, with a button of a controller, or from **[Tasker, MacroDroid](docs/automation.md)** and other apps, which can also react to the camera
 
 ### 🎯 Follow
 - **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
@@ -130,6 +136,7 @@ The APK is then in `app/build/outputs/apk/release/`. [AGENTS.md](AGENTS.md) expl
 
 | | |
 |---|---|
+| [Shortcuts](docs/shortcuts.md) · [Tasker and MacroDroid](docs/automation.md) · [Watch](docs/watch.md) | How to use what is new |
 | [Protocols](docs/protocols/README.md) | How [Sony](docs/protocols/sony-wifi.md), [GoPro](docs/protocols/gopro.md), [Blackmagic](docs/protocols/blackmagic.md) and [DJI](docs/protocols/dji-ronin.md) devices talk, and what is inside [Sony's files](docs/protocols/sony-files.md) |
 | [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) | What is new, what changed, what comes next |
 | [Contributing](CONTRIBUTING.md) · [Translating](docs/translating.md) · [Releasing](docs/releasing.md) | How to help, with and without programming |

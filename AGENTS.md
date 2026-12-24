@@ -45,6 +45,7 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
   `docs/protocols`, and mark what was tried on a real device and what was only read somewhere.
 - **Nothing private in commits, tests or docs**: no names of someone's camera or phone, serial numbers, network
   names, addresses, file paths from a computer, or photos.
+- `Automation.kt` is open for every app on the phone. A new command there must do nothing while automation is off, and events must carry nothing private.
 - Send a gimbal only the commands in [docs/protocols/dji-ronin.md](docs/protocols/dji-ronin.md). An unknown
   one could move it or change its firmware settings.
 - Originals are never changed. Edits are kept as numbers and saved as copies.

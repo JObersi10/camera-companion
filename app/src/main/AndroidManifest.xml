@@ -76,6 +76,34 @@
                 <data android:host="*" android:pathPrefix="/companion" android:scheme="wear" />
             </intent-filter>
         </service>
+        <!-- For Tasker, MacroDroid and the like. Open for every app, but it does nothing until the user turns it on. -->
+        <receiver android:name=".AutomationReceiver" android:exported="true" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.PHOTO" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.RECORD_START" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.RECORD_STOP" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.SHORTCUT" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.SHORTCUT_STOP" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.CONNECT" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.DISCONNECT" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.FOLLOW_START" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.FOLLOW_STOP" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.CENTER" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.MARK_GOOD" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.MARK_BAD" />
+                <action android:name="io.github.jobersi10.cameracompanion.action.MARK_FAVOURITE" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".ui.AutomationChoiceActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".CameraSeenReceiver" android:exported="false" />
         <!-- Open for Android itself. All it does is to look for cameras again. -->
         <receiver android:name=".WakeReceiver" android:exported="true">

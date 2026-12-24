@@ -75,6 +75,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
     val connection by camera.connection.collectAsStateWithLifecycle()
     var isSupportOpen by rememberSaveable { mutableStateOf(false) }
     var areKeysOpen by rememberSaveable { mutableStateOf(false) }
+    var isAutomationOpen by rememberSaveable { mutableStateOf(false) }
+    if (isAutomationOpen) return AutomationScreen(camera.preferences) { isAutomationOpen = false }
     var areGuidesOpen by rememberSaveable { mutableStateOf(false) }
     if (areGuidesOpen) return GuidesScreen { areGuidesOpen = false }
     if (areKeysOpen) return KeysScreen(camera) { areKeysOpen = false }
@@ -175,7 +177,10 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                     }
                 }
             }
-            Group(R.string.settings_keys) { LinkRow(R.string.keys_open, R.string.keys_open_body) { areKeysOpen = true } }
+            Group(R.string.settings_keys) {
+                LinkRow(R.string.keys_open, R.string.keys_open_body) { areKeysOpen = true }
+                LinkRow(R.string.automation, R.string.automation_body) { isAutomationOpen = true }
+            }
             Group(R.string.settings_feedback) {
                 val (sound, vibration) = camera.feedbackOptions.collectAsStateWithLifecycle().value
                 SwitchRow(R.string.feedback_sound, R.string.feedback_sound_body, sound, camera::setSound)
