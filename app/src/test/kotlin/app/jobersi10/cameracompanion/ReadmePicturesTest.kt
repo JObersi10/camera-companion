@@ -35,6 +35,8 @@ import app.jobersi10.cameracompanion.core.CameraDevice
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.FocusBox
 import app.jobersi10.cameracompanion.core.GimbalAngles
+import app.jobersi10.cameracompanion.core.GimbalReport
+import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Heat
 import app.jobersi10.cameracompanion.core.Shortcut
 import app.jobersi10.cameracompanion.core.ShortcutStep
@@ -172,11 +174,13 @@ class ReadmePicturesTest {
         compose.onAllNodes(hasContentDescription("Live view from the camera")).fetchSemanticsNodes().isNotEmpty() && compose.onAllNodes(hasText("Starting live view", substring = true)).fetchSemanticsNodes().isEmpty()
     }
 
+    private val gimbal = ScriptedGimbal()
+
     private fun app(): CameraRepository {
         val device = CameraDevice("id", "My camera", isPaired = true)
         client.state.value = ConnectionState.Connected(device, CameraCapabilities(canCapture = true, canLiveView = true, canRecord = true, canImport = true, model = "ILCE-6700"))
         client.status.value = client.status.value.copy(heat = Heat.Fine)
-        val repository = CameraRepository(application, client, ScriptedGimbal(), ScriptedSetup()) { emptyList() }
+        val repository = CameraRepository(application, client, gimbal, ScriptedSetup()) { emptyList() }
         val camera = CameraViewModel(repository)
         val import = ImportViewModel(repository)
         val library = LibraryViewModel(application)
@@ -233,6 +237,19 @@ class ReadmePicturesTest {
             repository.preferences.changeShortcuts { emptyList() }
             repository.preferences.setRemoteKeys(RemoteKeys.usual)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun `the page of the gimbal`() {
+        app()
+        gimbal.report.value = GimbalReport(GimbalAngles(38f, 14f), batteryPercent = 76)
+        gimbal.state.value = GimbalState.Ready
+        compose.onNodeWithContentDescription("Accessories").performClick()
+        compose.onNodeWithText("DJI Ronin Gimbal").performClick()
+        waitFor("Use phone")
+        settle()
+        save("gimbal")
     }
 
     @Test

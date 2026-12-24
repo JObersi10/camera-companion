@@ -3,6 +3,7 @@ package app.jobersi10.cameracompanion.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -67,5 +68,31 @@ class ShortcutTest {
         assertEquals(listOf("0 Photo", "100 Wait", "1100 Photo", "1200 Wait"), log)
         assertEquals(listOf(0 to listOf(0), 0 to listOf(1), 1 to listOf(0), 1 to listOf(1)), rounds)
         assertNull(runner().run(shortcut()))
+    }
+
+    @Test
+    fun `the steps before a repeat happen again, also in one another`() = runTest {
+        // Two photos, then turn. All of that three times.
+        val shortcut = shortcut(
+            ShortcutStep(StepAction.Photo), ShortcutStep(StepAction.Repeat(1, 2)), ShortcutStep(turn), ShortcutStep(StepAction.Repeat(3, 3), isTogether = true), ShortcutStep(StepAction.Beep, isTogether = true),
+        )
+        assertEquals(listOf(listOf(0), listOf(1), listOf(2), listOf(3), listOf(4)), shortcut.groups)
+        assertNull(runner().run(shortcut))
+        val order = log.map { it.substringAfter(' ') }
+        assertEquals(List(3) { listOf("Photo", "Photo", "Turn") }.flatten() + "Beep", order)
+    }
+
+    @Test
+    fun `a repeat that reaches too far back begins at the top, and one without anything before it does nothing`() = runTest {
+        assertNull(runner().run(shortcut(ShortcutStep(StepAction.Repeat(4, 3)), ShortcutStep(StepAction.Photo), ShortcutStep(StepAction.Repeat(9, 2)))))
+        assertEquals(2, log.size)
+    }
+
+    @Test
+    fun `without an end it goes on until it is stopped`() = runTest {
+        val job = launch { ShortcutRunner({ currentTime }) { log += "x"; null }.run(shortcut(ShortcutStep(StepAction.Beep), times = Shortcut.ENDLESS)) }
+        delay(1_050)
+        job.cancel()
+        assertEquals(6, log.size)
     }
 }

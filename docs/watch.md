@@ -2,14 +2,22 @@
 
 🔄 Built for Wear OS 3 and newer, such as the Galaxy Watch 4. **Not tried on a real watch yet.**
 
+<img src="images/watch.webp" alt="The live picture with one button, the menu, one setting, and a stick for the gimbal" width="420">
+
 It is a remote for the app on your phone, which does all the work. The phone has to be nearby and connected to the camera.
 
 | Page | What is on it |
 |---|---|
-| Camera | A small live picture, the shutter, recording, time and battery |
+| Picture | The live picture and one button, which takes a photo or records, whatever the camera is set to. A tap on the picture hides the button |
+| Menu, one swipe away | Only what works at the moment, with battery and photos left at the top |
+| Settings | ISO, shutter speed, aperture, white balance and more. One value fills the screen, with − and +, and the bezel or crown changes it too |
+| Gimbal | A stick to turn it, following, pausing and centring |
+| Shortcuts | Start, continue and stop [shortcuts](shortcuts.md) |
+| Timer | Counts down 3 or 10 seconds on your wrist, then takes the photo |
+| Zoom, focus | Zooms while you hold it, focuses on the middle, or pulls to the next focus point |
 | Takes | Scene and take, and marks for good, favourite and bad |
-| Gimbal | Turning, following, pausing. Needs the app open on the phone |
-| Settings | ISO, shutter speed and aperture, step by step |
+
+Swipe to the right to go back. The gimbal, shortcuts and zoom need the app open on the phone.
 
 ## Installing it
 

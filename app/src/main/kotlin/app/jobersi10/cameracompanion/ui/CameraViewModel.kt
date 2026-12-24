@@ -56,6 +56,16 @@ import app.jobersi10.cameracompanion.core.StepFailure
 import app.jobersi10.cameracompanion.core.StepProblem
 import app.jobersi10.cameracompanion.AutomationEvent
 import app.jobersi10.cameracompanion.ShortcutSteps
+import app.jobersi10.cameracompanion.StepHost
+import app.jobersi10.cameracompanion.core.AngleChaser
+import app.jobersi10.cameracompanion.core.Cue
+import app.jobersi10.cameracompanion.core.Movement
+import app.jobersi10.cameracompanion.core.MovementRecorder
+import app.jobersi10.cameracompanion.core.PhoneAim
+import app.jobersi10.cameracompanion.core.play
+import java.util.UUID
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.onCompletion
 import app.jobersi10.cameracompanion.core.FocusState
 import app.jobersi10.cameracompanion.core.Framing
 import app.jobersi10.cameracompanion.core.GimbalAngles
@@ -307,7 +317,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
         if (plan.places.any { it != null }) {
             setTracking(false)
-            route?.cancel()
+            stopMotion()
         }
         mutableSeries.value = SeriesState(kind, null, secondsPerPhoto)
         repository.isSeriesRunning = true
@@ -450,7 +460,43 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val mutableShortcutRun = MutableStateFlow<ShortcutRun?>(null)
     val shortcutRun = mutableShortcutRun.asStateFlow()
     private var runningShortcut: Job? = null
-    private val shortcutSteps by lazy { ShortcutSteps(client, gimbal, ::shootForShortcut, ::pullForShortcut) { if (it != mutableTracking.value.isOn) toggleFollowing() } }
+    private val shortcutSteps by lazy {
+        ShortcutSteps(client, gimbal, object : StepHost {
+            override suspend fun shoot() = shootForShortcut()
+            override suspend fun pull(point: Int, seconds: Float) = pullForShortcut(point, seconds)
+            override fun mark(kind: MarkerKind) = repository.takes.mark(kind) != null
+            override fun beep() = signal(Signal.Step)
+            override fun follow(isOn: Boolean) { if (isOn != mutableTracking.value.isOn) toggleFollowing() }
+            override suspend fun await(cue: Cue) = awaitCue(cue)
+        })
+    }
+
+    /** Whether a shortcut waits for a tap to go on. */
+    private val mutableWaitsForTap = MutableStateFlow(false)
+    val waitsForTap = mutableWaitsForTap.asStateFlow()
+    fun continueShortcut() {
+        mutableWaitsForTap.value = false
+    }
+
+    private suspend fun awaitCue(cue: Cue): StepProblem? {
+        if (cue == Cue.Tap) {
+            mutableWaitsForTap.value = true
+            try {
+                mutableWaitsForTap.first { !it }
+            } finally {
+                mutableWaitsForTap.value = false
+            }
+            return null
+        }
+        var since = SystemClock.elapsedRealtime()
+        // Somebody passing by, or hidden for a moment, does not count.
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastBoxes.any { it.kind == BoxKind.Face } != (cue == Cue.Somebody)) since = now
+            if (now - since >= if (cue == Cue.Somebody) SOMEBODY_MILLIS else NOBODY_MILLIS) return null
+            delay(100)
+        }
+    }
 
     fun saveShortcut(shortcut: Shortcut) {
         viewModelScope.launch {
@@ -465,8 +511,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
     }
 
-    /** From a button: pressed again, it stops. */
+    /** From a button: pressed again, it goes on if it waits for that, or else it stops. */
     fun toggleShortcut(id: String) {
+        if (mutableWaitsForTap.value) return continueShortcut()
         if (runningShortcut?.isActive == true) return stopShortcut()
         val shortcut = shortcuts.value.find { it.id == id }
         if (shortcut == null) signal(Signal.Refused) else runShortcut(shortcut)
@@ -486,7 +533,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             return false
         }
         stopPulling()
-        route?.cancel()
+        stopMotion()
         repository.isShortcutRunning = true
         mutableShortcutRun.value = ShortcutRun(shortcut)
         runningShortcut = viewModelScope.launch {
@@ -695,14 +742,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var steering: Job? = null
 
     /** Keeps turning at this speed until told otherwise, for sticks that only report changes. */
-    fun steerGimbal(pan: Float, tilt: Float) {
+    fun steerGimbal(pan: Float, tilt: Float, forMillis: Long = Long.MAX_VALUE) {
         steering?.cancel()
         if (mutableTracking.value.isOn) return
         if (pan == 0f && tilt == 0f) return gimbal.move(0f, 0f)
+        stopMotion()
         steering = viewModelScope.launch {
-            while (true) {
+            val began = SystemClock.elapsedRealtime()
+            while (SystemClock.elapsedRealtime() - began < forMillis) {
                 gimbal.move(pan, tilt)
-                delay(100)
+                delay(40)
             }
         }
     }
@@ -832,6 +881,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val GimbalState.isIdle get() = this == GimbalState.Off || this == GimbalState.NotFound || this == GimbalState.Lost || this == GimbalState.Unreachable
     fun centerGimbal() {
         setTracking(false)
+        stopMotion()
         gimbal.center()
     }
 
@@ -839,14 +889,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun calibrateGimbal() {
         setTracking(false)
-        route?.cancel()
+        stopMotion()
         gimbal.calibrate()
     }
 
     fun setGimbalAsleep(isAsleep: Boolean) {
         if (isAsleep) {
             setTracking(false)
-            route?.cancel()
+            stopMotion()
         }
         gimbal.setAsleep(isAsleep)
     }
@@ -881,12 +931,149 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun goTo(point: Waypoint) = gimbal.goTo(point.angles, secondsFor(gimbal.report.value.angles, point.copy(moveSeconds = 1)))
 
     private var route: Job? = null
+
+    /** Whatever turns the gimbal by a plan ends, because something else takes over. */
+    private fun stopMotion() {
+        route?.cancel()
+        playing?.cancel()
+        steeringByPhone?.cancel()
+    }
+
+    val movements = repository.preferences.movements.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val mutableRecordsMovementSince = MutableStateFlow<Long?>(null)
+
+    /** Since when the way of the gimbal is recorded, or null. */
+    val recordsMovementSince = mutableRecordsMovementSince.asStateFlow()
+    private var movementRecording: Job? = null
+
+    /** However the gimbal is moved until [stopRecordingMovement]: by hand, by the stick, by a controller or by the phone. */
+    fun recordMovement(name: String) {
+        if (movementRecording?.isActive == true) return
+        val recorder = MovementRecorder()
+        mutableRecordsMovementSince.value = SystemClock.elapsedRealtime()
+        movementRecording = viewModelScope.launch {
+            try {
+                while (mutableRecordsMovementSince.value != null && gimbal.state.value == GimbalState.Ready) {
+                    val angles = gimbal.report.value.angles
+                    if (angles != null && !recorder.add(angles, SystemClock.elapsedRealtime())) break
+                    delay(100)
+                }
+                val points = recorder.finish() ?: return@launch messageQueue.send(R.string.movement_nothing)
+                repository.preferences.changeMovements { it + Movement(UUID.randomUUID().toString(), name, points) }
+                messageQueue.send(R.string.movement_saved)
+            } finally {
+                mutableRecordsMovementSince.value = null
+            }
+        }
+    }
+
+    fun stopRecordingMovement() {
+        viewModelScope.launch {
+            // The gimbal says only once a second where it is, so the end of the way is still to come.
+            delay(MOVEMENT_END_MILLIS)
+            mutableRecordsMovementSince.value = null
+        }
+    }
+
+    fun renameMovement(id: String, name: String) {
+        viewModelScope.launch { repository.preferences.changeMovements { all -> all.map { if (it.id == id) it.copy(name = name) else it } } }
+    }
+
+    fun deleteMovement(id: String) {
+        viewModelScope.launch { repository.preferences.changeMovements { all -> all.filter { it.id != id } } }
+    }
+
+    private var playing: Job? = null
+    private val mutablePlayingMovement = MutableStateFlow<String?>(null)
+
+    /** The ID of the movement that the gimbal repeats right now. */
+    val playingMovement = mutablePlayingMovement.asStateFlow()
+    fun playMovement(movement: Movement, seconds: Float, isBackwards: Boolean) {
+        if (repository.isShortcutRunning || repository.isSeriesRunning) return
+        setTracking(false)
+        stopMotion()
+        playing = viewModelScope.launch {
+            mutablePlayingMovement.value = movement.id
+            try {
+                val problem = gimbal.play(if (isBackwards) movement.backwards() else movement, seconds, SystemClock::elapsedRealtime)
+                if (problem != null) messageQueue.send(if (problem == StepProblem.GimbalStuck) R.string.gimbal_stuck_short else R.string.step_no_gimbal)
+            } finally {
+                mutablePlayingMovement.compareAndSet(movement.id, null)
+            }
+        }
+    }
+
+    fun stopMovement() {
+        playing?.cancel()
+    }
+
+    data class PhoneSteering(val isPaused: Boolean = false, val strength: Float = 1f)
+
+    private val mutablePhoneSteering = MutableStateFlow<PhoneSteering?>(null)
+
+    /** Not null while the gimbal copies how this phone is turned. */
+    val phoneSteering = mutablePhoneSteering.asStateFlow()
+    private var steeringByPhone: Job? = null
+
+    fun steerByPhone() {
+        if (gimbal.state.value != GimbalState.Ready || gimbal.report.value.isAsleep || repository.isShortcutRunning || repository.isSeriesRunning) return
+        setTracking(false)
+        stopMotion()
+        steeringByPhone = viewModelScope.launch {
+            mutablePhoneSteering.value = PhoneSteering(strength = lastStrength)
+            try {
+                // In a pocket or in another app, the phone would swing the camera about.
+                val isNotWanted = combine(repository.isVisible, gimbal.state, gimbal.report) { visible, state, report -> !visible || state != GimbalState.Ready || report.isAsleep }
+                val ending = launch { isNotWanted.first { it } }
+                val steering = launch { mutablePhoneSteering.map { it?.isPaused to it?.strength }.distinctUntilChanged().collectLatest { (isPaused, strength) -> if (isPaused == false) followPhone(strength ?: 1f) } }
+                ending.join()
+                steering.cancelAndJoin()
+            } finally {
+                mutablePhoneSteering.value = null
+            }
+        }
+    }
+
+    private var lastStrength = 1f
+
+    private suspend fun followPhone(strength: Float) {
+        val aim = PhoneAim(strength)
+        val chaser = AngleChaser()
+        var last = 0L
+        try {
+            repository.phoneAim.onCompletion { if (it == null) { messageQueue.trySend(R.string.phone_steer_impossible); stopPhoneSteering() } }.collect { look ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - last < STEER_MILLIS) return@collect
+                last = now
+                val here = gimbal.report.value.angles
+                if (look == null || here == null) {
+                    aim.letGo()
+                    return@collect gimbal.move(0f, 0f)
+                }
+                val target = aim.follow(look, here, now)
+                val (pan, tilt) = chaser.speed(here, target, aim.pace, now)
+                gimbal.move(pan, tilt)
+            }
+        } finally {
+            gimbal.move(0f, 0f)
+        }
+    }
+
+    /** Paused, the phone can be held more comfortably before it goes on. */
+    fun pausePhoneSteering(isPaused: Boolean) = mutablePhoneSteering.update { it?.copy(isPaused = isPaused) }
+    fun setPhoneStrength(strength: Float) {
+        lastStrength = strength
+        mutablePhoneSteering.update { it?.copy(strength = strength) }
+    }
+    fun stopPhoneSteering() {
+        steeringByPhone?.cancel()
+    }
     private val mutableIsOnRoute = MutableStateFlow(false)
     val isOnRoute = mutableIsOnRoute.asStateFlow()
 
     /** Visits all places in order. The way to the first one is not part of the plan, so it only takes what it needs. */
     fun startRoute() {
-        route?.cancel()
+        stopMotion()
         route = viewModelScope.launch(Dispatchers.Default) {
             mutableIsOnRoute.value = true
             try {
@@ -904,12 +1091,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     fun stopRoute() {
-        route?.cancel()
+        stopMotion()
         // Asking for the present place ends a move that is under way.
         gimbal.report.value.angles?.let { gimbal.goTo(it, 1f) }
     }
     /** While somebody is followed, this chooses a new place for them: where they are once the gimbal is let go. */
     fun moveGimbal(pan: Float, tilt: Float) {
+        if (pan != 0f || tilt != 0f) stopMotion()
         val state = mutableTracking.value
         if (state.isOn && !state.isPaused && !state.followsHand) {
             if (pan == 0f && tilt == 0f && composingSince == 0L && SystemClock.elapsedRealtime() - turnedByHandMillis > TURNED_BY_HAND_MILLIS) return
@@ -919,6 +1107,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         gimbal.move(pan, tilt)
     }
     fun disconnectGimbal() {
+        stopMotion()
         wasGimbalSentAway.value = true
         setTracking(false)
         gimbal.disconnect()
@@ -1003,7 +1192,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun setTracking(isOn: Boolean) {
         if (isOn == mutableTracking.value.isOn) return
         forgetSubject()
-        if (isOn) route?.cancel()
+        if (isOn) stopMotion()
         mutableTracking.update { it.copy(isOn = isOn, isPaused = false) }
         wantedSince = 0L
         // A picture that is still being looked at must not push the gimbal once more after this.
@@ -1588,9 +1777,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private val watchScreen by lazy {
         object : WatchScreen {
-            override val following = tracking.map { WatchScreen.Following(it.isOn, it.isPaused) }.distinctUntilChanged()
+            override val following = combine(tracking, mutableShortcutRun, mutableWaitsForTap, mutableFocusMarks) { tracking, run, waits, marks ->
+                WatchScreen.Following(tracking.isOn, tracking.isPaused, run?.takeIf { it.failure == null }?.shortcut?.name, waits, marks.size)
+            }.distinctUntilChanged()
             override val pictures = liveView.map { it.picture.asAndroidBitmap() to mutableTracking.value.turn.quarters }
             override fun press(action: RemoteAction, isDown: Boolean) = this@CameraViewModel.press(action, isDown)
+            override fun turn(pan: Float, tilt: Float) = steerGimbal(pan, tilt, WATCH_TURN_MILLIS)
+            override fun autofocus() = focusAt(0.5f, 0.5f)
+            override fun continueShortcut() = this@CameraViewModel.continueShortcut()
             override fun run(shortcut: Shortcut) = runShortcut(shortcut)
             override fun stopShortcut() = this@CameraViewModel.stopShortcut()
         }
@@ -1693,6 +1887,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         /** For buttons that are either pressed or not. */
         const val KEY_SPEED = 0.35f
         const val MOST_FOCUS_TO_DO = 12
+        const val SOMEBODY_MILLIS = 300L
+        const val NOBODY_MILLIS = 2_000L
+        const val MOVEMENT_END_MILLIS = 1_000L
+        const val WATCH_TURN_MILLIS = 500L
+        const val STEER_MILLIS = 30L
         const val CAPTURE_WAIT_MILLIS = 10_000L
         const val LOST_SIGNAL_MILLIS = 1_200L
 

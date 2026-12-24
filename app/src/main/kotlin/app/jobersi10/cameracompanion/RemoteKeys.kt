@@ -88,6 +88,13 @@ fun CameraSetting.stepped(isUp: Boolean): SettingOption? {
     return (if (isUp) all.filter { it.first > now + 1e-9 }.minByOrNull { it.first } else all.filter { it.first < now - 1e-9 }.maxByOrNull { it.first })?.second
 }
 
+/** The same, and for what is no number, such as the white balance, simply what the camera names next. */
+fun CameraSetting.nextTo(isUp: Boolean): SettingOption? {
+    if (options.any { valueOf(it.label) != null }) return stepped(isUp)
+    val here = options.indexOfFirst { it.value == current.value }
+    return if (here < 0) options.firstOrNull() else options.getOrNull(if (isUp) here + 1 else here - 1)
+}
+
 /** "1/250", "0.5\"", "f/2.8", "+0.7" or "12800" as a number. */
 internal fun valueOf(label: String): Double? {
     val text = label.trim().replace(',', '.').replace('\u2212', '-')

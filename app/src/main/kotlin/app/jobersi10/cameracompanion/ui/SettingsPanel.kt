@@ -100,7 +100,7 @@ fun SettingsPanel(
     /** Lower, for where the picture needs the room. */
     isCompact: Boolean = false,
     onZoom: (Int) -> Unit = { },
-    /** In landscape the dial stands upright at the edge, under the thumb. This is what else stands beside it. */
+    /** In landscape the dial stands upright right beside the picture. This is what else stands beside it. */
     beside: (@Composable () -> Unit)? = null,
     /** Takes the place of the wheel while the lens is focused by hand. True if it has to stand upright. */
     focusDial: (@Composable (isUpright: Boolean) -> Unit)? = null,
@@ -150,13 +150,13 @@ fun SettingsPanel(
         beside?.invoke()
     } }
     if (beside == null) tilesAndMore(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-    else Row(Modifier.fillMaxSize().padding(start = 8.dp)) {
-        tilesAndMore(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()))
+    else Row(Modifier.fillMaxSize().padding(end = 8.dp)) {
         Box(Modifier.width(96.dp).fillMaxHeight(), Alignment.Center) {
             if (isZoom) ZoomRocker(zoom!!, Modifier.fillMaxHeight().padding(vertical = 8.dp), zoomText(status), isUpright = true, onZoom)
             else if (current?.kind == SettingKind.FocusMode && status.canTurnFocus && focusDial != null) focusDial(true)
             else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange, isUpright = true)
         }
+        tilesAndMore(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()))
     }
     val mode = quick.firstOrNull { it.kind == SettingKind.ExposureMode }
     if (isModeOpen && mode != null) ModeSheet(mode, modeControl, status.settings.firstOrNull { it.kind == SettingKind.SubMode }, onChange, onOpenTimeLapse, onOpenPanorama) { isModeOpen = false }
@@ -370,6 +370,7 @@ private fun UprightWheel(setting: CameraSetting, onPick: (SettingOption) -> Unit
     val scope = rememberCoroutineScope()
     val fling = rememberSnapFlingBehavior(wheel.list)
     Row(Modifier.fillMaxSize()) {
+        Dial(wheel.list, itemHeight, fling, isUpright = true)
         LazyColumn(
             Modifier.weight(1f).fillMaxHeight(), wheel.list, contentPadding = PaddingValues(vertical = side),
             flingBehavior = fling, horizontalAlignment = Alignment.CenterHorizontally,
@@ -378,7 +379,6 @@ private fun UprightWheel(setting: CameraSetting, onPick: (SettingOption) -> Unit
                 WheelValue(option, index == wheel.middle.value, Modifier.fillMaxWidth().height(itemHeight)) { scope.launch { wheel.list.animateScrollToItem(index) } }
             }
         }
-        Dial(wheel.list, itemHeight, fling, isUpright = true)
     }
 }
 
@@ -435,7 +435,8 @@ private fun Dial(list: LazyListState, itemSize: Dp, fling: FlingBehavior, isUpri
                 2.dp.toPx(), StrokeCap.Round,
             )
         }
-        drawLine(accent, place(radius, 0f), place(radius, 0.3f), 3.dp.toPx(), StrokeCap.Round)
+        // Points at the value, which stands beside an upright dial and above a lying one.
+        drawLine(accent, place(radius, if (isUpright) 0.7f else 0f), place(radius, if (isUpright) 1f else 0.3f), 3.dp.toPx(), StrokeCap.Round)
     }
 }
 

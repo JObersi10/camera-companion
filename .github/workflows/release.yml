@@ -40,6 +40,7 @@ jobs:
           :media:testReleaseUnitTest
           :tracking:testReleaseUnitTest
           :app:testDebugUnitTest
+          :wear:testDebugUnitTest
           :app:lintRelease
           :wear:lintRelease
       - name: Build with the private key

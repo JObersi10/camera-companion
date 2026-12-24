@@ -13,7 +13,7 @@ sleeps until your Sony camera is switched on nearby. Then a notification offers 
 location. When the camera is gone, location stops after 15 minutes and the rest after 30. Prefer it differently? Choose *Always on* or
 *Not in the background* in the settings.
 
-**More picture, less clutter.** The live view is as large as your phone allows, also when the camera is upright. The histogram is
+**More picture, less clutter.** The live view is as large as your phone allows, also when the camera is upright, or whole beside the controls if you choose *Fit*. No button lies on it any more. The histogram is
 small and in the corner, zoom is a button like aperture, and tapping an on-or-off setting again switches it.
 
 **Following that keeps your eyes in the middle.** Choose smooth, normal or responsive. It follows you when you come so close that only
@@ -23,11 +23,15 @@ the gimbal while it follows. One button starts, pauses or stops it.
 **Shortcuts for your camera.** Put steps in a list, and camera and gimbal do them by themselves: record, turn, pull the focus, stop. One after the other,
 or at the same time. Start one with a tap, a button of a controller, or from Tasker and MacroDroid.
 
+**Your phone is the camera.** Turn your phone, and the gimbal turns the same way. Record a movement once, and let the gimbal repeat it: slower, faster or backwards.
+
+**A gimbal that moves softly.** It starts and stops without a jerk, and everything for it is on one clear page with a large stick.
+
 **Focus like on a lens.** In manual focus, the dial is the focus ring. Mark two or more points and let the app pull between them.
 
 **Faster with a cable.** Plug your Sony camera into the phone, and it is connected in a moment.
 
-**On your wrist.** A small app for Wear OS watches shows the picture, takes photos, records, marks takes and turns the gimbal.
+**On your wrist.** A small app for Wear OS watches shows the picture with one button. Swipe for settings, gimbal, shortcuts, timer and takes.
 
 **The best of a burst, right away.** What belongs together is stacked, a stack opens at its sharpest photo, and the sharpest have a star.
 

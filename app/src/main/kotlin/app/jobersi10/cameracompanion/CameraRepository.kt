@@ -25,6 +25,7 @@ import app.jobersi10.cameracompanion.core.CameraSetup
 import app.jobersi10.cameracompanion.core.CameraShot
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.Gimbal
+import app.jobersi10.cameracompanion.core.GimbalAngles
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.MediaKind
 import app.jobersi10.cameracompanion.core.Hand
@@ -160,6 +161,8 @@ class CameraRepository(
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
     fun createFeedback(scope: CoroutineScope, isSoundOn: () -> Boolean, isVibrationOn: () -> Boolean) = Feedback(context, scope, isSoundOn, isVibrationOn)
     fun createHandFinder(): (Bitmap) -> List<Hand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }
+    /** Where this phone looks. */
+    var phoneAim: Flow<GimbalAngles?> = phoneAim(context)
     fun createBodyFinder() = BodyFinder(context)
     fun createCloseFaceFinder() = CloseFaceFinder(context)
 

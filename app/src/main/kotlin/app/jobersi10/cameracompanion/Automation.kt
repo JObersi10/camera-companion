@@ -11,7 +11,6 @@ import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Shortcut
 import app.jobersi10.cameracompanion.core.ShortcutRunner
 import app.jobersi10.cameracompanion.core.StepAction
-import app.jobersi10.cameracompanion.core.StepProblem
 import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -168,8 +167,11 @@ class Automation(private val context: Context, private val scope: CoroutineScope
     /** Without a screen there are no focus points, and nobody can be followed. Everything else works. */
     private fun runUnseen(shortcut: Shortcut): Boolean {
         if (running?.isActive == true || repository.isShortcutRunning || repository.isSeriesRunning) return false
-        val steps = ShortcutSteps(client, gimbal, ::shoot, pull = { _, _ -> StepProblem.NoFocusPoint }, follow = {})
-        if (shortcut.steps.any { it.action == StepAction.Follow(true) } || steps.obstacle(shortcut, focusPoints = 0) != null) return false
+        val steps = ShortcutSteps(client, gimbal, object : StepHost {
+            override suspend fun shoot() = this@Automation.shoot()
+            override fun mark(kind: MarkerKind) = repository.takes.mark(kind) != null
+        })
+        if (shortcut.steps.any { it.action == StepAction.Follow(true) || it.action is StepAction.WaitFor } || steps.obstacle(shortcut, focusPoints = 0) != null) return false
         repository.isShortcutRunning = true
         running = scope.launch {
             try {

@@ -39,6 +39,7 @@ jobs:
           :media:testReleaseUnitTest
           :tracking:testReleaseUnitTest
           :app:testDebugUnitTest
+          :wear:testDebugUnitTest
       # The same key every time, so that a test build can update the one before. Copies of the repository do not have it
       # and get a key of their own.
       - name: Use the key for test builds

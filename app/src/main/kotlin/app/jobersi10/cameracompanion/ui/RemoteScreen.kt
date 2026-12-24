@@ -62,6 +62,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -149,19 +152,20 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
         return
     }
     val window = LocalWindowInfo.current.containerSize
-    // In landscape the picture needs the height, so the controls hold what the bar would show.
-    val hasTopBar = window.height >= window.width || state !is ConnectionState.Connected
+    // In landscape the picture needs the height, so the controls hold what the bar would show. Half a screen may be wide, but has no room beside the picture.
+    val isWide = window.width > window.height && window.width >= with(LocalDensity.current) { LEAST_WIDE.roundToPx() }
+    val hasTopBar = !isWide || state !is ConnectionState.Connected
     Scaffold(
         topBar = {
             if (hasTopBar) TopAppBar(
                 title = {
                     Column {
-                        Text(state.deviceName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (state is ConnectionState.Connected) StatusLine(stringResource(R.string.connected), isGood = true)
+                        Text(state.deviceName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        if (state is ConnectionState.Connected) StatusText(status, gimbalBattery(viewModel), isShort = true)
                     }
                 },
                 actions = {
-                    if (state is ConnectionState.Connected) StatusText(status, gimbalBattery(viewModel))
+                    if (state is ConnectionState.Connected) PictureButtons(viewModel)
                 },
                 navigationIcon = {
                     IconButton(goBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
@@ -173,7 +177,7 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             when (state) {
-                is ConnectionState.Connected -> Controls(viewModel, state, status, goBack)
+                is ConnectionState.Connected -> Controls(viewModel, state, status, isWide, goBack)
                 is ConnectionState.Failed -> Failure(state, viewModel)
                 else -> Progress(state, viewModel::disconnect)
             }
@@ -196,23 +200,26 @@ fun StatusLine(text: String, isGood: Boolean) = Row(
     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.size(8.dp).background(if (isGood) Color(0xff34a853) else MaterialTheme.colorScheme.outline, CircleShape))
-    Text(text, style = MaterialTheme.typography.bodyMedium)
+    Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
+/** [isShort] leaves out words where there is no room, and [isUpright] puts everything below each other. */
 @Composable
-fun StatusText(status: CameraStatus, gimbalPercent: Int? = null) = Row(
-    Modifier.padding(end = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-) {
+fun StatusText(status: CameraStatus, gimbalPercent: Int? = null, isShort: Boolean = false, isUpright: Boolean = false) =
+    if (isUpright) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { StatusItems(status, gimbalPercent, isShort = true) }
+    else Row(Modifier.padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (isShort) 7.dp else 12.dp)) { StatusItems(status, gimbalPercent, isShort) }
+
+@Composable
+private fun StatusItems(status: CameraStatus, gimbalPercent: Int?, isShort: Boolean) {
     if (status.isCardReady == false) {
-        StatusItem(R.drawable.ic_card, stringResource(R.string.no_card), color = MaterialTheme.colorScheme.error)
+        StatusItem(R.drawable.ic_card, stringResource(R.string.no_card), color = MaterialTheme.colorScheme.error, isShort = isShort)
     } else if (status.isMovie && status.videoSecondsLeft != null) {
         val minutes = status.videoSecondsLeft!! / 60
         val time = stringResource(R.string.video_time, minutes / 60, minutes % 60)
-        StatusItem(R.drawable.ic_video, time, stringResource(R.string.video_time_left, time))
+        StatusItem(R.drawable.ic_video, time, stringResource(R.string.video_time_left, time), isShort = isShort)
     } else {
         status.photosLeft?.let {
-            StatusItem(R.drawable.ic_card, it.toString(), stringResource(R.string.photos_left, it))
+            StatusItem(R.drawable.ic_card, it.toString(), stringResource(R.string.photos_left, it), isShort = isShort)
         }
     }
     status.heat?.let { heat ->
@@ -222,15 +229,15 @@ fun StatusText(status: CameraStatus, gimbalPercent: Int? = null) = Row(
             Heat.TooHot -> MaterialTheme.colorScheme.error to R.string.heat_too_hot
         }
         // While all is well, the picture alone is enough.
-        StatusItem(R.drawable.ic_heat, if (heat == Heat.Fine) "" else stringResource(text), stringResource(text), color)
+        StatusItem(R.drawable.ic_heat, if (heat == Heat.Fine || isShort) "" else stringResource(text), stringResource(text), color, isShort = isShort)
     }
     status.batteryPercent?.let {
         val color = if (it <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
-        StatusItem(R.drawable.ic_battery, stringResource(R.string.battery, it), stringResource(R.string.battery_description, it), color)
+        StatusItem(R.drawable.ic_battery, stringResource(R.string.battery, it), stringResource(R.string.battery_description, it), color, isShort = isShort)
     }
     gimbalPercent?.let {
         val color = if (it <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
-        StatusItem(R.drawable.ic_gimbal, stringResource(R.string.battery, it), stringResource(R.string.gimbal_battery_description, it), color)
+        StatusItem(R.drawable.ic_gimbal, stringResource(R.string.battery, it), stringResource(R.string.gimbal_battery_description, it), color, isShort = isShort)
     }
 }
 
@@ -263,13 +270,13 @@ private val CameraStatus.isMovie
         listOf(OptionSymbol.Movie, OptionSymbol.SlowMotion, OptionSymbol.Interval)
 
 @Composable
-private fun StatusItem(icon: Int, text: String, description: String = text, color: Color = LocalContentColor.current) = Row(
+private fun StatusItem(icon: Int, text: String, description: String = text, color: Color = LocalContentColor.current, isShort: Boolean = false) = Row(
     Modifier.clearAndSetSemantics { contentDescription = description },
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalArrangement = Arrangement.spacedBy(if (isShort) 2.dp else 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(painterResource(icon), null, Modifier.size(18.dp), tint = color)
-    if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+    Icon(painterResource(icon), null, Modifier.size(if (isShort) 15.dp else 18.dp), tint = color)
+    if (text.isNotEmpty()) Text(text, style = if (isShort) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, color = color, maxLines = 1, softWrap = false)
 }
 
 @Composable
@@ -310,7 +317,7 @@ fun CenteredMessage(content: @Composable () -> Unit) = Column(
 ) { content() }
 
 @Composable
-private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, onBack: () -> Unit) {
+private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, isWide: Boolean, onBack: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -334,16 +341,21 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     if (areShortcutsOpen) ShortcutsSheet(viewModel, status) { areShortcutsOpen = false }
     var isPanoramaOpen by remember { mutableStateOf(false) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    val live = rememberLiveTouch()
 
     val isPictureWide by viewModel.isPictureWide.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val isWide = maxWidth > maxHeight
+        // On half a screen not everything fits, but the shutter is always there.
+        val isTiny = !isWide && maxHeight < TINY_HEIGHT
+        val most = maxHeight * 0.62f
         // An upright picture needs the height that the controls would take. On a short screen, such as 16:9, they would cover
         // half of a wide one.
         val isCompact = isWide || !isPictureWide || maxHeight - maxWidth * 2 / 3 < CONTROLS_HEIGHT
+        val options by viewModel.monitor.collectAsStateWithLifecycle()
         AroundPicture(
-            isWide,
-            picture = { Box(contentAlignment = Alignment.Center) { LiveView(viewModel, state, status, tracking) } },
+            isWide, options.isFitted,
+            picture = { Box(contentAlignment = Alignment.Center) { LiveView(viewModel, state, status, tracking, live) } },
+            notices = { LiveNotices(viewModel, status, tracking, live) },
             corner = { Box { Scopes(viewModel, Modifier.padding(8.dp)) } },
         ) {
             // Over the background it cannot be told apart, and over the picture that shines through.
@@ -364,19 +376,23 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         onOpenTakes = { viewModel.setTakesOpen(true) },
                         onOpenShortcuts = { areShortcutsOpen = true },
                     )
-                    ShutterRow(viewModel, state, status, tracking.isOn, isCompact) { areAccessoriesOpen = true }
                 }
+                val shutter = @Composable { ShutterRow(viewModel, state, status, tracking.isOn, isCompact) { areAccessoriesOpen = true } }
                 if (isWide) Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         IconButton(onBack, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                        StatusText(status, gimbalBattery(viewModel))
+                        StatusText(status, gimbalBattery(viewModel), isShort = true)
+                        Row { PictureButtons(viewModel) }
                     }
                     if (status.isRecording) MarkRow(viewModel.takes)
-                    settings(tools)
+                    settings { tools(); shutter() }
                 } else Column(Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
-                    if (status.isRecording) MarkRow(viewModel.takes)
-                    settings(null)
-                    tools()
+                    Column(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier, Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                        if (status.isRecording) MarkRow(viewModel.takes)
+                        settings(null)
+                        tools()
+                    }
+                    shutter()
                 }
             }
         }
@@ -406,48 +422,64 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
 private val CONTROLS_HEIGHT = 390.dp
 private val CONTROLS_WIDTH = 320.dp
 
+/** Below this, everything is below the picture and nothing beside it. */
+internal val LEAST_WIDE = 560.dp
+private val TINY_HEIGHT = 430.dp
+
 /**
  * The picture gets all the room there is. The controls below it, or beside it if [isWide], lie over it only where both do
- * not fit. [corner] stands next to the controls, outside the picture if that leaves room.
+ * not fit, unless [isFitted]. The [notices] keep to what is free of them. [corner] stands next to the controls, outside the picture if that leaves room.
  */
 @Composable
-private fun AroundPicture(isWide: Boolean, picture: @Composable () -> Unit, corner: @Composable () -> Unit, controls: @Composable () -> Unit) =
-    Layout(listOf(picture, corner, controls), Modifier.fillMaxSize()) { (pictures, corners, panels), constraints ->
+private fun AroundPicture(isWide: Boolean, isFitted: Boolean, picture: @Composable () -> Unit, notices: @Composable () -> Unit, corner: @Composable () -> Unit, controls: @Composable () -> Unit) =
+    Layout(listOf(picture, notices, corner, controls), Modifier.fillMaxSize()) { (pictures, words, corners, panels), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val free = Constraints(maxWidth = width, maxHeight = height)
         val panel = panels.first().measure(if (isWide) Constraints(maxWidth = min(CONTROLS_WIDTH.roundToPx(), width / 2), minHeight = height, maxHeight = height) else Constraints(minWidth = width, maxWidth = width, maxHeight = height))
-        val view = pictures.first().measure(free)
         val scopes = corners.first().measure(free)
         val room = if (isWide) IntSize(width - panel.width, height) else IntSize(width, height - panel.height)
+        val view = pictures.first().measure(if (isFitted) Constraints(maxWidth = room.width, maxHeight = room.height) else free)
         // If it fits below the picture, the picture makes way for it.
         val spare = room.height - view.height
         val top = if (corners.isNotEmpty() && scopes.width > 0 && spare >= scopes.height) (spare - scopes.height) / 2 else max(0, spare / 2)
+        val left = max(0, (room.width - view.width) / 2)
+        // They may be wider than an upright picture, but never reach the controls.
+        val noticeWidth = if (view.width < LEAST_NOTICES.roundToPx()) room.width else min(view.width, room.width)
+        val notice = words.map { it.measure(Constraints(minWidth = noticeWidth, maxWidth = noticeWidth, maxHeight = max(0, room.height - top))) }
         layout(width, height) {
-            view.place(max(0, (room.width - view.width) / 2), top)
+            view.place(left, top)
+            notice.forEach { it.place(if (noticeWidth == room.width) 0 else left, top) }
             scopes.place(0, max(0, room.height - scopes.height))
             panel.place(width - panel.width, height - panel.height)
         }
     }
 
+private val LEAST_NOTICES = 300.dp
+
+/** What the finger did on the picture. The picture and the buttons over it both need to know. */
+class LiveTouch(point: MutableState<Offset?>, tapped: MutableState<Boolean>) {
+    var focusPoint by point
+    var hasTapped by tapped
+    var hasPicture by mutableStateOf(false)
+}
+
 @Composable
-fun LiveView(
-    viewModel: CameraViewModel,
-    state: ConnectionState.Connected,
-    status: CameraStatus,
-    tracking: TrackingState,
-    /** Without them the picture belongs to another page. */
-    hasButtons: Boolean = true,
-) {
+fun rememberLiveTouch(): LiveTouch {
+    val point = remember { mutableStateOf<Offset?>(null) }
+    val tapped = rememberSaveable { mutableStateOf(false) }
+    return remember { LiveTouch(point, tapped) }
+}
+
+@Composable
+fun LiveView(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, tracking: TrackingState, live: LiveTouch = rememberLiveTouch()) {
     val frame by viewModel.liveView.collectAsStateWithLifecycle(null)
     val options by viewModel.monitor.collectAsStateWithLifecycle()
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
-    val isFullScreen by viewModel.isFullScreen.collectAsStateWithLifecycle()
-    var focusPoint by remember { mutableStateOf<Offset?>(null) }
-    var hasTapped by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
     val current = frame
+    SideEffect { live.hasPicture = current != null && !isImporting }
     if (current == null || isImporting) {
         val message = when {
             isImporting -> R.string.live_view_paused
@@ -459,40 +491,32 @@ fun LiveView(
         }
         return
     }
-    val volumeKeys by viewModel.volumeKeys.collectAsStateWithLifecycle()
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
+    MonitorView(
+        current, options, tracking, live.focusPoint, status.focus, overlay?.let { remember(it) { it.asImageBitmap() } },
+        onTap = if (!status.canTouchFocus && !tracking.isOn) null else { point ->
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            live.focusPoint = point
+            live.hasTapped = true
+            viewModel.focusAt(point.x, point.y)
+        },
+    )
+}
+
+/** Everything that is going on, over the picture. The buttons are elsewhere, so that the picture stays free. */
+@Composable
+fun LiveNotices(viewModel: CameraViewModel, status: CameraStatus, tracking: TrackingState, live: LiveTouch, modifier: Modifier = Modifier) {
+    if (!live.hasPicture) return
+    val volumeKeys by viewModel.volumeKeys.collectAsStateWithLifecycle()
+    val isFullScreen by viewModel.isFullScreen.collectAsStateWithLifecycle()
     val series by viewModel.series.collectAsStateWithLifecycle()
     val shortcutRun by viewModel.shortcutRun.collectAsStateWithLifecycle()
-    Box(contentAlignment = Alignment.Center) {
-        MonitorView(
-            current, options, tracking, focusPoint, status.focus, overlay?.let { remember(it) { it.asImageBitmap() } },
-            onTap = if (!status.canTouchFocus && !tracking.isOn) null else { point ->
-                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                focusPoint = point
-                hasTapped = true
-                viewModel.focusAt(point.x, point.y)
-            },
-        )
-        // On the left, because in landscape the controls may lie over the right side.
-        Row(Modifier.align(Alignment.TopStart)) {
-            if (!isFullScreen && hasButtons) {
-                IconButton({ viewModel.setFullScreen(true) }) { Icon(painterResource(R.drawable.ic_full_screen), stringResource(R.string.full_screen), tint = Color.White) }
-                IconButton({ viewModel.setLocked(true) }) { Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.lock_screen), tint = Color.White) }
-            }
-            if (tracking.isOn && hasButtons) IconButton({ viewModel.setFollowingPaused(!tracking.isPaused) }) {
-                if (tracking.isPaused) Icon(Icons.Default.PlayArrow, stringResource(R.string.follow_resume), tint = TrackingOrange)
-                else Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.follow_pause), tint = Color.White)
-            }
-            val gimbal by viewModel.gimbalState.collectAsStateWithLifecycle()
-            if (tracking.isOn && hasButtons) IconButton(viewModel::stopFollowing) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.follow_stop), tint = TrackingOrange) }
-            else if (hasButtons && gimbal == GimbalState.Ready) IconButton(viewModel::toggleFollowing) { Icon(painterResource(R.drawable.ic_gimbal), stringResource(R.string.follow_start), tint = Color.White) }
-            if (focusPoint != null) IconButton({
-                focusPoint = null
-                viewModel.clearFocus()
-            }) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
-        }
-        // All of this is at the top, because the controls may lie over the lower part.
-        Column(Modifier.align(Alignment.TopCenter).padding(top = if (hasButtons) 48.dp else 8.dp, start = 8.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        if (live.focusPoint != null) IconButton({
+            live.focusPoint = null
+            viewModel.clearFocus()
+        }, Modifier.align(Alignment.Start)) { Icon(Icons.Default.Close, stringResource(R.string.focus_clear), tint = Color.White) }
+        Column(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             val phoneSince by viewModel.recordingSince.collectAsStateWithLifecycle()
             val cameraSince by viewModel.cameraRecordingSince.collectAsStateWithLifecycle()
             phoneSince?.let { RecordingTime(stringResource(R.string.live_recording_short), secondsSince(it)) }
@@ -518,14 +542,39 @@ fun LiveView(
                 )
             }
             series?.let { SeriesNotice(it, viewModel::stopSeries) }
-            shortcutRun?.let { ShortcutNotice(it, viewModel::stopShortcut) }
-            if (focusPoint == null && status.canTouchFocus && !hasTapped && !isFullScreen && !tracking.isOn) Text(
+            val waitsForTap by viewModel.waitsForTap.collectAsStateWithLifecycle()
+            shortcutRun?.let { ShortcutNotice(it, waitsForTap, viewModel::continueShortcut, viewModel::stopShortcut) }
+            MotionNotices(viewModel)
+            if (live.focusPoint == null && status.canTouchFocus && !live.hasTapped && !isFullScreen && !tracking.isOn) Text(
                 stringResource(if (volumeKeys == VolumeKeys.Shutter) R.string.focus_hint else R.string.focus_hint_only),
                 Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = Color.White, style = MaterialTheme.typography.labelMedium,
             )
         }
     }
+}
+
+/** Starts, pauses and stops following somebody, while there is a gimbal. [button] draws one the way it has to look there. */
+@Composable
+fun FollowButtons(viewModel: CameraViewModel, tracking: TrackingState, button: @Composable (icon: Int, title: Int, isOn: Boolean, onClick: () -> Unit) -> Unit) {
+    val gimbal by viewModel.gimbalState.collectAsStateWithLifecycle()
+    if (tracking.isOn) {
+        button(if (tracking.isPaused) R.drawable.ic_gimbal else R.drawable.ic_pause, if (tracking.isPaused) R.string.follow_resume else R.string.follow_pause, tracking.isPaused) { viewModel.setFollowingPaused(!tracking.isPaused) }
+        button(R.drawable.ic_stop, R.string.follow_stop, true, viewModel::stopFollowing)
+    } else if (gimbal == GimbalState.Ready) button(R.drawable.ic_gimbal, R.string.follow_start, false, viewModel::toggleFollowing)
+}
+
+/** What concerns the picture, beside or above it. */
+@Composable
+private fun PictureButtons(viewModel: CameraViewModel) {
+    val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    val button = @Composable { icon: Int, title: Int, isOn: Boolean, onClick: () -> Unit ->
+        IconButton(onClick, Modifier.size(40.dp)) { Icon(painterResource(icon), stringResource(title), tint = if (isOn) TrackingOrange else LocalContentColor.current) }
+    }
+    FollowButtons(viewModel, tracking, button)
+    // While somebody is followed, there is no room for all of them, and the screen is in use anyway.
+    if (!tracking.isOn) button(R.drawable.ic_lock, R.string.lock_screen, false) { viewModel.setLocked(true) }
+    button(R.drawable.ic_full_screen, R.string.full_screen, false) { viewModel.setFullScreen(true) }
 }
 
 /** Counts on by itself. */
@@ -762,6 +811,8 @@ private fun MonitorSheet(viewModel: CameraViewModel, options: MonitorOptions, lu
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.monitor), style = MaterialTheme.typography.titleLarge)
+            Chips(R.string.picture_size, listOf(false, true), options.isFitted, { onChange(options.copy(isFitted = it)) }) { stringResource(if (it) R.string.picture_fit else R.string.picture_fill) }
+            Text(stringResource(if (options.isFitted) R.string.picture_fit_body else R.string.picture_fill_body), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val toggle = @Composable { selected: Boolean, title: Int, changed: MonitorOptions ->
                     FilterChip(selected, { onChange(changed) }, { Text(stringResource(title)) })

@@ -15,6 +15,7 @@ import app.jobersi10.cameracompanion.core.Framing
 import app.jobersi10.cameracompanion.core.GimbalDevice
 import app.jobersi10.cameracompanion.core.MediaKind
 import app.jobersi10.cameracompanion.ui.TrackingSpeed
+import app.jobersi10.cameracompanion.core.Movement
 import app.jobersi10.cameracompanion.core.Shortcut
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -65,6 +66,8 @@ data class MonitorOptions(
     val overlayFollows: Boolean = false,
     /** Draws fewer pictures, which keeps the phone cooler. Following a subject always uses all of them. */
     val isSaving: Boolean = false,
+    /** The picture ends where the controls begin. Otherwise it is as large as possible, and they may lie over it. */
+    val isFitted: Boolean = false,
 )
 
 /** What the volume buttons do while the live view is open. */
@@ -129,6 +132,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
             overlayEdges = saved[OVERLAY_EDGES] == true,
             overlayFollows = saved[OVERLAY_FOLLOWS] == true,
             isSaving = saved[SAVING] == true,
+            isFitted = saved[FITTED] == true,
         )
     }
 
@@ -185,6 +189,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     val shortcuts: Flow<List<Shortcut>> = store.data.map { saved -> saved[SHORTCUTS]?.let(::shortcutsOf).orEmpty() }.distinctUntilChanged()
     suspend fun changeShortcuts(change: (List<Shortcut>) -> List<Shortcut>) {
         store.edit { it[SHORTCUTS] = change(it[SHORTCUTS]?.let(::shortcutsOf).orEmpty()).toJson() }
+    }
+
+    /** Ways of the gimbal that were recorded. */
+    val movements: Flow<List<Movement>> = store.data.map { saved -> saved[MOVEMENTS]?.let(::movementsOf).orEmpty() }.distinctUntilChanged()
+    suspend fun changeMovements(change: (List<Movement>) -> List<Movement>) {
+        store.edit { it[MOVEMENTS] = change(it[MOVEMENTS]?.let(::movementsOf).orEmpty()).toJson() }
     }
 
     /** Whether the phone records the live view whenever the camera records, and whether with the sound around the phone. */
@@ -391,6 +401,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
             it[OVERLAY_EDGES] = options.overlayEdges
             it[OVERLAY_FOLLOWS] = options.overlayFollows
             it[SAVING] = options.isSaving
+            it[FITTED] = options.isFitted
         }
     }
 
@@ -449,6 +460,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val AUTHOR = stringPreferencesKey("author")
         val COPYRIGHT = stringPreferencesKey("copyright")
         val AUTOMATION = booleanPreferencesKey("automation")
+        val FITTED = booleanPreferencesKey("picture_fitted")
+        val MOVEMENTS = stringPreferencesKey("movements")
         val SHORTCUTS = stringPreferencesKey("shortcuts")
         val REMOTE_KEYS = stringPreferencesKey("remote_keys")
         val SOUND = booleanPreferencesKey("sound")

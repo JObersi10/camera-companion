@@ -26,7 +26,7 @@ JDK 17, Android SDK 36, NDK 28.2 and CMake 3.22.1. The first build downloads the
 
 ```bash
 ./gradlew :core-camera:test :camera-sony:testReleaseUnitTest :camera-gopro:testReleaseUnitTest :camera-blackmagic:testReleaseUnitTest :gimbal-dji:testReleaseUnitTest \
-  :media:testReleaseUnitTest :tracking:testReleaseUnitTest :app:testDebugUnitTest \
+  :media:testReleaseUnitTest :tracking:testReleaseUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest \
   :app:lintRelease :app:assembleRelease :wear:lintRelease :wear:assembleRelease
 ```
 

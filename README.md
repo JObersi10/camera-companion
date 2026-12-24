@@ -32,10 +32,12 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | [<img src="docs/images/remote.webp" alt="Live view with exposure settings below" width="300">](docs/images/remote.webp) | [<img src="docs/images/takes.webp" alt="Live view with timer, scene, take and coloured buttons below" width="300">](docs/images/takes.webp) |
 | **Let it do the move** | **Give every button a job** |
 | [<img src="docs/images/shortcuts.webp" alt="A shortcut that records while the gimbal turns and the focus is pulled" width="300">](docs/images/shortcuts.webp) | [<img src="docs/images/controller.webp" alt="A drawn game controller with a symbol on each button for what it does" width="300">](docs/images/controller.webp) |
+| **Turn the gimbal** | **From your wrist** |
+| [<img src="docs/images/gimbal.webp" alt="A large stick in a ring that shows where the gimbal points, with buttons to follow, use the phone, centre and record a movement" width="300">](docs/images/gimbal.webp) | [<img src="docs/images/watch.webp" alt="A round watch with the live picture and one button, its menu, and a stick for the gimbal" width="300">](docs/watch.md) |
 | **Edit** | **Tap what you want to change** |
 | [<img src="docs/images/editor.webp" alt="Photo editor with automatic changes and presets" width="300">](docs/images/editor.webp) | [<img src="docs/images/editor-select.webp" alt="Cut-outs of the subject, the background and the sky to choose from" width="300">](docs/images/editor-select.webp) |
 
-<sub>Real screens of the app. The scene is drawn, so that nobody's photo is needed, and the app found the hiker by itself.</sub>
+<sub>Real screens of the app. The scenes are drawn, so that nobody's photo is needed, and the app found the hiker by itself.</sub>
 
 </div>
 
@@ -43,7 +45,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 
 ### 📷 Shoot
 - **Live view** with touch focus, peaking, zebra, false colour, LUTs, frame guides, histogram, waveform and vectorscope
-- **Full screen**, with one button that brings the controls back
+- **Full screen**, with one button that brings the controls back. The picture as large as possible, or whole beside the controls
 - **Every setting the camera offers**, zoom, video, bursts, time lapse and panorama
 - **Onion skin** to match the next shot to the last one, and a clean picture for a monitor or HDMI recorder
 - **Focus by hand** with a dial that works like the ring of a lens, and pull focus between points you mark
@@ -52,12 +54,14 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **An app for [Wear OS watches](docs/watch.md)**
 
 ### ⚡ Automate
-- **[Shortcuts](docs/shortcuts.md)** do several things by themselves, one after the other or at the same time: record, turn the gimbal, pull the focus, change settings
+- **[Shortcuts](docs/shortcuts.md)** do several things by themselves, one after the other or at the same time: record, turn the gimbal, pull the focus, change settings, repeat, or wait until somebody comes
+- **Record a movement of the gimbal** and let it repeat it, slower, faster or backwards
 - Start one on the screen, with a button of a controller, or from **[Tasker, MacroDroid](docs/automation.md)** and other apps, which can also react to the camera
 
 ### 🎯 Follow
 - **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
 - **Eyes in the middle, or anywhere you like**: pick a place, or turn the gimbal while it follows. Smooth, normal or responsive
+- **Your phone is the camera**: turn it, and the gimbal copies you. Or use a large stick, on the phone or on your watch
 - Saved positions, sleep and wake, motor calibration
 
 ### 🎬 Log takes

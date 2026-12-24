@@ -5,7 +5,11 @@ import android.view.KeyEvent
 import app.jobersi10.cameracompanion.core.CameraSetting
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.SettingOption
+import app.jobersi10.cameracompanion.core.Cue
 import app.jobersi10.cameracompanion.core.GimbalAngles
+import app.jobersi10.cameracompanion.core.Movement
+import app.jobersi10.cameracompanion.core.MovementPoint
+import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import app.jobersi10.cameracompanion.core.Shortcut
 import app.jobersi10.cameracompanion.core.ShortcutStep
 import app.jobersi10.cameracompanion.core.StepAction
@@ -58,13 +62,19 @@ class RemoteKeysTest {
 
     @Test
     fun `shortcuts are kept, and those with an unknown step are left out`() {
+        val movement = Movement("m", "Sweep", listOf(MovementPoint(0, GimbalAngles(0f, 1.5f)), MovementPoint(1_000, GimbalAngles(-190.5f, 3f))))
+        assertEquals(listOf(movement), movementsOf(listOf(movement).toJson()))
+        assertEquals(emptyList<Movement>(), movementsOf("[{\"id\":\"1\",\"points\":[0,1,2]}]"))
         val actions = listOf(
             StepAction.Setting(SettingKind.Iso, "800"), StepAction.Photo, StepAction.Record(true), StepAction.Record(false), StepAction.Wait(2.5f), StepAction.Turn(GimbalAngles(-30.5f, 4f), 6f),
-            StepAction.Center, StepAction.Follow(true), StepAction.Focus(1, 3f), StepAction.Zoom(true, 0.5f),
+            StepAction.Center, StepAction.Follow(true), StepAction.Focus(1, 3f), StepAction.Zoom(true, 0.5f), StepAction.Nudge(SettingKind.Iso, true),
+            StepAction.Ramp(SettingKind.Aperture, "f/4", 9f), StepAction.Photos(5, 1.5f), StepAction.Autofocus, StepAction.Mark(MarkerKind.Good), StepAction.Beep, StepAction.Countdown(3), StepAction.WaitFor(Cue.Somebody),
+            StepAction.TurnBy(-30f, 5f, 2f), StepAction.Move(movement, 6f, isBackwards = true), StepAction.Repeat(4, 3),
         )
-        val all = listOf(Shortcut("1", "Reveal \u201cone\u201d", actions.mapIndexed { index, action -> ShortcutStep(action, isTogether = index == 5, afterSeconds = if (index == 5) 1.5f else 0f) }, times = 3))
+        assertEquals("a new step needs a line here", StepAction::class.java.declaredClasses.size, actions.map { it.javaClass }.toSet().size)
+        val all = listOf(Shortcut("1", "Reveal \u201cone\u201d", actions.mapIndexed { index, action -> ShortcutStep(action, isTogether = index == 5, afterSeconds = if (index == 5) 1.5f else 0f) }, times = 3), Shortcut("2", "", times = Shortcut.ENDLESS))
         assertEquals(all, shortcutsOf(all.toJson()))
-        assertEquals(emptyList<Shortcut>(), shortcutsOf(all.toJson().replace("\"photo\"", "\"fly\"")))
+        assertEquals(all.drop(1), shortcutsOf(all.toJson().replace("\"photo\"", "\"fly\"")))
         assertEquals(emptyList<Shortcut>(), shortcutsOf("["))
     }
 

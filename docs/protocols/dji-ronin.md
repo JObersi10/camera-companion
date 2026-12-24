@@ -35,13 +35,17 @@ reads them, and its test holds real messages.
 
 | What | Command | Contents | Mark |
 |---|---|---|---|
-| Turn at a speed | `04/01`, 15 times a second | Tilt, roll, pan as stick positions from 364 to 1684 with 1024 in the middle, then `00 00 02` | ✅ |
+| Turn at a speed | `04/01`, about 23 times a second | Tilt, roll, pan as stick positions from 364 to 1684 with 1024 in the middle, then `00 00 02` | ✅ |
 | Turn to exact angles | `04/14` | Pan, roll, tilt in tenths of a degree, `05`, the time in tenths of a second | ✅ |
 | Centre | `04/4C` | `FE 01`. The answer `00` means accepted | ✅ |
 | Push by hand | `04/0F`, three times | `14 01 xx`, `15 01 xx`, `16 01 00`, where `xx` is 1 for on | ✅ |
 
 Full speed is about 32 degrees a second. The gimbal stops by itself when the stick positions stop
 arriving, which makes this the safe way to follow something.
+
+DJI's app sends a new speed every 43 ms and lets it change little by little. With 66 ms and sudden changes, as this app did before, the
+camera moved in small jerks. Now it sends every 40 ms, and [`SpeedSmoother.kt`](../../gimbal-dji/src/main/kotlin/app/jobersi10/cameracompanion/gimbal/SpeedSmoother.kt) rounds off
+every change over about 0.15 seconds. 🔄 The new way was not tried on a real gimbal yet.
 
 ## State
 

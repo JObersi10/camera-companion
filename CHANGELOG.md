@@ -13,10 +13,13 @@ imported.
 
 ### Added
 - Tasker, MacroDroid and other apps can take photos, record and run shortcuts, and are told what happens. Off until you allow it
-- Shortcuts: camera and gimbal do several things by themselves, one after the other or at the same time, such as turning while the focus is pulled during a recording. Started on the screen or with a button of a controller
+- Shortcuts: camera and gimbal do several things by themselves, one after the other or at the same time, such as turning while the focus is pulled during a recording. With countdowns, repeats, series of photos, slow changes of a setting, and waiting for a tap or for somebody. Started on the screen, on the watch or with a button of a controller
+- The gimbal copies how you turn your phone, as if the phone was the camera
+- Movements of the gimbal can be recorded and repeated, slower, faster or backwards, also in a shortcut
+- The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
 - In manual focus, the dial is the focus ring. Focus points can be marked, and pulled between in a time you choose, one by one or all in order
 - Sony cameras at a USB cable: connected in a moment, without Bluetooth and Wi-Fi. Photos can be copied from cameras of any brand
-- An app for Wear OS watches: live picture, shutter, recording, marks for takes, turning and following with the gimbal, ISO, shutter speed and aperture
+- An app for Wear OS watches: live picture with one button, settings, a stick for the gimbal, shortcuts, a timer, zoom, focus and marks for takes
 - Photos, bursts and videos of the same thing are stacked, on the camera and in the library, by when they were taken and what they look like
 - A stack opens at its sharpest photo, and the sharpest ones have a star
 - Onion skin: lay what the camera sees now, or the last photo, over the live view, also as outlines only
@@ -97,6 +100,9 @@ imported.
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- The gimbal starts and stops softly, whether it follows somebody or is turned with a stick, and is told its speed as often as in DJI's app
+- The gimbal has one clear page with a large stick, and three pages behind it for everything else
+- The buttons for full screen, lock and following are above the live picture instead of on it, and in landscape the wheel is right beside it
 - The live view is as large as possible, also upright. The histogram is small and in the corner
 - Zoom is a button next to aperture and ISO. Monitor, Look, Takes and More fit without scrolling
 - A setting that is only on or off switches when it is tapped again
@@ -113,6 +119,7 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- While recording in full screen, buttons lay on top of each other, and on half a screen the controls were cut off
 - An import in the background that was stopped no longer counts as complete, which had left photos behind on the camera for good
 - Copies of photos above 26 megapixels are no longer made smaller without saying so, and every copy is opened once more before it counts as saved
 - A full phone says so instead of failing file by file, and the phone stays awake while files arrive

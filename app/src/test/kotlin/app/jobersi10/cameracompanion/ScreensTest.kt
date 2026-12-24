@@ -169,6 +169,24 @@ class ScreensTest {
         compose.onNodeWithText("DJI Ronin Gimbal").performClick()
     }
 
+    /** One of the pages behind the first one of the gimbal. */
+    private fun openPage(title: String) {
+        compose.onNodeWithText(title).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    /** Lets time pass for everything that waits on the main thread. */
+    private fun until(what: String, isTrue: () -> Boolean) {
+        var looks = 0
+        while (!isTrue()) {
+            assertTrue(what, looks++ < 600)
+            // What is written to the disk takes real time.
+            Thread.sleep(5)
+            compose.mainClock.advanceTimeBy(50)
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        }
+    }
+
     private fun connect() {
         client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true))
     }
@@ -511,7 +529,9 @@ class ScreensTest {
         tap("Aperture")
         tap("f/4")
         tap("Start recording")
+        tap("Gimbal")
         tap("Turn the gimbal to where it points now")
+        tap("Camera")
         tap("Take a photo")
         tap("At the same time")
         tap("Stop recording")
@@ -536,6 +556,106 @@ class ScreensTest {
         waitFor("Not started, because of step 3")
         save("shortcut-stopped")
         assertEquals(listOf(true, false), client.recordings.toList())
+    }
+
+    @Test
+    fun `the gimbal copies how the phone is turned, until it is paused or stopped`() {
+        connect()
+        val repository = show()
+        val aim = MutableStateFlow<GimbalAngles?>(GimbalAngles(100f, 0f))
+        repository.phoneAim = kotlinx.coroutines.flow.flow { while (true) { emit(aim.value); delay(20) } }
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        openGimbal()
+        compose.onNodeWithText("Use phone").performClick()
+        waitFor("The gimbal copies your phone")
+        repeat(10) { until("runs") { true }; compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        assertTrue("${gimbal.moves}", gimbal.moves.all { it == 0f to 0f })
+        aim.value = GimbalAngles(120f, 5f)
+        until("turns right and up") { gimbal.moves.any { it.first > 0.2f && it.second > 0.05f } }
+        save("phone-steers")
+        compose.onNodeWithText("Pause").performClick()
+        until("pauses") { gimbal.moves.last() == 0f to 0f }
+        gimbal.moves.clear()
+        aim.value = GimbalAngles(60f, -20f)
+        repeat(20) { org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        // However it was held meanwhile, the gimbal goes on from where it is.
+        compose.onNodeWithText("Go on").performClick()
+        repeat(20) { org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        assertTrue("${gimbal.moves}", gimbal.moves.all { it == 0f to 0f })
+        compose.onNodeWithText("Stop").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("The gimbal copies your phone").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a movement is recorded, repeated, and used in a shortcut`() {
+        connect()
+        val repository = show()
+        gimbal.state.value = GimbalState.Ready
+        gimbal.report.value = GimbalReport(GimbalAngles(0f, 0f), batteryPercent = 76)
+        waitForPicture()
+        openGimbal()
+        compose.onNodeWithText("Record move").performClick()
+        fun wait(millis: Long) = repeat((millis / 50).toInt()) { compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        listOf(5f, 15f, 25f, 30f).forEach { wait(1_000); gimbal.report.value = GimbalReport(GimbalAngles(it, it / 5), batteryPercent = 76) }
+        save("movement-recording")
+        compose.onNodeWithText("0:04").performClick()
+        until("saved") { runBlocking { repository.preferences.movements.first() }.isNotEmpty() }
+        val kept = runBlocking { repository.preferences.movements.first() }.single()
+        assertEquals("Movement 1", kept.name)
+        assertEquals(0f to 30f, kept.points.first().angles.pan to kept.points.last().angles.pan)
+        assertEquals(4f, kept.seconds, 0.3f)
+        waitFor("Movement 1")
+        openPage("Movements and path")
+        compose.onNodeWithText("Movement 1").performScrollTo().performClick()
+        waitFor("Backwards")
+        save("movements")
+        gimbal.places.clear()
+        gimbal.moves.clear()
+        compose.onNodeWithContentDescription("Play Movement 1").performScrollTo().performClick()
+        until("goes to the beginning") { gimbal.places.firstOrNull() == GimbalAngles(0f, 0f) }
+        until("turns") { gimbal.moves.any { it.first > 0.1f } }
+        until("ends at the end") { gimbal.places.lastOrNull() == GimbalAngles(30f, 6f) }
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        waitFor("Begin with an example")
+        compose.onNodeWithText("New shortcut").performScrollTo().performClick()
+        compose.onNodeWithText("Gimbal").performScrollTo().performClick()
+        compose.onNodeWithText("Repeat Movement 1").performScrollTo().performClick()
+        compose.onNodeWithText("Time").performScrollTo().performClick()
+        save("shortcut-time")
+        compose.onNodeWithText("Repeat the steps above").performScrollTo().performClick()
+        waitFor("Repeat the last step, 3 times in all")
+        save("shortcut-movement")
+        until("kept") { runBlocking { repository.preferences.shortcuts.first() }.any { it.steps.size == 2 && it.steps[0].action is app.jobersi10.cameracompanion.core.StepAction.Move } }
+    }
+
+    @Test
+    fun `a shortcut waits for a tap, and changes a setting step by step`() {
+        client.result = CaptureResult.Captured
+        connect()
+        val repository = show()
+        waitForPicture()
+        finish {
+            repository.preferences.changeShortcuts {
+                listOf(app.jobersi10.cameracompanion.core.Shortcut("1", "Wait", listOf(
+                    app.jobersi10.cameracompanion.core.StepAction.WaitFor(app.jobersi10.cameracompanion.core.Cue.Tap), app.jobersi10.cameracompanion.core.StepAction.Photos(3, 1f),
+                    app.jobersi10.cameracompanion.core.StepAction.Ramp(SettingKind.Aperture, "f/4", 2f),
+                ).map { app.jobersi10.cameracompanion.core.ShortcutStep(it) }))
+            }
+        }
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        waitFor("Begin with an example")
+        compose.onNodeWithContentDescription("Run Wait").performClick()
+        waitFor("Wait until I tap")
+        repeat(40) { org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        save("shortcut-waits")
+        assertEquals(0, client.photos)
+        compose.onNodeWithText("Go on").performClick()
+        until("three photos") { client.photos == 3 }
+        until("ends at the aperture") { client.changes.lastOrNull() == SettingKind.Aperture to 400L }
+        assertTrue("through what lies between: ${client.changes}", client.changes.size >= 1)
     }
 
     @Test
@@ -667,8 +787,13 @@ class ScreensTest {
         show()
         gimbal.state.value = GimbalState.Ready
         openGimbal()
+        save("gimbal-main")
+        openPage("Gimbal settings")
         compose.onNodeWithText("Push mode").performScrollTo().performClick()
         assertTrue(gimbal.isPushModeOn)
+        save("gimbal-options")
+        compose.onAllNodesWithContentDescription("Back").onLast().performClick()
+        openPage("Movements and path")
         val add = compose.onNodeWithContentDescription("Add the place where the gimbal points")
         add.performScrollTo().performClick()
         gimbal.report.value = GimbalReport(GimbalAngles(40f, 5f))
@@ -694,6 +819,8 @@ class ScreensTest {
         waitForPicture()
         openGimbal()
         assertTrue(gimbal.moves.none { it.first != 0f })
+        openPage("Following")
+        save("gimbal-following")
         compose.onNodeWithText("Hand signs").performScrollTo().performClick()
         // The time that the hand has to be held up only passes when it is told to.
         fun waitUntil(what: String, condition: () -> Boolean) {
@@ -757,7 +884,7 @@ class ScreensTest {
         waitForPicture()
         finish { repository.preferences.setLeaveMode(LeaveMode.KeepGoing) }
         openGimbal()
-        compose.onNodeWithText("Follow the subject").performClick()
+        compose.onNodeWithText("Follow").performClick()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         openTab("Settings")
         compose.waitUntil(10_000) { compose.waitForIdle(); repository.unseenLive.isOn.value }
@@ -807,13 +934,14 @@ class ScreensTest {
         show()
         gimbal.state.value = GimbalState.Ready
         openGimbal()
+        openPage("Gimbal settings")
         compose.onNodeWithText("Calibrate").performScrollTo().performClick()
         assertEquals(null, gimbal.report.value.calibrationPercent)
         compose.onNodeWithText("Start").performClick()
         waitFor("Calibrating, 40%")
         save("gimbal-calibrating")
         gimbal.report.value = gimbal.report.value.copy(calibrationPercent = null)
-        compose.onNodeWithText("Sleep").assertExists()
+        compose.onNodeWithText("Calibrate").assertExists()
     }
 
     @Test
@@ -823,10 +951,10 @@ class ScreensTest {
         gimbal.state.value = GimbalState.Ready
         openGimbal()
         compose.onNodeWithText("Sleep").performClick()
-        compose.onNodeWithText("Follow the subject").assertDoesNotExist()
+        compose.onNodeWithText("Use phone").assertDoesNotExist()
         save("gimbal-asleep")
         compose.onNodeWithText("Wake up").performClick()
-        compose.onNodeWithText("Follow the subject").assertExists()
+        compose.onNodeWithText("Use phone").assertExists()
     }
 
     @Test
@@ -1017,6 +1145,7 @@ class ScreensTest {
         gimbal.isNearby.value = true
         compose.waitUntil(10_000) { gimbal.state.value == GimbalState.Ready }
         openGimbal()
+        openPage("Gimbal settings")
         compose.onNodeWithText("Connect automatically").assertIsOn()
         save("gimbal-automatic")
         compose.onNodeWithText("Disconnect").performScrollTo().performClick()
@@ -1036,15 +1165,16 @@ class ScreensTest {
         waitFor("DJI RS4 MINI")
         save("gimbal-picker")
         compose.onNodeWithText("DJI RS4 MINI").performClick()
-        waitFor("Follow the subject")
-        compose.onNodeWithContentDescription("Row 2, column 1").performClick()
-        compose.onNodeWithText("Camera focus").performClick()
-        compose.onNodeWithText("Follow the subject").performClick()
+        waitFor("Use phone")
+        openPage("Following")
+        compose.onNodeWithContentDescription("Row 2, column 1").performScrollTo().performClick()
+        compose.onNodeWithText("Camera focus").performScrollTo().performClick()
+        compose.onNodeWithText("Follow the subject").performScrollTo().performClick()
         // The scripted camera tracks something right of the middle, so the gimbal has to turn right.
         compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
         save("gimbal")
         assertTrue(gimbal.moves.none { it.first < 0f })
-        compose.onNodeWithText("Follow the subject").performClick()
+        compose.onNodeWithText("Follow the subject").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0f to 0f, gimbal.moves.last())
     }
@@ -1057,7 +1187,7 @@ class ScreensTest {
         show()
         waitForPicture()
         openGimbal()
-        compose.onNodeWithText("Follow the subject").performClick()
+        compose.onNodeWithText("Follow").performClick()
         save("gimbal-phone")
         compose.waitForIdle()
         assertTrue(gimbal.moves.all { it == 0f to 0f })

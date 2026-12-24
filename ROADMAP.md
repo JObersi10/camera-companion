@@ -34,6 +34,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ Live view, touch focus, shutter, video, camera settings, thermometer
 - ✅ Zebra, histogram, frame guides, peaking, focus boxes
 - 🔄 Full screen with buttons that can be hidden, screen lock
+- 🔄 The picture as large as possible, or whole beside the controls. Drawn on 13 shapes of screens, from small phones to tablets
 - 🔄 Small window over other apps, with buttons for photo, recording and following. Android passes no touches on, so no touch focus there
 - 🔄 Following goes on without a picture, also with the screen off
 - 🔄 Vectorscope, waveform, false colour, a photo laid over the live view, green screen
@@ -42,7 +43,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Zoom and stabilisation of Sony cameras
 - ⬜ Controlling playback on the camera, and showing its warnings
 - 🔄 Focusing by hand with the dial, and pulling focus between marked points
-- 🔄 [Shortcuts](docs/shortcuts.md): settings, recording, gimbal, focus and zoom, one after the other or together
+- 🔄 [Shortcuts](docs/shortcuts.md): settings, recording, gimbal, focus and zoom, one after the other or together, with repeats, waiting for somebody and slow changes
 - 🔄 [Tasker, MacroDroid and other apps](docs/automation.md) work the camera and hear what happens
 - ⬜ Focus stacking, and a trigger for movement
 - 🔄 Onion skin, buttons to assign, sounds, warnings, a clean picture for monitors, recording along with sound
@@ -52,6 +53,9 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Gimbal
 
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
+- 🔄 Softer starts and stops, and speeds sent as often as DJI's app does
+- 🔄 The gimbal copies how the phone is turned
+- 🔄 Recording a movement of the gimbal and repeating it, also slower, faster or backwards
 - 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
 - ✅ Following somebody who is so close that only the face is left
 - 🔄 A place in the picture of one's own, while the gimbal follows

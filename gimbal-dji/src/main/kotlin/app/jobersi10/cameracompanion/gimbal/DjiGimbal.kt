@@ -164,28 +164,33 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
-    /** Repeats the current speed like DJI's app does, and sends one neutral message to stop. */
+    /** Repeats the current speed as often as DJI's app does, with soft changes, and sends one neutral message to stop. */
     private suspend fun steer(link: GimbalLink) {
-        var isMoving = false
+        val smoother = SpeedSmoother()
+        var last = SystemClock.elapsedRealtime()
         while (!link.isClosed) {
             // One per round, because Bluetooth drops messages that follow each other too closely.
             commands.poll()?.let {
                 link.write(it)
                 delay(INTERVAL_MILLIS)
             }
+            val time = SystemClock.elapsedRealtime()
             // If the end was missed, the controls must not stay locked.
-            if (mutableReport.value.calibrationPercent != null && SystemClock.elapsedRealtime() - calibrationHeardMillis > CALIBRATION_SILENCE_MILLIS) {
+            if (mutableReport.value.calibrationPercent != null && time - calibrationHeardMillis > CALIBRATION_SILENCE_MILLIS) {
                 mutableReport.update { it.copy(calibrationPercent = null) }
             }
             val now = movement
-            val isFresh = SystemClock.elapsedRealtime() - now.atMillis < STALE_MILLIS
-            val shouldMove = isFresh && mutableReport.value.run { !isAsleep && calibrationPercent == null } && (now.pan != 0f || now.tilt != 0f)
-            if (shouldMove) {
-                link.write(GimbalCommands.sticks(next(), now.pan, now.tilt))
-                synchronized(movementCheck) { movementCheck.onSent(now.pan, now.tilt) }
-            } else if (isMoving) link.write(GimbalCommands.sticks(next(), 0f, 0f))
-            isMoving = shouldMove
-            delay(INTERVAL_MILLIS)
+            val wasMoving = smoother.isMoving
+            if (mutableReport.value.run { isAsleep || calibrationPercent != null }) smoother.stop()
+            else if (time - now.atMillis < STALE_MILLIS) smoother.step(now.pan, now.tilt, time - last)
+            else smoother.step(0f, 0f, time - last)
+            last = time
+            if (smoother.isMoving) {
+                link.write(GimbalCommands.sticks(next(), smoother.pan, smoother.tilt))
+                synchronized(movementCheck) { movementCheck.onSent(smoother.pan, smoother.tilt) }
+            } else if (wasMoving) link.write(GimbalCommands.sticks(next(), 0f, 0f))
+            // What the round itself took is not added, so that the pace is even.
+            delay((INTERVAL_MILLIS - (SystemClock.elapsedRealtime() - time)).coerceAtLeast(LEAST_MILLIS))
         }
     }
 
@@ -249,7 +254,8 @@ class DjiGimbal(private val context: Context, private val scope: CoroutineScope)
         val KNOWN_NAME = Regex("""^DJI RS ?4 ?MINI""", RegexOption.IGNORE_CASE)
         const val SEARCH_MILLIS = 12_000L
         const val PAUSE_MILLIS = 2_000L
-        const val INTERVAL_MILLIS = 66L
+        const val INTERVAL_MILLIS = 40L
+        const val LEAST_MILLIS = 15L
         const val CALIBRATION_SILENCE_MILLIS = 20_000L
         const val STALE_MILLIS = 400L
         const val FAREWELL_MILLIS = 150L

@@ -41,6 +41,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,20 +123,39 @@ fun elapsedMillis(logger: TakeLogger, isRunning: Boolean): Long {
 }
 
 /** Small marks below the live view, there while a recording runs. */
+/** The picture, only to see what is being marked. */
 @Composable
-fun MarkRow(logger: TakeLogger) {
+private fun TakePicture(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, tracking: TrackingState) {
+    val live = rememberLiveTouch()
+    Box(contentAlignment = Alignment.TopCenter) {
+        LiveView(viewModel, state, status, tracking, live)
+        LiveNotices(viewModel, status, tracking, live)
+    }
+}
+
+@Composable
+fun MarkRow(logger: TakeLogger) = Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { MARKS.forEach { MarkButton(logger, it, Modifier.weight(1f)) } }
+
+/** The same below each other, for the side of a picture. */
+@Composable
+fun MarkColumn(logger: TakeLogger) = Column(Modifier.width(IntrinsicSize.Max), Arrangement.spacedBy(6.dp)) { MARKS.forEach { MarkButton(logger, it, Modifier.fillMaxWidth()) } }
+
+private val MARKS = listOf(MarkerKind.Good, MarkerKind.Bad, MarkerKind.Favourite, MarkerKind.Review)
+
+@Composable
+private fun MarkButton(logger: TakeLogger, kind: MarkerKind, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
-        listOf(MarkerKind.Good, MarkerKind.Bad, MarkerKind.Favourite, MarkerKind.Review).forEach { kind ->
-            val label = stringResource(kind.title)
-            Box(
-                Modifier.weight(1f).background(kind.color, CircleShape).clickable(onClickLabel = label) {
-                    logger.mark(kind)
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                }.padding(vertical = 10.dp),
-                Alignment.Center,
-            ) { Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-        }
+    val label = stringResource(kind.title)
+    Box(
+        modifier.clip(CircleShape).background(kind.color).clickable(onClickLabel = label) {
+            logger.mark(kind)
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }.padding(horizontal = 6.dp, vertical = 10.dp),
+        Alignment.Center,
+    ) {
+        val style = MaterialTheme.typography.labelLarge.copy(color = Color.White)
+        // A narrow button makes the word smaller instead of cutting it off.
+        BasicText(label, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp))
     }
 }
 
@@ -185,11 +208,11 @@ fun TakesScreen(viewModel: CameraViewModel, onClose: () -> Unit) {
             when {
                 connected == null -> log(Modifier.fillMaxSize())
                 maxWidth > maxHeight -> Row {
-                    Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { LiveView(viewModel, connected, status, tracking, hasButtons = false) }
+                    Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { TakePicture(viewModel, connected, status, tracking) }
                     log(Modifier.width(360.dp).fillMaxHeight())
                 }
                 else -> Column {
-                    Box(Modifier.fillMaxWidth().heightIn(max = half), Alignment.Center) { LiveView(viewModel, connected, status, tracking, hasButtons = false) }
+                    Box(Modifier.fillMaxWidth().heightIn(max = half), Alignment.Center) { TakePicture(viewModel, connected, status, tracking) }
                     log(Modifier.weight(1f).fillMaxWidth())
                 }
             }

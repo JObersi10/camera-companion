@@ -987,9 +987,9 @@
     <string name="guide_follow">Being followed</string>
     <string-array name="guide_follow_steps">
         <item>Connect the camera and the gimbal.</item>
-        <item>Tap the gimbal button on the live view. It follows the nearest face.</item>
-        <item>To follow something else, turn on Follow the subject in the gimbal’s menu and tap it in the picture.</item>
-        <item>Turn on hand signs to do it from in front of the camera: a peace sign follows you, an open palm steers, a closed hand stops.</item>
+        <item>Tap the gimbal button above the live view. It follows the nearest face.</item>
+        <item>To follow something else, tap Follow in the gimbal’s menu, and then tap it in the picture.</item>
+        <item>Open Following in the gimbal’s menu and turn on hand signs, to do it from in front of the camera: a peace sign follows you, an open palm steers, a closed hand stops.</item>
     </string-array>
     <string name="guide_follow_note">Pick Smooth, Normal or Responsive in the gimbal’s menu. The picture from the camera arrives almost a second late, so very quick movements can still get away.</string>
     <string name="guide_monitor">Monitor or HDMI recorder</string>
@@ -1125,4 +1125,93 @@
     <string name="automation_shortcut_failed">Shortcut could not be finished</string>
     <string name="automation_battery">Camera battery at 15 % or less</string>
     <string name="automation_refused">An action was not possible</string>
+    <!-- The gimbal page -->
+    <string name="gimbal_short">Gimbal</string>
+    <string name="gimbal_follow_tile">Follow</string>
+    <string name="gimbal_phone_tile">Use phone</string>
+    <string name="gimbal_record_tile">Record move</string>
+    <string name="gimbal_following_page">Following</string>
+    <string name="gimbal_moves_page">Movements and path</string>
+    <string name="gimbal_moves_none">Record how you move the gimbal, and repeat it</string>
+    <string name="gimbal_options_page">Gimbal settings</string>
+    <string name="gimbal_options_body">Push mode, motors, connection</string>
+    <string name="stick_speed">Stick speed</string>
+    <string name="stick_slow">Slow</string>
+    <string name="stick_medium">Medium</string>
+    <string name="stick_fast">Fast</string>
+    <string name="stick_speed_of">Stick speed: %1$s</string>
+    <string name="gimbal_gauge">Pan %1$d°, tilt %2$d°</string>
+    <!-- The gimbal copies the phone -->
+    <string name="phone_steer_on">The gimbal copies your phone</string>
+    <string name="phone_steer_paused">Paused. Hold the phone as you like.</string>
+    <string name="phone_steer_go">Go on</string>
+    <string name="phone_steer_strength">How much the gimbal turns: %1$s</string>
+    <string name="phone_steer_impossible">This phone cannot tell how it is held.</string>
+    <string name="phone_steer_body">Hold the phone like the camera and turn it. The gimbal turns the same way.</string>
+    <!-- Recorded movements of the gimbal -->
+    <string name="movements">Movements</string>
+    <string name="movements_body">Record a movement with the stick, your phone, a controller, or by turning the camera in push mode. Then the gimbal repeats it, also in a shortcut.</string>
+    <string name="movement_record">Record a movement</string>
+    <string name="movement_name">Movement %1$d</string>
+    <string name="movement_unnamed">Movement</string>
+    <string name="movement_recording">Recording the movement</string>
+    <string name="movement_playing">Repeating the movement</string>
+    <string name="movement_play">Play %1$s</string>
+    <string name="movement_seconds">%1$s s</string>
+    <string name="movement_saved">Movement saved</string>
+    <string name="movement_nothing">The gimbal did not move, so nothing was recorded.</string>
+    <string name="movement_backwards">Backwards</string>
+    <string name="movement_open">Change %1$s</string>
+    <!-- More steps of a shortcut -->
+    <string name="step_group_camera">Camera</string>
+    <string name="step_group_time">Time</string>
+    <string name="step_group_gimbal">Gimbal</string>
+    <string name="step_group_focus">Focus and zoom</string>
+    <string name="step_photos">Take %1$d photos</string>
+    <string name="step_photos_add">Several photos</string>
+    <string name="step_count">Photos</string>
+    <string name="step_every">One every</string>
+    <string name="step_autofocus">Focus on the middle</string>
+    <string name="step_nudge_up">%1$s: one step up</string>
+    <string name="step_nudge_down">%1$s: one step down</string>
+    <string name="step_up">One step up</string>
+    <string name="step_down">One step down</string>
+    <string name="step_slowly">Change slowly</string>
+    <string name="step_ramp">%1$s: slowly to %2$s</string>
+    <string name="step_countdown">Count down from %1$d</string>
+    <string name="step_countdown_add">Countdown with beeps</string>
+    <string name="step_beep">Beep</string>
+    <string name="step_beep_body">You hear it if sounds are on in the settings and nothing records.</string>
+    <string name="step_wait_tap">Wait until I tap</string>
+    <string name="step_wait_somebody">Wait until somebody is there</string>
+    <string name="step_wait_nobody">Wait until nobody is there</string>
+    <string name="step_wait_faces">Needs a camera that shows boxes around faces.</string>
+    <string name="step_repeat">Repeat the last %1$d steps, %2$d times in all</string>
+    <string name="step_repeat_one">Repeat the last step, %1$d times in all</string>
+    <string name="step_repeat_add">Repeat the steps above</string>
+    <string name="step_repeat_steps">Steps</string>
+    <string name="step_repeat_times">Times</string>
+    <string name="step_turn_by">Turn %1$d° sideways, %2$d° up</string>
+    <string name="step_turn_by_add">Turn by some degrees</string>
+    <string name="step_sideways">Sideways</string>
+    <string name="step_up_down">Up, down</string>
+    <string name="step_move">Repeat %1$s</string>
+    <string name="step_move_back">Repeat %1$s backwards</string>
+    <string name="step_needs_movement">Movements that you record on the gimbal page appear here.</string>
+    <string name="step_nothing_to_mark">Nothing was recorded yet that could be marked.</string>
+    <string name="step_needs_screen">This needs the open app.</string>
+    <string name="shortcut_go_on">Go on</string>
+    <string name="shortcut_endless">Until I stop it</string>
+    <string name="shortcut_round_endless">Round %1$d · %2$s</string>
+    <string name="shortcut_copy">Duplicate</string>
+    <string name="shortcut_example_timer">Group photo</string>
+    <string name="shortcut_example_bracket">Dark, normal, bright</string>
+    <string name="shortcut_example_turntable">All around</string>
+    <string name="shortcut_example_visitor">Record when somebody comes</string>
+    <!-- How large the live picture is -->
+    <string name="picture_size">Size of the picture</string>
+    <string name="picture_fill">Fill</string>
+    <string name="picture_fit">Fit</string>
+    <string name="picture_fill_body">As large as possible. The controls may lie over it.</string>
+    <string name="picture_fit_body">Always whole, and never behind the controls.</string>
 </resources>

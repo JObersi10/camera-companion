@@ -137,7 +137,7 @@ internal class MovementCheck {
 
     private companion object {
         const val CLEAR_SPEED = 0.15f
-        const val ENOUGH_PUSHES = 8
+        const val ENOUGH_PUSHES = 13
         const val MOVED = 0.5f
     }
 }

@@ -1,8 +1,8 @@
 • The app sleeps until your camera is switched on
-• Following keeps your eyes in the middle, up close too
-• Shortcuts: record, turn and pull the focus by themselves, also from Tasker
+• Turn your phone, and the gimbal copies you
+• Record a movement of the gimbal and repeat it
+• Shortcuts: record, turn, pull the focus, wait and repeat by themselves
+• Softer gimbal, and following that keeps your eyes in the middle
 • Hand signs, onion skin, buttons for controllers and pedals
 • An app for Wear OS watches
-• Stacks what belongs together, and finds the sharpest photos
-• Interrupted imports go on
-• Clean picture for a monitor
+• Finds the sharpest photos of a burst
