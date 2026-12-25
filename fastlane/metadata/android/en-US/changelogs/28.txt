@@ -1,0 +1,8 @@
+• The app sleeps until your camera is switched on
+• Turn your phone, and the gimbal copies you
+• Record a movement of the gimbal and repeat it
+• Shortcuts: record, turn, pull the focus, wait and repeat by themselves
+• Softer gimbal, and following that keeps your eyes in the middle
+• Hand signs, onion skin, buttons for controllers and pedals
+• An app for Wear OS watches
+• Finds the sharpest photos of a burst

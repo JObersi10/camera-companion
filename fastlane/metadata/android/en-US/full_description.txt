@@ -1,0 +1,27 @@
+See what your camera sees, control it, bring the photos over and edit them, all on your phone. Works with Sony cameras, GoPro and Blackmagic, and with DJI RS gimbals.
+
+<b>Shoot</b>
+* Live view with touch focus, peaking, zebra, false colour, LUTs, histogram, waveform and vectorscope
+* Every setting the camera offers, time lapse and panorama
+* Onion skin: match your next shot to the one before
+* Shortcuts: record, turn the gimbal and pull the focus by themselves, also from Tasker and MacroDroid
+* Game controllers, Bluetooth pedals and key pads as buttons, and an app for Wear OS watches
+
+<b>Follow</b>
+* DJI RS gimbals keep your eyes in the picture, or follow whatever you tap
+* A peace sign makes it follow you, and an open palm steers it
+
+<b>Take notes</b>
+* Every recording is noted with its scene and take, for DaVinci Resolve, Final Cut Pro and spreadsheets
+
+<b>Import and edit</b>
+* JPEG, HIF, RAW and video in full quality. An interrupted import goes on where it stopped
+* What belongs together is stacked, and the sharpest photos of a burst have a star
+* A RAW editor with curves, grading, masks, presets and looks taken from other photos. Originals are never changed
+
+<b>Private</b>
+* No account, no cloud, no statistics. The neural networks run on your phone
+
+The app is made with a Sony α6700, a GoPro HERO7 Black and a DJI RS 4 Mini. Others should work too, and the project page says what was tried. Blackmagic cameras have not been tried on a real one yet.
+
+Free and open source under GPL-3.0. Not made by or connected to Sony, GoPro, Blackmagic Design or DJI.

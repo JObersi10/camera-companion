@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <uses-feature android:name="android.hardware.wifi" android:required="true" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <!-- Only asked for when the user turns on GPS tagging. Positions go to the camera and nowhere else. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- So that locations start by themselves when the camera is switched on. Works without, but then takes a tap. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Only for spoken notes, which Android turns into text on the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Lets the app offer Samsung's gallery for editing when it is installed. -->
+    <queries>
+        <package android:name="com.sec.android.gallery3d" />
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+    </queries>
+
+    <!-- Cameras serve their preview over plain HTTP on their own Wi-Fi. Apart from that, the app only
+         gets the product picture of the camera, over HTTPS from Sony. See ModelPicture.kt. -->
+    <application
+        android:name=".CompanionApplication"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Companion"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:launchMode="singleTop"
+            android:supportsPictureInPicture="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_cameras" />
+            <intent-filter android:label="@string/view_photo">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".ConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".GpsTaggingService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
+        <!-- Only Google's services on this phone can call it, on behalf of the same app on a watch. -->
+        <service android:name=".WatchService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:host="*" android:pathPrefix="/companion" android:scheme="wear" />
+            </intent-filter>
+        </service>
+        <!-- For Tasker, MacroDroid and the like. Open for every app, but it does nothing until the user turns it on. -->
+        <receiver android:name=".AutomationReceiver" android:exported="true" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+                <action android:name="app.jobersi10.cameracompanion.action.PHOTO" />
+                <action android:name="app.jobersi10.cameracompanion.action.RECORD_START" />
+                <action android:name="app.jobersi10.cameracompanion.action.RECORD_STOP" />
+                <action android:name="app.jobersi10.cameracompanion.action.SHORTCUT" />
+                <action android:name="app.jobersi10.cameracompanion.action.SHORTCUT_STOP" />
+                <action android:name="app.jobersi10.cameracompanion.action.CONNECT" />
+                <action android:name="app.jobersi10.cameracompanion.action.DISCONNECT" />
+                <action android:name="app.jobersi10.cameracompanion.action.FOLLOW_START" />
+                <action android:name="app.jobersi10.cameracompanion.action.FOLLOW_STOP" />
+                <action android:name="app.jobersi10.cameracompanion.action.CENTER" />
+                <action android:name="app.jobersi10.cameracompanion.action.MARK_GOOD" />
+                <action android:name="app.jobersi10.cameracompanion.action.MARK_BAD" />
+                <action android:name="app.jobersi10.cameracompanion.action.MARK_FAVOURITE" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".ui.AutomationChoiceActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".CameraSeenReceiver" android:exported="false" />
+        <!-- Open for Android itself. All it does is to look for cameras again. -->
+        <receiver android:name=".WakeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+        </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+    </application>
+</manifest>
