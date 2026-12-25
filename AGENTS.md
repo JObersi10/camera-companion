@@ -94,3 +94,5 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A phone that steers the gimbal is held rather flat, with its back to the floor, where there is no left and right. `HeldPhone` takes the way it
   is held at first for level. Letting go there and starting anew made the gimbal climb with every movement.
 - A Sony camera focuses on a tap in manual focus too, without saying so. Steps counted before that are worthless, so a focus point keeps its spot.
+- DataStore before 1.3.0 can leave whoever begins to listen during a save with the old value until the next one. It looked like a flaky
+  test for a while. `SavedForEveryoneTest` repeats that moment. Never go back to an older version.
