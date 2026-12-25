@@ -40,18 +40,19 @@ reads them, and its test holds real messages.
 | Centre | `04/4C` | `FE 01`. The answer `00` means accepted | ✅ |
 | Push by hand | `04/0F`, three times | `14 01 xx`, `15 01 xx`, `16 01 00`, where `xx` is 1 for on | ✅ |
 
-Full speed is about 32 degrees a second. The gimbal stops by itself when the stick positions stop
+Full speed is about 53 degrees a second sideways, 101 up and down, and 177 for roll, measured on an RS 4 Mini. The angles come only once a second, so
+whoever steers towards an angle has to reckon in between, and taking all of them for 32 made the gimbal swing to and fro. The gimbal stops by itself when the stick positions stop
 arriving, which makes this the safe way to follow something.
 
 DJI's app sends a new speed every 43 ms and lets it change little by little. With 66 ms and sudden changes, as this app did before, the
 camera moved in small jerks. Now it sends every 40 ms, and [`SpeedSmoother.kt`](../../gimbal-dji/src/main/kotlin/app/jobersi10/cameracompanion/gimbal/SpeedSmoother.kt) rounds off
-every change over about 0.15 seconds. 🔄 The new way was not tried on a real gimbal yet.
+every change over about 0.1 seconds. Tried on a real gimbal ✅
 
 ## State
 
 | What | Command | Contents | Mark |
 |---|---|---|---|
-| Angles | `04/05`, once a second | 1800 minus tilt, roll, pan, in tenths of a degree | ✅ |
+| Angles | `04/05`, once a second | 1800 minus tilt, roll, pan, in tenths of a degree. Roll goes down when it is told to go up | ✅ |
 | Battery | `0D/02`, once a second | Percent in byte 21 | 📼 |
 | Asleep | `04/27`, often | Lowest bit of the fifth byte | 📼 |
 

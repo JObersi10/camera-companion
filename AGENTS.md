@@ -85,5 +85,9 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - At a USB cable a Sony camera is not a camera until its owner chose a mode on its screen. In PC Remote its card is closed, and in MTP it cannot be controlled.
 - ExifInterface turns every letter that is not plain English into a question mark. Write those as XMP with numbers.
 - DaVinci Resolve finds the clips of an EDL by itself, but those of an FCPXML only in a folder that is chosen while importing.
+- ONNX Runtime for Android (1.32) brings a content provider that starts with the app and can send statistics to Microsoft. The manifest of
+  `tracking` removes it, and `NothingIsSentTest` looks for such parts of any library. Look at the merged manifest after every update.
+- A sheet that can be pulled fights with a stick inside it, and springs while its content is scrolled. `GimbalSheet` only moves by its handle.
+- After a Sony camera changed its Wi-Fi band, it does not start its Wi-Fi for a moment, and Android refuses the first attempt to join. Both have to be tried again.
 - A test that ends in the middle of saving a setting makes every later test wait forever. Tests that use `CameraRepository`
   need the rule `FinishSaves`.

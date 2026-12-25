@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.jobersi10.cameracompanion.ButtonLayout
 import app.jobersi10.cameracompanion.CameraRepository
 import app.jobersi10.cameracompanion.Contrast
 import app.jobersi10.cameracompanion.FaceFinder
@@ -202,6 +203,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val changedMonitor = MutableStateFlow<MonitorOptions?>(null)
     val monitor = combine(repository.preferences.monitor, changedMonitor) { stored, changed -> changed ?: stored }
         .stateIn(viewModelScope, SharingStarted.Eagerly, MonitorOptions())
+
+    private val changedButtons = MutableStateFlow<ButtonLayout?>(null)
+    val buttons = combine(repository.preferences.buttons, changedButtons) { stored, changed -> changed ?: stored }.stateIn(viewModelScope, SharingStarted.Eagerly, ButtonLayout.Standard)
+    fun setButtons(layout: ButtonLayout) {
+        changedButtons.value = layout
+        viewModelScope.launch { repository.preferences.setButtons(layout) }
+    }
 
     /** Scans only while a screen shows the result. */
     val search = searchRequests.flatMapLatest {
@@ -951,7 +959,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var movementRecording: Job? = null
 
     /** However the gimbal is moved until [stopRecordingMovement]: by hand, by the stick, by a controller or by the phone. */
-    fun recordMovement(name: String) {
+    fun recordMovement(name: String, onSaved: (Movement) -> Unit = {}) {
         if (movementRecording?.isActive == true) return
         val recorder = MovementRecorder()
         mutableRecordsMovementSince.value = SystemClock.elapsedRealtime()
@@ -963,7 +971,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     delay(100)
                 }
                 val points = recorder.finish() ?: return@launch messageQueue.send(R.string.movement_nothing)
-                repository.preferences.changeMovements { it + Movement(UUID.randomUUID().toString(), name, points) }
+                val movement = Movement(UUID.randomUUID().toString(), name, points)
+                repository.preferences.changeMovements { it + movement }
+                onSaved(movement)
                 messageQueue.send(R.string.movement_saved)
             } finally {
                 mutableRecordsMovementSince.value = null
@@ -1011,7 +1021,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         playing?.cancel()
     }
 
-    data class PhoneSteering(val isPaused: Boolean = false, val strength: Float = 1f)
+    data class PhoneSteering(val isPaused: Boolean = false, val strength: Float = 1f,
+        /** While the gimbal goes back to its middle, the phone can be held anew. */
+        val isCentering: Boolean = false,
+    )
 
     private val mutablePhoneSteering = MutableStateFlow<PhoneSteering?>(null)
 
@@ -1029,7 +1042,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 // In a pocket or in another app, the phone would swing the camera about.
                 val isNotWanted = combine(repository.isVisible, gimbal.state, gimbal.report) { visible, state, report -> !visible || state != GimbalState.Ready || report.isAsleep }
                 val ending = launch { isNotWanted.first { it } }
-                val steering = launch { mutablePhoneSteering.map { it?.isPaused to it?.strength }.distinctUntilChanged().collectLatest { (isPaused, strength) -> if (isPaused == false) followPhone(strength ?: 1f) } }
+                val steering = launch { mutablePhoneSteering.collectLatest { now ->
+                    if (now?.isCentering == true) {
+                        center()
+                        mutablePhoneSteering.update { it?.copy(isCentering = false) }
+                    } else if (now?.isPaused == false) followPhone(now.strength)
+                } }
                 ending.join()
                 steering.cancelAndJoin()
             } finally {
@@ -1039,6 +1057,19 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private var lastStrength = 1f
+
+    /** Returns once the gimbal has arrived. No speed may be sent meanwhile, because that would end it. */
+    private suspend fun center() {
+        // The stop goes out softly, and only then is it asked.
+        gimbal.move(0f, 0f)
+        delay(CENTER_PAUSE_MILLIS)
+        gimbal.center()
+        delay(CENTER_LEAST_MILLIS)
+        withTimeoutOrNull(CENTER_MOST_MILLIS) { gimbal.report.first { report -> report.refusedCenter || report.angles?.let { abs(it.pan) < CENTERED && abs(it.tilt) < CENTERED } == true } }
+    }
+
+    /** Brings the gimbal back to its middle. How the phone is held then belongs to that place. */
+    fun centerPhoneSteering() = mutablePhoneSteering.update { it?.copy(isCentering = true) }
 
     private suspend fun followPhone(strength: Float) {
         val aim = PhoneAim(strength)
@@ -1099,6 +1130,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         // Asking for the present place ends a move that is under way.
         gimbal.report.value.angles?.let { gimbal.goTo(it, 1f) }
     }
+    fun leanGimbal(speed: Float) = gimbal.lean(speed)
+
     /** While somebody is followed, this chooses a new place for them: where they are once the gimbal is let go. */
     fun moveGimbal(pan: Float, tilt: Float) {
         if (pan != 0f || tilt != 0f) stopMotion()
@@ -1352,7 +1385,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     is HandSigns.Wish.Follow -> {
                         val face = wish.face
                         wantedSince = if (face == null && (followed == null || isOther)) now else 0L
-                        if (face != null && (followed == null || isOther)) followFace(face.inPicture(turn))
+                        val place = face?.inPicture(turn)
+                        val subject = mutableTracking.value.subject
+                        val isSame = !isOther && isFollowing && (followed != null || place != null && subject != null && abs(place.centerX - subject.centerX) < place.width && abs(place.centerY - subject.centerY) < place.height)
+                        // Shown a second time, it means the opposite. Once more, and it goes on.
+                        if (isSame && asked != null && askedToFollowMillis != 0L && SystemClock.elapsedRealtime() - askedToFollowMillis > PEACE_AGAIN_MILLIS) {
+                            setFollowingPaused(true)
+                            messageQueue.trySend(R.string.hand_pauses)
+                        } else if (place != null && (followed == null || isOther)) followFace(place)
                     }
                 }
             }
@@ -1391,6 +1431,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     // A gimbal that sleeps was put to sleep on purpose.
     private val canTurn get() = gimbalState.value == GimbalState.Ready && !gimbalReport.value.isAsleep
 
+    @Volatile
+    private var askedToFollowMillis = 0L
+
     /** The gimbal goes where the hand goes, until a peace sign, a tap or a button ends it. */
     private fun followHand(hand: SteeringHand) {
         if (!canTurn) return
@@ -1409,6 +1452,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableTracking.update { it.copy(isPaused = false) }
         focusAt(face.centerX, face.centerY)
         chosenFace = face
+        askedToFollowMillis = SystemClock.elapsedRealtime()
         messageQueue.trySend(R.string.hand_seen)
     }
 
@@ -1817,6 +1861,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch {
             client.status.map { it.isRecording }.distinctUntilChanged().drop(1).collect { isOn -> feedback.give(if (isOn) Signal.RecordStart else Signal.RecordStop, isQuiet = isOn); recordAlong(isOn) }
         }
+        viewModelScope.launch { client.status.map { it.endedByCamera }.distinctUntilChanged().drop(1).filter { it > 0 }.collect { messageQueue.send(R.string.record_ended) } }
         viewModelScope.launch {
             // Somebody who is only hidden for a moment is not worth a beep.
             tracking.map { (it.isOn && !it.followsHand) to (it.subject != null) }.distinctUntilChanged().mapLatest { (follows, isSeen) ->
@@ -1896,6 +1941,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val MOVEMENT_END_MILLIS = 1_000L
         const val WATCH_TURN_MILLIS = 500L
         const val STEER_MILLIS = 30L
+        const val PEACE_AGAIN_MILLIS = 3_000L
+        const val CENTER_PAUSE_MILLIS = 400L
+        const val CENTER_LEAST_MILLIS = 1_200L
+        const val CENTER_MOST_MILLIS = 4_000L
+
+        /** Degrees beside the middle that still count as the middle. */
+        const val CENTERED = 3f
         const val CAPTURE_WAIT_MILLIS = 10_000L
         const val LOST_SIGNAL_MILLIS = 1_200L
 

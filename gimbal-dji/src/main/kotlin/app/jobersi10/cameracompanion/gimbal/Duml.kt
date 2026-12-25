@@ -86,7 +86,7 @@ internal class DumlReader {
 internal fun DumlMessage.angles(): GimbalAngles? {
     if (commandSet != 0x04 || command != 0x05 || payload.size < 6) return null
     fun word(index: Int) = (payload[index * 2].toInt() and 0xff) or (payload[index * 2 + 1].toInt() shl 8)
-    return GimbalAngles(pan = word(2) / 10f, tilt = ((1800 - word(0) + 1800).mod(3600) - 1800) / 10f)
+    return GimbalAngles(pan = word(2) / 10f, tilt = ((1800 - word(0) + 1800).mod(3600) - 1800) / 10f, roll = -word(1) / 10f)
 }
 
 /** Null for anything but the answer to centring, which is zero when accepted. */
@@ -149,8 +149,8 @@ internal object GimbalCommands {
     private const val GIMBAL = 0x04
 
     /** The same as holding the virtual joystick in DJI's app. Speeds run from -1 to 1. */
-    fun sticks(sequence: Int, pan: Float, tilt: Float): ByteArray {
-        val values = listOf(stick(tilt), STICK_CENTER, stick(pan), 0)
+    fun sticks(sequence: Int, pan: Float, tilt: Float, roll: Float = 0f): ByteArray {
+        val values = listOf(stick(tilt), stick(roll), stick(pan), 0)
         val payload = values.flatMap { listOf(it.toByte(), (it shr 8).toByte()) }.toByteArray() + byteArrayOf(2)
         return DumlMessage(0x00, GIMBAL, sequence, 0x00, 0x04, 0x01, payload).encode()
     }

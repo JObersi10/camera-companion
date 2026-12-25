@@ -1,5 +1,7 @@
 package app.jobersi10.cameracompanion.ui
 
+import app.jobersi10.cameracompanion.core.WifiBand
+import app.jobersi10.cameracompanion.core.SetupResult
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.lifecycle.ViewModel
@@ -200,6 +202,24 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun setFastWifiPreferred(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setFastWifiPreferred(isOn) }
+    }
+
+    private val mutableBand = MutableStateFlow(TaskState())
+    val bandChange = mutableBand.asStateFlow()
+
+    /** Whether files would come faster if the camera changed to 5 GHz, as was wished for. */
+    val isBandSlow = combine(client.state, repository.preferences.isFastWifiPreferred, importer.state) { state, isWanted, progress ->
+        isWanted && !progress.isRunning && (state as? ConnectionState.Connected)?.capabilities?.isSlowWifi == true
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun changeToFastWifi() {
+        val device = (client.state.value as? ConnectionState.Connected)?.device ?: return
+        if (mutableBand.value.isRunning) return
+        mutableBand.value = TaskState(isRunning = true)
+        viewModelScope.launch {
+            val result = repository.changeBand(device, WifiBand.Ghz5)
+            mutableBand.value = if (result == SetupResult.Done) TaskState() else TaskState(message = result.text, isProblem = true)
+        }
     }
 
     fun setAutoImport(isOn: Boolean) {

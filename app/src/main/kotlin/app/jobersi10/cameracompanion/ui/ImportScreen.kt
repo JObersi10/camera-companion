@@ -221,6 +221,15 @@ private fun ImportHeader(viewModel: ImportViewModel) = Column {
             }
         }
     }
+    val isSlow by viewModel.isBandSlow.collectAsStateWithLifecycle()
+    val change by viewModel.bandChange.collectAsStateWithLifecycle()
+    if (isSlow) Surface(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(stringResource(R.string.band_slow), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(change.message ?: R.string.band_slow_body), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), Arrangement.End) { QuietButton(viewModel::changeToFastWifi, enabled = !change.isRunning) { Text(stringResource(R.string.band_switch)) } }
+        }
+    }
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, viewModel::setAutoImport)

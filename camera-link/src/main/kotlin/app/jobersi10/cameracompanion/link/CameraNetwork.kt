@@ -7,6 +7,7 @@ import android.net.MacAddress
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
@@ -33,6 +34,7 @@ class CameraNetwork private constructor(
     private val joined: StateFlow<Joined?>,
     private val current: Joined,
     private val fastWifi: WifiManager.WifiLock,
+    private val wifi: WifiManager,
 ) : AutoCloseable {
     /** [isTemporary] while the phone joined by itself, because it remembers this Wi-Fi. Android soon puts the one that was asked for in its place. */
     private class Joined(val network: Network, val host: String, val isTemporary: Boolean = false, val lost: CompletableDeferred<Unit> = CompletableDeferred())
@@ -41,13 +43,16 @@ class CameraNetwork private constructor(
     val cameraHost get() = current.host
     val lost get() = current.lost
 
+    /** In megahertz, or null if Android does not say. */
+    val frequency: Int? get() = wifi.frequency(connectivity, network)
+
     /**
      * When the user joined the Wi-Fi by hand, Android soon changes to a connection of its own, and for a moment there is
      * none. Letting go then would also end the new one. Returns the new one, or null if none comes. Close only the first.
      */
     suspend fun replacement(): CameraNetwork? {
         val next = withTimeoutOrNull(REPLACEMENT_MILLIS) { joined.first { it != null && it !== current } } ?: return null
-        return CameraNetwork(connectivity, callback, joined, next, fastWifi)
+        return CameraNetwork(connectivity, callback, joined, next, fastWifi, wifi)
     }
 
     override fun close() {
@@ -111,10 +116,10 @@ class CameraNetwork private constructor(
                     withTimeoutOrNull(OWN_MILLIS) { joined.first { it != null && !it.isTemporary } } ?: joined.value ?: first
                 }
                 // Otherwise the phone sleeps between packets to save power, and live view arrives in jerks.
-                val fastWifi = context.getSystemService(WifiManager::class.java)
-                    .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "CameraCompanion:LiveView")
+                val wifi = context.getSystemService(WifiManager::class.java)
+                val fastWifi = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "CameraCompanion:LiveView")
                 fastWifi.acquire()
-                return CameraNetwork(connectivity, callback, joined, settled, fastWifi).also { result = it }
+                return CameraNetwork(connectivity, callback, joined, settled, fastWifi, wifi).also { result = it }
             } finally {
                 if (result == null) connectivity.unregisterNetworkCallback(callback)
             }
@@ -125,6 +130,12 @@ class CameraNetwork private constructor(
             .firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
             ?.gateway?.hostAddress
             ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) properties.dhcpServerAddress?.hostAddress else null
+
+        @Suppress("DEPRECATION")
+        private fun WifiManager.frequency(connectivity: ConnectivityManager, network: Network): Int? {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) connectivity.getNetworkCapabilities(network)?.transportInfo as? WifiInfo else connectionInfo
+            return info?.frequency?.takeIf { it > 0 }
+        }
 
         private fun unicastAddress(bssid: String?): MacAddress? = try {
             bssid?.trim('\u0000', ' ')?.let(MacAddress::fromString)

@@ -30,6 +30,7 @@ The whole list can run up to 20 times, or until you stop it.
 ## Recorded movements
 
 *Accessories → DJI Ronin Gimbal → Record move*, then move the gimbal: with the stick, by turning your phone, with a controller, or with your hands in push mode.
+While you put a shortcut together, *Gimbal → Record a movement with this phone* does it in one go and adds the movement as a step.
 Afterwards it can be played again, in more or less time, or backwards, and it appears under *Gimbal* when you add a step.
 
 The gimbal says only once a second where it points. The app draws a smooth way through these points and corrects itself on the way, so quick shaking within a second

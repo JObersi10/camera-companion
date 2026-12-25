@@ -44,12 +44,13 @@ class DumlTest {
 
     @Test
     fun `speeds become stick positions within the allowed range`() {
-        fun values(pan: Float, tilt: Float) = GimbalCommands.sticks(1, pan, tilt).let { bytes ->
+        fun values(pan: Float, tilt: Float, roll: Float = 0f) = GimbalCommands.sticks(1, pan, tilt, roll).let { bytes ->
             List(3) { (bytes[11 + it * 2].toInt() and 0xff) or (bytes[12 + it * 2].toInt() shl 8) }
         }
         assertEquals(listOf(1024, 1024, 1024), values(0f, 0f))
         assertEquals(listOf(364, 1024, 1684), values(pan = 5f, tilt = -5f))
         assertEquals(listOf(1024, 1024, 1354), values(pan = 0.5f, tilt = 0f))
+        assertEquals(listOf(1024, 694, 1024), values(pan = 0f, tilt = 0f, roll = -0.5f))
     }
 
     private fun attitude(tilt: Int, pan: Int): ByteArray {

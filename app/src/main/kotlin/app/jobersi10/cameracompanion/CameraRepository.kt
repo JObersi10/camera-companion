@@ -1,5 +1,8 @@
 package app.jobersi10.cameracompanion
 
+import kotlinx.coroutines.delay
+import app.jobersi10.cameracompanion.core.WifiBand
+import app.jobersi10.cameracompanion.core.SetupResult
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.content.Context
@@ -428,6 +431,16 @@ class CameraRepository(
             is ConnectionState.Failed -> device.id
         }
 
+    /** The camera has to start its Wi-Fi anew, so an open connection is closed first and opened again afterwards. */
+    suspend fun changeBand(device: CameraDevice, band: WifiBand): SetupResult {
+        val wasConnected = client.state.value is ConnectionState.Connected && lastCamera.first()?.id == device.id
+        if (wasConnected) {
+            disconnect()
+            delay(WIFI_OFF_MILLIS)
+        }
+        return setup.setWifiBand(device.id, band).also { if (wasConnected) connect(device) }
+    }
+
     fun disconnect() {
         importer.cancel()
         client.disconnect()
@@ -445,6 +458,7 @@ class CameraRepository(
     }
 
     private companion object {
+        const val WIFI_OFF_MILLIS = 2_500L
         const val CONNECT_TIMEOUT_MILLIS = 120_000L
         const val CARD_TIMEOUT_MILLIS = 15_000L
         const val AWAKE_MILLIS = 120_000L

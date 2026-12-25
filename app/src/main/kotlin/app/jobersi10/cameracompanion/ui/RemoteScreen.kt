@@ -13,7 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -35,7 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -107,6 +109,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.jobersi10.cameracompanion.CameraButton
 import app.jobersi10.cameracompanion.FrameGuide
 import app.jobersi10.cameracompanion.MonitorOptions
 import app.jobersi10.cameracompanion.PictureRotation
@@ -146,6 +149,10 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
         }
     }
     val status by viewModel.status.collectAsStateWithLifecycle()
+    // The bar above the picture opens the same as the buttons below it.
+    var sheets by remember { mutableStateOf<ButtonSheets?>(null) }
+    var isArranging by remember { mutableStateOf(false) }
+    if (isArranging) ButtonsSheet(viewModel) { isArranging = false }
     val isFullScreen by viewModel.isFullScreen.collectAsStateWithLifecycle()
     if (isFullScreen && state is ConnectionState.Connected) {
         FullScreenLive(viewModel, state, status, snackbar)
@@ -165,7 +172,7 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
                     }
                 },
                 actions = {
-                    if (state is ConnectionState.Connected) PictureButtons(viewModel)
+                    if (state is ConnectionState.Connected) sheets?.let { PictureButtons(viewModel, status, it) }
                 },
                 navigationIcon = {
                     IconButton(goBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
@@ -177,7 +184,7 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             when (state) {
-                is ConnectionState.Connected -> Controls(viewModel, state, status, isWide, goBack)
+                is ConnectionState.Connected -> Controls(viewModel, state, status, isWide, goBack, onSheets = { if (sheets == null) sheets = it }) { isArranging = true }
                 is ConnectionState.Failed -> Failure(state, viewModel)
                 else -> Progress(state, viewModel::disconnect)
             }
@@ -317,7 +324,7 @@ fun CenteredMessage(content: @Composable () -> Unit) = Column(
 ) { content() }
 
 @Composable
-private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, isWide: Boolean, onBack: () -> Unit) {
+private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connected, status: CameraStatus, isWide: Boolean, onBack: () -> Unit, onSheets: (ButtonSheets) -> Unit, onArrange: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -340,6 +347,12 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var areShortcutsOpen by remember { mutableStateOf(false) }
     if (areShortcutsOpen) ShortcutsSheet(viewModel, status) { areShortcutsOpen = false }
     var isPanoramaOpen by remember { mutableStateOf(false) }
+    val buttons by viewModel.buttons.collectAsStateWithLifecycle()
+    val sheets = ButtonSheets(
+        onMonitor = { isMonitorOpen = true }, onLook = { isLookOpen = true }, onMore = { areAllSettingsOpen = true }, onShortcuts = { areShortcutsOpen = true },
+        onAccessories = { areAccessoriesOpen = true }, onGimbal = { isGimbalOpen = true }, onFocus = { isFocusOpen = true },
+    )
+    SideEffect { onSheets(sheets) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
     val live = rememberLiveTouch()
 
@@ -368,21 +381,14 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                     )
                 }
                 val tools = @Composable {
-                    ToolRow(
-                        isCompact,
-                        onOpenMonitor = { isMonitorOpen = true },
-                        onOpenLook = { isLookOpen = true }.takeIf { status.settings.any { it.kind.group == SettingGroup.Look } },
-                        onOpenAll = { areAllSettingsOpen = true },
-                        onOpenTakes = { viewModel.setTakesOpen(true) },
-                        onOpenShortcuts = { areShortcutsOpen = true },
-                    )
+                    ToolRow(buttons.bar, viewModel, status, sheets, isCompact, onArrange)
                 }
-                val shutter = @Composable { ShutterRow(viewModel, state, status, tracking.isOn, isCompact) { areAccessoriesOpen = true } }
+                val shutter = @Composable { ShutterRow(viewModel, state, status, buttons.side.firstOrNull(), sheets, isCompact) }
                 if (isWide) Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         IconButton(onBack, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                         StatusText(status, gimbalBattery(viewModel), isShort = true)
-                        Row { PictureButtons(viewModel) }
+                        Row { PictureButtons(viewModel, status, sheets) }
                     }
                     if (status.isRecording) MarkRow(viewModel.takes)
                     settings { tools(); shutter() }
@@ -405,7 +411,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     if (isPanoramaOpen) PanoramaSheet(viewModel, tracking.turn.isSideways) { isPanoramaOpen = false }
     if (isGimbalOpen) GimbalSheet(viewModel, tracking) { isGimbalOpen = false }
     if (areAllSettingsOpen) {
-        AllSettingsSheet(status.settings, onOpen = { listedSetting = it }, onClose = { areAllSettingsOpen = false })
+        AllSettingsSheet(status.settings, onArrange = { areAllSettingsOpen = false; onArrange() }, onOpen = { listedSetting = it }, onClose = { areAllSettingsOpen = false })
     }
     status.settings.firstOrNull { it.kind == listedSetting }?.let { setting ->
         SettingSheet(setting, onPick = { viewModel.change(setting.kind, it) }, onClose = { listedSetting = null })
@@ -566,15 +572,17 @@ fun FollowButtons(viewModel: CameraViewModel, tracking: TrackingState, button: @
 
 /** What concerns the picture, beside or above it. */
 @Composable
-private fun PictureButtons(viewModel: CameraViewModel) {
+private fun PictureButtons(viewModel: CameraViewModel, status: CameraStatus, sheets: ButtonSheets) {
+    val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
     val button = @Composable { icon: Int, title: Int, isOn: Boolean, onClick: () -> Unit ->
         IconButton(onClick, Modifier.size(40.dp)) { Icon(painterResource(icon), stringResource(title), tint = if (isOn) TrackingOrange else LocalContentColor.current) }
     }
-    FollowButtons(viewModel, tracking, button)
-    // While somebody is followed, there is no room for all of them, and the screen is in use anyway.
-    if (!tracking.isOn) button(R.drawable.ic_lock, R.string.lock_screen, false) { viewModel.setLocked(true) }
-    button(R.drawable.ic_full_screen, R.string.full_screen, false) { viewModel.setFullScreen(true) }
+    buttons.top.forEach {
+        if (it == CameraButton.Follow) FollowButtons(viewModel, tracking, button)
+        // While somebody is followed, there is no room for all of them, and the screen is in use anyway.
+        else if (it != CameraButton.Lock || !tracking.isOn) useOf(it, viewModel, status, sheets)?.run { button(it.icon, it.description, isOn, onClick) }
+    }
 }
 
 /** Counts on by itself. */
@@ -603,9 +611,9 @@ private fun ShutterRow(
     viewModel: CameraViewModel,
     state: ConnectionState.Connected,
     status: CameraStatus,
-    isTracking: Boolean,
+    side: CameraButton?,
+    sheets: ButtonSheets,
     isCompact: Boolean,
-    onOpenGimbal: () -> Unit,
 ) = Row(
     Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -620,9 +628,10 @@ private fun ShutterRow(
     }
     if (state.capabilities.canCapture) Shutter(isCapturing, viewModel, if (isCompact) 72.dp else 84.dp)
     Box(Modifier.size(64.dp), Alignment.Center) {
-        val colors = if (isTracking) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.filledTonalIconButtonColors()
-        FilledIconButton(onOpenGimbal, Modifier.size(52.dp), colors = colors) {
-            Icon(painterResource(R.drawable.ic_accessories), stringResource(R.string.accessories))
+        if (side != null) useOf(side, viewModel, status, sheets)?.run {
+            FilledIconButton(onClick, Modifier.size(52.dp), colors = if (isOn) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.filledTonalIconButtonColors()) {
+                Icon(painterResource(side.icon), stringResource(side.description))
+            }
         }
     }
 }
@@ -681,28 +690,28 @@ fun Shutter(isCapturing: Boolean, viewModel: CameraViewModel, size: Dp = 84.dp) 
     }
 }
 
+/** The buttons that somebody chose. Holding one of them arranges them anew. */
 @Composable
-private fun ToolRow(isCompact: Boolean, onOpenMonitor: () -> Unit, onOpenLook: (() -> Unit)?, onOpenAll: () -> Unit, onOpenTakes: () -> Unit, onOpenShortcuts: () -> Unit) =
+private fun ToolRow(buttons: List<CameraButton>, viewModel: CameraViewModel, status: CameraStatus, sheets: ButtonSheets, isCompact: Boolean, onArrange: () -> Unit) =
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
-        Tool(R.drawable.ic_monitor, R.string.monitor, isCompact, onOpenMonitor)
-        if (onOpenLook != null) Tool(R.drawable.ic_look, R.string.group_look, isCompact, onOpenLook)
-        Tool(R.drawable.ic_takes, R.string.takes, isCompact, onOpenTakes)
-        Tool(R.drawable.ic_shortcut, R.string.shortcuts, isCompact, onOpenShortcuts)
-        // Short, so that all fit next to each other. The full name is for screen readers.
-        Tool(R.drawable.ic_more, R.string.more, isCompact, onOpenAll, description = R.string.all_settings)
+        buttons.forEach { button -> useOf(button, viewModel, status, sheets)?.let { Tool(button, it, isCompact, onArrange) } }
     }
 
 /** All share the width, so that none is ever out of sight. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowScope.Tool(icon: Int, title: Int, isCompact: Boolean, onClick: () -> Unit, description: Int = title) {
-    val label = stringResource(description)
+private fun RowScope.Tool(button: CameraButton, use: ButtonUse, isCompact: Boolean, onArrange: () -> Unit) {
+    val label = stringResource(button.description)
+    val colors = MaterialTheme.colorScheme
+    val color = if (use.isOn) colors.onPrimary else colors.onSurface
     Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainer).clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }.heightIn(min = 40.dp).padding(vertical = 6.dp),
+        Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(if (use.isOn) colors.primary else colors.surfaceContainer)
+            .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.buttons_arrange), onLongClick = onArrange, onClick = use.onClick)
+            .semantics { contentDescription = label }.heightIn(min = 40.dp).padding(horizontal = 2.dp, vertical = 6.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp))
-        if (!isCompact) Text(stringResource(title), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Icon(painterResource(button.icon), null, Modifier.size(20.dp), tint = color)
+        if (!isCompact) Text(stringResource(button.title), color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -721,41 +730,43 @@ fun SettingSheet(setting: CameraSetting, onPick: (SettingOption) -> Unit, onClos
 /** Everything the connected camera reports, whether or not it can be changed at the moment. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AllSettingsSheet(settings: List<CameraSetting>, onOpen: (SettingKind) -> Unit, onClose: () -> Unit) {
+private fun AllSettingsSheet(settings: List<CameraSetting>, onArrange: () -> Unit, onOpen: (SettingKind) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            item(key = "arrange") {
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onArrange).padding(horizontal = 24.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_tune), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.buttons_arrange), color = MaterialTheme.colorScheme.primary)
+                }
+            }
             settings.groupBy { it.kind.group }.toSortedMap().forEach { (group, members) ->
-                item(key = "group ${group.name}") {
-                    Row(
-                        Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                item(key = group.name) {
+                    Row(Modifier.padding(start = 28.dp, top = 20.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         val color = MaterialTheme.colorScheme.primary
                         Icon(painterResource(group.icon), null, Modifier.size(20.dp), tint = color)
-                        Text(
-                            stringResource(group.title), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleSmall, color = color,
-                        )
+                        Text(stringResource(group.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = color)
                     }
-                }
-                items(members, key = { it.kind.name }) { setting ->
-                    val canOpen = setting.options.isNotEmpty()
-                    Row(
-                        Modifier.fillMaxWidth().clickable(enabled = canOpen) { onOpen(setting.kind) }
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canOpen) 1f else 0.38f)
-                        Text(stringResource(setting.kind.title), Modifier.weight(1f), color = color)
-                        setting.current.symbol?.let { Icon(painterResource(it.icon), null, Modifier.size(20.dp), tint = color) }
-                        Text(setting.current.label, color = color, fontWeight = FontWeight.Medium)
-                        if (!canOpen) Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.unavailable), Modifier.size(16.dp), tint = color)
+                    SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        members.forEachIndexed { index, setting ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                            SettingRow(setting) { onOpen(setting.kind) }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingRow(setting: CameraSetting, onOpen: () -> Unit) {
+    val canOpen = setting.options.isNotEmpty()
+    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canOpen) 1f else 0.38f)
+    Row(Modifier.fillMaxWidth().clickable(enabled = canOpen, onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(stringResource(setting.kind.title), Modifier.weight(1f), color = color)
+        setting.current.symbol?.let { Icon(painterResource(it.icon), null, Modifier.size(20.dp), tint = color) }
+        Text(setting.current.label, color = color, fontWeight = FontWeight.Medium)
+        if (!canOpen) Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.unavailable), Modifier.size(16.dp), tint = color)
     }
 }
 

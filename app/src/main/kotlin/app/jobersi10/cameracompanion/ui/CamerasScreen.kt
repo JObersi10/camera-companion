@@ -308,7 +308,7 @@ private fun BatteryLine(cameraId: String) {
     val color = if (percent <= 15) MaterialTheme.colorScheme.error else LocalContentColor.current
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_battery), null, Modifier.size(16.dp), tint = color)
-        Text(stringResource(R.string.battery_description, percent), color = color, style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.battery_camera, percent), color = color, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

@@ -155,8 +155,8 @@
     <string name="tracking_camera_body">Uses the faces and subjects that the camera’s autofocus finds.</string>
     <string name="gimbal_framing">Keep subject here</string>
     <string name="framing_now">Where it is now</string>
-    <string name="framing_start">Keep the place where it starts</string>
-    <string name="framing_start_body">The subject stays where it is in the picture when following begins, instead of going to the place chosen above.</string>
+    <string name="framing_start">Keep my framing</string>
+    <string name="framing_start_body">Whoever is followed stays where they are in the picture at that moment. Turned off, they move to the place chosen above.</string>
     <string name="gimbal_manual_following">Moves the subject to another place in the picture, and keeps it there.</string>
     <string name="framing_place">Row %1$d, column %2$d</string>
     <string name="gimbal_manual">Move by hand</string>
@@ -458,8 +458,9 @@
     <string name="gimbal_calibrating">Calibrating, %1$d%%</string>
     <string name="gimbal_calibrating_body">Do not touch the camera or the gimbal.</string>
     <string name="hand_title">Hand signs</string>
-    <string name="hand_body">Hold up your open hand for a second, and the gimbal goes where your hand goes. Close it to stop. Make a peace sign next to your face, and it follows your face and eyes.</string>
+    <string name="hand_body">Hold up your open hand for a second, and the gimbal goes where your hand goes. Close it to stop. Make a peace sign next to your face, and it follows your face and eyes. Take the hand down and make it again to pause, and once more to go on.</string>
     <string name="hand_seen">Peace sign seen. Following you.</string>
+    <string name="hand_pauses">Peace sign seen. Following is paused.</string>
     <string name="hand_steers">Palm seen. Your hand turns the gimbal.</string>
     <string name="hand_unavailable">This phone cannot recognise hands.</string>
     <string name="setting_sub_mode">Kind</string>
@@ -1144,6 +1145,7 @@
     <!-- The gimbal copies the phone -->
     <string name="phone_steer_on">The gimbal copies your phone</string>
     <string name="phone_steer_paused">Paused. Hold the phone as you like.</string>
+    <string name="phone_steer_centering">Going back to the middle…</string>
     <string name="phone_steer_go">Go on</string>
     <string name="phone_steer_strength">How much the gimbal turns: %1$s</string>
     <string name="phone_steer_impossible">This phone cannot tell how it is held.</string>
@@ -1197,7 +1199,6 @@
     <string name="step_up_down">Up, down</string>
     <string name="step_move">Repeat %1$s</string>
     <string name="step_move_back">Repeat %1$s backwards</string>
-    <string name="step_needs_movement">Movements that you record on the gimbal page appear here.</string>
     <string name="step_nothing_to_mark">Nothing was recorded yet that could be marked.</string>
     <string name="step_needs_screen">This needs the open app.</string>
     <string name="shortcut_go_on">Go on</string>
@@ -1214,4 +1215,28 @@
     <string name="picture_fit">Fit</string>
     <string name="picture_fill_body">As large as possible. The controls may lie over it.</string>
     <string name="picture_fit_body">Always whole, and never behind the controls.</string>
+    <string name="band_slow">Connected over 2.4 GHz</string>
+    <string name="band_slow_body">Importing is usually faster over 5 GHz. The camera disconnects for a moment and comes back by itself.</string>
+    <string name="band_switch">Switch to 5 GHz</string>
+    <string name="battery_camera">Camera battery %1$d%%</string>
+    <string name="record_ended">The camera ended the recording. If that was not you, look at its screen for the reason, such as a full card.</string>
+    <string name="gimbal_lean">Rotate</string>
+    <string name="step_record_phone">Record a movement with this phone</string>
+    <string name="step_record_body">Turn the phone, and the gimbal follows. When you are done, the movement is added here.</string>
+    <string name="step_record_done">Stop and add</string>
+    <!-- Buttons beside the live view, which can be arranged -->
+    <string name="buttons_arrange">Arrange buttons</string>
+    <string name="buttons_body">Move, remove or add buttons. You can also hold a button below the picture to come here. Buttons for the gimbal show while it is connected.</string>
+    <string name="buttons_top">Above the picture</string>
+    <string name="buttons_bar">Below the settings</string>
+    <string name="buttons_side">Beside the shutter button</string>
+    <string name="buttons_none">Empty</string>
+    <string name="buttons_add">Add</string>
+    <string name="buttons_full">All places are taken. Remove a button first.</string>
+    <string name="buttons_reset">Back to the usual buttons</string>
+    <string name="button_lock">Lock</string>
+    <string name="button_center">Centre the gimbal</string>
+    <string name="button_earlier">Move %1$s up</string>
+    <string name="button_later">Move %1$s down</string>
+    <string name="button_remove">Remove %1$s</string>
 </resources>

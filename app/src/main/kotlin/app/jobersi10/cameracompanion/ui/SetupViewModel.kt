@@ -20,7 +20,6 @@ import app.jobersi10.cameracompanion.core.WifiBand
 import app.jobersi10.cameracompanion.core.WifiBands
 import app.jobersi10.cameracompanion.gopro.GOPRO_PREFIX
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -125,7 +124,6 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         }
     }
 
-    /** The camera has to start its Wi-Fi anew, so an open connection is closed first and opened again afterwards. */
     fun setBand(wanted: WifiBand) {
         if (mutableBand.value.isRunning) return
         if (isBusyConnecting.value) {
@@ -135,16 +133,10 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableBand.value = TaskState(isRunning = true)
         viewModelScope.launch {
             val device = camera.first() ?: return@launch
-            val wasConnected = isConnected.value && repository.lastCamera.first()?.id == device.id
-            if (wasConnected) {
-                repository.disconnect()
-                delay(WIFI_OFF_MILLIS)
-            }
-            val result = repository.setup.setWifiBand(device.id, wanted)
+            val result = repository.changeBand(device, wanted)
             if (result == SetupResult.Done) mutableBands.update { it?.copy(current = wanted) }
             mutableBand.value =
                 TaskState(message = if (result == SetupResult.Done) R.string.band_done else result.text, isProblem = result != SetupResult.Done)
-            if (wasConnected) repository.connect(device)
         }
     }
 
@@ -195,11 +187,10 @@ class SetupViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private companion object {
-        const val WIFI_OFF_MILLIS = 2_500L
     }
 }
 
-private val SetupResult.text
+internal val SetupResult.text
     get() = when (this) {
         SetupResult.Done -> R.string.connected
         SetupResult.Unsupported -> R.string.setup_unsupported

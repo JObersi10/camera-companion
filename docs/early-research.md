@@ -595,7 +595,7 @@ what the camera focuses on.
   sequence, type, command set, command, payload, and a second checksum.
 - Moving: target `04`, command `04/01`, about 15 times a second. The payload is
   tilt, roll and pan as 16-bit stick positions from 364 to 1684, with 1024 as
-  the middle, followed by `00 00 02`. Full speed is about 32 degrees a second.
+  the middle, followed by `00 00 02`. Full speed was taken for 32 degrees a second. Measured later, it is 53 sideways and 101 up and down.
 - Centring: command `04/4C` with `FE 01`. The reply is `00` when accepted.
 - Push mode: `04/0F` three times with `14 01 xx`, `15 01 xx`, `16 01 00`, where xx
   is 1 for on. Exact moves: `04/14` with pan, roll and tilt in tenths of a degree,

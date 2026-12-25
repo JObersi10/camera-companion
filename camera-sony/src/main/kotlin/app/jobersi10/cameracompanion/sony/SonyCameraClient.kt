@@ -1,5 +1,7 @@
 package app.jobersi10.cameracompanion.sony
 
+import app.jobersi10.cameracompanion.link.GattClient
+import android.os.SystemClock
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.net.Network
@@ -17,6 +19,7 @@ import app.jobersi10.cameracompanion.core.CaptureResult
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.ConnectionStep
 import app.jobersi10.cameracompanion.core.ConnectionSupervisor
+import app.jobersi10.cameracompanion.core.RecordingEnds
 import app.jobersi10.cameracompanion.core.LiveViewFrame
 import app.jobersi10.cameracompanion.core.LutResult
 import app.jobersi10.cameracompanion.core.LutSlot
@@ -108,7 +111,12 @@ class SonyCameraClient(
 
     override suspend fun change(kind: SettingKind, option: SettingOption) = command { it.change(kind, option) }
     override suspend fun focusAt(x: Float, y: Float) = command { it.focusAt(x, y) }
-    override suspend fun setRecording(isRecording: Boolean) = command { it.setRecording(isRecording) }
+    private val recordingEnds = RecordingEnds()
+    override suspend fun setRecording(isRecording: Boolean): Boolean {
+        Log.i(TAG, "Told to ${if (isRecording) "start" else "stop"} recording")
+        if (!isRecording) recordingEnds.onAskedToStop(SystemClock.elapsedRealtime())
+        return command { it.setRecording(isRecording) }
+    }
     override suspend fun turnFocus(step: Int) = command { it.turnFocus(step) }
     override suspend fun zoom(direction: Int) = command { it.zoom(direction) }
     override suspend fun cancelFocus() {
@@ -200,9 +208,7 @@ class SonyCameraClient(
                 gatt.connect()
                 step(ConnectionStep.StartingWifi)
                 if (prefersFastWifi() && context.getSystemService(WifiManager::class.java).is5GHzBandSupported) gatt.preferFastWifi()?.let { Log.i(TAG, "Changed to 5 GHz: $it") }
-                val credentials = gatt.startCameraWifi()
-                step(ConnectionStep.JoiningWifi)
-                CameraNetwork.join(context, credentials).use { first ->
+                joinPatiently(gatt, step).use { first ->
                     // Waits until remote control works, so that it can never delay or break connecting.
                     suspend fun runOnce(network: CameraNetwork) = coroutineScope {
                         val clock = launch(start = CoroutineStart.LAZY) {
@@ -243,6 +249,24 @@ class SonyCameraClient(
         }
     }
 
+    /** Tries again if the camera has just changed its band. Otherwise a refusal may be the wish of whoever holds the phone. */
+    private suspend fun joinPatiently(gatt: GattClient, step: (ConnectionStep) -> Unit): CameraNetwork {
+        var attempt = 1
+        while (true) {
+            try {
+                val credentials = gatt.startCameraWifi()
+                step(ConnectionStep.JoiningWifi)
+                return CameraNetwork.join(context, credentials)
+            } catch (error: CameraException) {
+                // For a moment the camera does not even start its Wi-Fi, and then the phone does not find it.
+                val isUsual = error.failure == CameraFailure.WifiStartFailed || error.failure == CameraFailure.WifiJoinRejected
+                if (!isUsual || attempt++ >= MOST_JOINS || !BandChange.isFresh(SystemClock.elapsedRealtime())) throw error
+                Log.i(TAG, "${error.failure} after the change of the band, trying again")
+                delay(JOIN_PAUSE_MILLIS)
+            }
+        }
+    }
+
     /** A camera at a cable either lets itself be controlled, or shows its files. That is chosen in its menu. */
     private suspend fun runOverCable(id: String, step: (ConnectionStep) -> Unit, onConnected: (CameraCapabilities) -> Unit) {
         val camera = UsbCamera.open(context, id)
@@ -279,7 +303,11 @@ class SonyCameraClient(
 
     private suspend fun runOnNetwork(network: CameraNetwork, onConnected: (CameraCapabilities) -> Unit) {
         val connection = openConnection(network)
-        serve(connection, network.lost, turnsOffWifi = true, { SonySession.open(connection, network.cameraHost, { network.network.openStream(it) }) }, onConnected)
+        serve(connection, network.lost, turnsOffWifi = true, { SonySession.open(connection, network.cameraHost, { network.network.openStream(it) }) }) {
+            val frequency = network.frequency
+            Log.i(TAG, "Wi-Fi: $frequency MHz")
+            onConnected(it.copy(isSlowWifi = frequency != null && frequency < 3_000))
+        }
     }
 
     private suspend fun serve(
@@ -299,8 +327,11 @@ class SonyCameraClient(
                     var lens = ""
                     var unnamed = emptyMap<Int, Long>()
                     val changes = HashMap<Int, Int>()
+                    recordingEnds.begin()
                     opened.status.collect {
-                        mutableStatus.value = it
+                        val ended = recordingEnds.update(it.isRecording, SystemClock.elapsedRealtime())
+                        if (ended != mutableStatus.value.endedByCamera && ended > 0) Log.i(TAG, "The camera ended the recording, ${it.videoSecondsLeft} s and ${it.photosLeft} photos left")
+                        mutableStatus.value = it.copy(endedByCamera = ended)
                         if (opened.lens != lens) Log.i(TAG, "Lens: ${opened.lens}")
                         lens = opened.lens
                         // Some count all the time, and would fill the log.
@@ -397,6 +428,8 @@ class SonyCameraClient(
         const val OPEN_ATTEMPTS = 4
 
         /** The session can notice that the Wi-Fi is gone before Android says so. */
+        const val MOST_JOINS = 4
+        const val JOIN_PAUSE_MILLIS = 2_500L
         const val LOST_LATE_MILLIS = 1_500L
     }
 }

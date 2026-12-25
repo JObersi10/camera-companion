@@ -6,8 +6,8 @@ enum class GimbalState {
     Off, Searching, Connecting, Ready, NotFound, Unreachable, Unsupported, PairingFailed, MissingPermission, BluetoothOff, Lost,
 }
 
-/** Where the gimbal says it points, in degrees. Right and up are positive. */
-data class GimbalAngles(val pan: Float, val tilt: Float)
+/** Where the gimbal says it points, in degrees. Right and up are positive. With [roll], the picture leans to the right. */
+data class GimbalAngles(val pan: Float, val tilt: Float, val roll: Float = 0f)
 
 /** What the connected gimbal reports about itself. [isStuck] means it does not turn although it was told to. */
 data class GimbalReport(val angles: GimbalAngles? = null, val isStuck: Boolean = false, val refusedCenter: Boolean = false, val isAsleep: Boolean = false, val batteryPercent: Int? = null,
@@ -53,6 +53,9 @@ interface Gimbal {
      * stops by itself shortly after the last call, so that a frozen app can never keep it turning.
      */
     fun move(pan: Float, tilt: Float)
+
+    /** Leans the picture at a speed from -1 to 1, where right is positive. Must be repeated like [move], and goes on beside it. */
+    fun lean(speed: Float) = Unit
     fun center()
 
     /** Lets the axes be turned by hand, and keeps them where they are left. */

@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion.sony
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import app.jobersi10.cameracompanion.core.CameraException
 import app.jobersi10.cameracompanion.core.CameraSetup
@@ -40,11 +41,28 @@ private object SetupCharacteristic {
 internal suspend fun GattClient.setClock(): SetupResult =
     set(SetupCharacteristic.CLOCK, CLOCK_SETTING, clockMessage(ZonedDateTime.now()))
 
+/** The phone does not find the camera at once after it changed its band, so joining is then tried again. */
+internal object BandChange {
+    @Volatile
+    private var atMillis: Long? = null
+
+    fun note(now: Long) {
+        atMillis = now
+    }
+
+    fun isFresh(now: Long) = atMillis?.let { now - it < FRESH_MILLIS } == true
+
+    private const val FRESH_MILLIS = 90_000L
+}
+
+private suspend fun GattClient.setBand(band: WifiBand): SetupResult =
+    set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(band)).also { if (it == SetupResult.Done) BandChange.note(SystemClock.elapsedRealtime()) }
+
 /** Switches the camera to 5 GHz if it can, and is not using its Wi-Fi. Null if there was nothing to do. */
 internal suspend fun GattClient.preferFastWifi(): SetupResult? {
     val bands = read(SetupCharacteristic.BANDS)?.let(::parseBands) ?: return null
     if (bands.current == WifiBand.Ghz5 || WifiBand.Ghz5 !in bands.available || !isWifiOff()) return null
-    return set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(WifiBand.Ghz5))
+    return setBand(WifiBand.Ghz5)
 }
 
 private suspend fun GattClient.set(characteristic: Int, setting: Int, message: ByteArray): SetupResult {
@@ -89,7 +107,7 @@ class SonyCameraSetup(private val context: Context) : CameraSetup {
         run(deviceId, "Wi-Fi band") {
             // The camera refuses this while its Wi-Fi is on or changing.
             if (!it.awaitWifiOff()) return@run SetupResult.WifiBusy
-            it.set(SetupCharacteristic.SET_BAND, BAND_SETTING, bandMessage(band))
+            it.setBand(band)
         }
 
     override suspend fun wifiBands(deviceId: String): WifiBands? {

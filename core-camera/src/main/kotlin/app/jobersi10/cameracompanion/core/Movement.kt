@@ -106,7 +106,7 @@ class AngleChaser {
     fun speed(reported: GimbalAngles, target: GimbalAngles, pace: GimbalAngles, now: Long): Pair<Float, Float> {
         val seconds = ((now - lastMillis) / 1000f).coerceIn(0f, 0.3f)
         lastMillis = now
-        var here = reckoned?.let { GimbalAngles(it.pan + speed.first * FULL * seconds, it.tilt + speed.second * FULL * seconds) } ?: reported
+        var here = reckoned?.let { GimbalAngles(it.pan + speed.first * FULL_PAN * seconds, it.tilt + speed.second * FULL_TILT * seconds) } ?: reported
         // The very object tells whether this is news. Resting, the gimbal may say the same numbers again.
         if (heard !== reported) {
             // The news is a little old when it arrives, so it is held against where the gimbal was thought to be back then.
@@ -119,13 +119,17 @@ class AngleChaser {
         if (past.size > PAST) past.removeFirst()
         val pan = turnBetween(here.pan, target.pan)
         val tilt = target.tilt - here.tilt
-        fun drive(away: Float, pace: Float) = if (abs(away) < CLOSE && pace == 0f) 0f else ((pace + away * EAGER) / FULL).coerceIn(-1f, 1f)
-        return (drive(pan, pace.pan) to drive(tilt, pace.tilt)).also { speed = it }
+        fun drive(away: Float, pace: Float, full: Float) = if (abs(away) < CLOSE && pace == 0f) 0f else ((pace + away * EAGER).coerceIn(-MOST, MOST) / full).coerceIn(-1f, 1f)
+        return (drive(pan, pace.pan, FULL_PAN) to drive(tilt, pace.tilt, FULL_TILT)).also { speed = it }
     }
 
     private companion object {
-        /** Degrees per second at full speed, as measured. */
-        const val FULL = 32f
+        /** Degrees per second at full speed, as measured on an RS 4 Mini. Taken for too little, the gimbal swings to and fro. */
+        const val FULL_PAN = 53f
+        const val FULL_TILT = 101f
+
+        /** Nobody turns a camera faster than this on purpose. */
+        const val MOST = 53f
         const val NEWS_MILLIS = 250L
         const val PAST = 20
         const val TRUST = 0.5f
@@ -232,6 +236,7 @@ class PhoneAim(private val strength: Float, private val smoothing: Float = 0.35f
     }
 
     private companion object {
-        const val MOST_TILT = 80f
+        /** Steeper, a camera that is not balanced well tips over by itself. */
+        const val MOST_TILT = 45f
     }
 }

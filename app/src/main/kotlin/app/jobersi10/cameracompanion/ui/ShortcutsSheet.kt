@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -211,6 +212,23 @@ private fun Count(title: Int, value: Int, range: IntRange, onChange: (Int) -> Un
 private enum class StepGroup(val title: Int) { Camera(R.string.step_group_camera), Time(R.string.step_group_time), Gimbal(R.string.step_group_gimbal), Focus(R.string.step_group_focus) }
 
 /** What can be added, one group at a time. It offers only what works at the moment, because places and focus points are taken from where things are now. */
+/** Records a new movement with the phone, and puts it into the shortcut. */
+@Composable
+private fun MoveRecorder(viewModel: CameraViewModel, count: Int, onAdd: (StepAction) -> Unit) {
+    val since by viewModel.recordsMovementSince.collectAsStateWithLifecycle()
+    val steering by viewModel.phoneSteering.collectAsStateWithLifecycle()
+    val add by rememberUpdatedState(onAdd)
+    val name = stringResource(R.string.movement_name, count + 1)
+    fun record() = viewModel.recordMovement(name) { add(StepAction.Move(it, max(it.seconds, it.leastSeconds))) }
+    if (since == null) {
+        QuietButton({ viewModel.steerByPhone(); record() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.step_record_phone)) }
+        Quiet(stringResource(R.string.step_record_body))
+    } else {
+        steering?.let { PhoneSteerCard(viewModel, it) }
+        Button({ viewModel.stopRecordingMovement(); viewModel.stopPhoneSteering() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.step_record_done) + " · " + clock(secondsSince(since!!))) }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepPicker(viewModel: CameraViewModel, status: CameraStatus, hasSteps: Boolean, onAdd: (List<StepAction>) -> Unit) {
@@ -251,7 +269,7 @@ private fun StepPicker(viewModel: CameraViewModel, status: CameraStatus, hasStep
                         Add(StepAction.TurnBy(30f, 0f, 3f), StepAction.Center, StepAction.Follow(true), StepAction.Follow(false))
                         movements.forEach { Add(StepAction.Move(it, max(it.seconds, it.leastSeconds))) }
                     } else Quiet(stringResource(R.string.step_needs_gimbal))
-                    if (movements.isEmpty()) Quiet(stringResource(R.string.step_needs_movement))
+                    if (gimbal == GimbalState.Ready) MoveRecorder(viewModel, movements.size) { onAdd(listOf(it)) }
                 }
                 StepGroup.Focus -> {
                     if (points.isNotEmpty() || status.zoom != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

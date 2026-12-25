@@ -23,6 +23,8 @@ data class CameraCapabilities(
     val canDelete: Boolean = false,
     /** What the maker calls it, such as ILCE-6700. The name of a camera can be changed by its owner, but not this. */
     val model: String? = null,
+    /** Connected over the slower Wi-Fi band. */
+    val isSlowWifi: Boolean = false,
 )
 
 sealed interface ConnectionState {

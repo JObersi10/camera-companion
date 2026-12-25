@@ -128,4 +128,6 @@ data class CameraStatus(
     val hasChosenPhotos: Boolean = false,
     /** Goes up when photos are sent on the camera again. */
     val chosenRound: Int = 0,
+    /** Goes up when a recording ended without this app asking for it, for example because the card is full. */
+    val endedByCamera: Int = 0,
 )

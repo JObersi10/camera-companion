@@ -28,24 +28,28 @@ internal class SpeedSmoother {
 
     private val panAxis = Axis()
     private val tiltAxis = Axis()
+    private val rollAxis = Axis()
     val pan get() = panAxis.speed
     val tilt get() = tiltAxis.speed
-    val isMoving get() = pan != 0f || tilt != 0f
+    val roll get() = rollAxis.speed
+    val isMoving get() = pan != 0f || tilt != 0f || roll != 0f
 
-    fun step(pan: Float, tilt: Float, millis: Long) {
+    fun step(pan: Float, tilt: Float, millis: Long, roll: Float = 0f) {
         val share = 1 - exp(-millis / SOFTNESS_MILLIS)
         panAxis.step(pan, share)
         tiltAxis.step(tilt, share)
+        rollAxis.step(roll, share)
     }
 
     fun stop() {
         panAxis.stop()
         tiltAxis.stop()
+        rollAxis.stop()
     }
 
     private companion object {
         /** Longer is softer, but the gimbal then answers later. Following learns how late it is by itself. */
-        const val SOFTNESS_MILLIS = 65f
+        const val SOFTNESS_MILLIS = 50f
         const val STILL = 0.004f
     }
 }

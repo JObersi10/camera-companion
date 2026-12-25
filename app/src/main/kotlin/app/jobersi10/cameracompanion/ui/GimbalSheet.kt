@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -51,6 +53,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,11 +88,13 @@ import app.jobersi10.cameracompanion.core.GimbalAngles
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Movement
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val GimbalState.text
     get() = when (this) {
@@ -147,6 +153,20 @@ private fun Problem(text: Int) = Text(
 
 private enum class GimbalPage(val title: Int) { Main(R.string.gimbal_short), Following(R.string.gimbal_following_page), Moves(R.string.gimbal_moves_page), Options(R.string.gimbal_options_page) }
 
+/** Closes the sheet with a tap or by pulling it down. */
+@Composable
+private fun Handle(onClose: () -> Unit) {
+    val close = stringResource(R.string.close)
+    val latest by rememberUpdatedState(onClose)
+    Box(
+        Modifier.fillMaxWidth().height(36.dp).pointerInput(Unit) {
+            var way = 0f
+            detectVerticalDragGestures(onDragStart = { way = 0f }, onDragEnd = { if (way > 40.dp.toPx()) latest() }) { change, amount -> change.consume(); way += amount }
+        }.clickable(onClickLabel = close, role = Role.Button) { latest() }.semantics { contentDescription = close; dismiss { latest(); true } },
+        Alignment.Center,
+    ) { Box(Modifier.size(40.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), CircleShape)) }
+}
+
 /** One page to move the gimbal at once, and three behind it for everything that is set up now and then. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,7 +178,10 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
     val calibration = report.calibrationPercent
     val isUsable = state == GimbalState.Ready && !report.isAsleep && calibration == null
     val page = if (isUsable) chosen else GimbalPage.Main
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // Only the handle moves the sheet. Otherwise a finger beside the stick closes it, and it springs up and down while its pages are scrolled.
+    ModalBottomSheet(onClose, sheetState = sheet, sheetGesturesEnabled = false, dragHandle = { Handle { scope.launch { sheet.hide(); onClose() } } }) {
         BackHandler(page != GimbalPage.Main) { chosen = GimbalPage.Main }
         // A new page begins at its top.
         key(page) {
@@ -228,6 +251,9 @@ private fun Toggle(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> 
     Switch(isOn, onCheckedChange = null)
 }
 
+/** It tilts almost twice as fast as it pans, but the stick should feel the same in every direction. */
+private const val TILT_SHARE = 0.55f
+
 /** How fast the stick turns the gimbal at its edge. */
 private enum class StickSpeed(val title: Int, val factor: Float) { Slow(R.string.stick_slow, 0.25f), Medium(R.string.stick_medium, 0.55f), Fast(R.string.stick_fast, 1f) }
 
@@ -240,7 +266,8 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
     var speed by rememberSaveable { mutableStateOf(StickSpeed.Medium) }
     val stick = @Composable {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            Stick(report.angles, isEnabled = !tracking.followsHand) { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor) }
+            Stick(report.angles, isEnabled = !tracking.followsHand) { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor * TILT_SHARE) }
+            Lean(report.angles, isEnabled = !tracking.followsHand) { viewModel.leanGimbal(it * speed.factor) }
             if (tracking.isOn) Text(stringResource(R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)) {
                 StickSpeed.entries.forEach { option ->
@@ -418,9 +445,9 @@ private fun OptionsPage(viewModel: CameraViewModel) {
 private val STRENGTHS = listOf(0.5f, 1f, 2f)
 
 @Composable
-private fun PhoneSteerCard(viewModel: CameraViewModel, steering: CameraViewModel.PhoneSteering) = SoftCard(Modifier.fillMaxWidth()) {
+internal fun PhoneSteerCard(viewModel: CameraViewModel, steering: CameraViewModel.PhoneSteering) = SoftCard(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(if (steering.isPaused) R.string.phone_steer_paused else R.string.phone_steer_body), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(if (steering.isCentering) R.string.phone_steer_centering else if (steering.isPaused) R.string.phone_steer_paused else R.string.phone_steer_body), style = MaterialTheme.typography.bodyMedium)
         PhoneSteerButtons(viewModel, steering)
     }
 }
@@ -431,6 +458,8 @@ private fun PhoneSteerButtons(viewModel: CameraViewModel, steering: CameraViewMo
     val strength = if (steering.strength == 0.5f) "½×" else "${steering.strength.roundToInt()}×"
     val description = stringResource(R.string.phone_steer_strength, strength)
     QuietButton({ viewModel.setPhoneStrength(STRENGTHS[(STRENGTHS.indexOf(steering.strength) + 1) % STRENGTHS.size]) }, Modifier.semantics { contentDescription = description }) { Text(strength) }
+    val center = stringResource(R.string.button_center)
+    QuietButton(viewModel::centerPhoneSteering, Modifier.semantics { contentDescription = center }, enabled = !steering.isCentering) { Icon(painterResource(R.drawable.ic_center), null, Modifier.size(20.dp)) }
     QuietButton(viewModel::stopPhoneSteering) { Text(stringResource(R.string.stop)) }
 }
 
@@ -442,7 +471,7 @@ fun MotionNotices(viewModel: CameraViewModel) {
     val playing by viewModel.playingMovement.collectAsStateWithLifecycle()
     steering?.let {
         Column(Modifier.background(Color.Black.copy(alpha = 0.7f), MaterialTheme.shapes.large).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Text(stringResource(if (it.isPaused) R.string.phone_steer_paused else R.string.phone_steer_on), color = Color.White, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Text(stringResource(if (it.isCentering) R.string.phone_steer_centering else if (it.isPaused) R.string.phone_steer_paused else R.string.phone_steer_on), color = Color.White, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
             PhoneSteerButtons(viewModel, it)
         }
     }
@@ -540,6 +569,49 @@ private fun FramingPicker(framing: Framing, onPick: (Framing) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Leans the picture to the left or right for as long as its knob is held away from the middle. */
+@Composable
+private fun Lean(angles: GimbalAngles?, isEnabled: Boolean, onLean: (Float) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var knob by remember { mutableFloatStateOf(0f) }
+    val latest by rememberUpdatedState(onLean)
+    LaunchedEffect(isEnabled, knob == 0f) {
+        while (isEnabled && knob != 0f) {
+            latest(knob * abs(knob))
+            delay(40)
+        }
+    }
+    val description = stringResource(R.string.gimbal_lean)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(264.dp, 44.dp).background(colors.surfaceContainerHighest, CircleShape).semantics { contentDescription = description }.pointerInput(isEnabled) {
+                if (!isEnabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    var change = down
+                    try {
+                        while (change.pressed) {
+                            change.consume()
+                            val away = ((change.position.x - size.width / 2f) / (size.width / 2f - 22.dp.toPx())).coerceIn(-1f, 1f)
+                            knob = if (abs(away) < 0.08f) 0f else away
+                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        }
+                    } finally {
+                        knob = 0f
+                        latest(0f)
+                    }
+                }
+            },
+            Alignment.Center,
+        ) {
+            Box(Modifier.offset { IntOffset((knob * 110.dp.toPx()).roundToInt(), 0) }.size(36.dp).background(if (isEnabled) colors.primary else colors.outline, CircleShape), Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_rotate), null, Modifier.size(20.dp), tint = colors.onPrimary)
+            }
+        }
+        Text(listOfNotNull(description, angles?.let { "${it.roll.roundToInt()}°" }).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }
 

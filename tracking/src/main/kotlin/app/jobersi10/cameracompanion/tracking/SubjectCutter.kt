@@ -16,7 +16,7 @@ enum class CutKind(internal val file: String, val side: Int) {
 
 /** Finds a part of a photo with a neural network. It runs on this phone. */
 class SubjectCutter(model: ByteArray, private val kind: CutKind) : AutoCloseable {
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment = OrtEnvironment.getEnvironment().apply { setTelemetry(false) }
     private val session = OrtSession.SessionOptions().use { options ->
         options.setIntraOpNumThreads(4)
         environment.createSession(model, options)

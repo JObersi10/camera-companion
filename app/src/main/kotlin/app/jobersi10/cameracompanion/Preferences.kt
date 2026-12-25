@@ -371,6 +371,11 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         }
     }
 
+    val buttons: Flow<ButtonLayout> = store.data.map { ButtonLayout.of(it[BUTTONS]) }.distinctUntilChanged()
+    suspend fun setButtons(layout: ButtonLayout) {
+        store.edit { it[BUTTONS] = layout.toText() }
+    }
+
     val theme: Flow<Theme> = store.data.map { saved ->
         Theme.entries.firstOrNull { it.name == saved[THEME] } ?: Theme.System
     }
@@ -462,6 +467,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val AUTOMATION = booleanPreferencesKey("automation")
         val FITTED = booleanPreferencesKey("picture_fitted")
         val MOVEMENTS = stringPreferencesKey("movements")
+        val BUTTONS = stringPreferencesKey("buttons")
         val SHORTCUTS = stringPreferencesKey("shortcuts")
         val REMOTE_KEYS = stringPreferencesKey("remote_keys")
         val SOUND = booleanPreferencesKey("sound")

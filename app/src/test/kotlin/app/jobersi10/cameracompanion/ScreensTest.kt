@@ -583,6 +583,17 @@ class ScreensTest {
         compose.onNodeWithText("Go on").performClick()
         repeat(20) { org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         assertTrue("${gimbal.moves}", gimbal.moves.all { it == 0f to 0f })
+        // Back in its middle, that is where it belongs to however the phone is held by then.
+        compose.onNodeWithContentDescription("Centre the gimbal").performClick()
+        waitFor("Going back to the middle…")
+        aim.value = GimbalAngles(10f, 30f)
+        until("is centred") { gimbal.centred == 1 }
+        until("goes on") { compose.onAllNodesWithText("The gimbal copies your phone").fetchSemanticsNodes().isNotEmpty() }
+        gimbal.moves.clear()
+        repeat(20) { org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        assertTrue("${gimbal.moves}", gimbal.moves.all { it == 0f to 0f })
+        aim.value = GimbalAngles(-10f, 30f)
+        until("turns left") { gimbal.moves.any { it.first < -0.2f } }
         compose.onNodeWithText("Stop").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("The gimbal copies your phone").assertDoesNotExist()
@@ -851,6 +862,16 @@ class ScreensTest {
         // The face is right of the middle, and that is where it belongs.
         waitUntil("turns to the face") { gimbal.moves.any { it.first > 0f } }
         save("raised-hand")
+        // Taken down and shown again, it pauses. Once more, and it goes on.
+        fun again(what: String, isPaused: Boolean) {
+            raised = emptyList()
+            var pause = 0
+            waitUntil("hand down") { pause++ > 35 }
+            raised = listOf(Hand(0.75f, 0.5f, 0.75f, 0.3f, HandSign.Peace))
+            waitUntil(what) { compose.onAllNodesWithContentDescription("Go on following").fetchSemanticsNodes().isNotEmpty() == isPaused }
+        }
+        again("pauses", isPaused = true)
+        again("goes on", isPaused = false)
         // Stopped is stopped, as long as no hand asks for more.
         val closes = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
         compose.mainClock.advanceTimeBy(12_000)
@@ -1222,8 +1243,8 @@ class ScreensTest {
         fun look() {
             ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
             val before = asked
-            repository.background.onMayWantToSend(device.id)
-            compose.waitUntil(5_000) { compose.waitForIdle(); asked > before }
+            // Like a camera, it goes on announcing itself. The last answer may still be on its way to the disk.
+            compose.waitUntil(10_000) { repository.background.onMayWantToSend(device.id); compose.waitForIdle(); asked > before }
             Thread.sleep(200)
             compose.waitForIdle()
         }
@@ -1304,6 +1325,57 @@ class ScreensTest {
         repository.background.onWantsToSend(device.id, wantsToSend = true)
         waitFor(question)
         finish { repository.preferences.setFalseSender(null) }
+    }
+
+    @Test
+    fun `buttons beside the live view are moved, removed and added`() {
+        connect()
+        val repository = show()
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        compose.onNodeWithContentDescription("All settings").performClick()
+        waitFor("Arrange buttons")
+        save("all-settings")
+        compose.onNodeWithText("Arrange buttons").performClick()
+        waitFor("Beside the shutter button")
+        save("buttons")
+        compose.onNodeWithContentDescription("Remove Takes").performScrollTo().performClick()
+        compose.onNodeWithText("Centre").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove More").performScrollTo().assertIsNotEnabled()
+        until("is kept") { runBlocking { repository.preferences.buttons.first() }.bar.last() == CameraButton.Center }
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Takes").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Centre the gimbal").performClick()
+        assertEquals(1, gimbal.centred)
+        save("buttons-arranged")
+        finish { repository.preferences.setButtons(ButtonLayout.Standard) }
+    }
+
+    @Test
+    fun `a recording that the camera ended is told`() {
+        connect()
+        show()
+        waitForPicture()
+        client.status.value = client.status.value.copy(isRecording = true)
+        compose.waitForIdle()
+        client.status.value = client.status.value.copy(isRecording = false, endedByCamera = 1)
+        waitFor("The camera ended the recording")
+    }
+
+    @Test
+    fun `importing over the slow band offers to change to the fast one`() {
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true, isSlowWifi = true))
+        val repository = show()
+        openTab("Import")
+        waitFor("Select new")
+        compose.onNodeWithText("Switch to 5 GHz").assertDoesNotExist()
+        compose.onNodeWithText("Prefer 5 GHz").performClick()
+        waitFor("Switch to 5 GHz")
+        save("import-slow-band")
+        compose.onNodeWithText("Switch to 5 GHz").performClick()
+        until("changes the band") { setup.bands.toList() == listOf(WifiBand.Ghz5) }
+        finish { repository.preferences.setFastWifiPreferred(false) }
     }
 
     @Test
@@ -1684,7 +1756,15 @@ internal class ScriptedGimbal : Gimbal {
         moves += pan to tilt
     }
 
-    override fun center() = Unit
+    var centred = 0
+    override fun center() {
+        centred++
+        report.value = report.value.copy(angles = GimbalAngles(0f, 0f))
+    }
+    val leans = java.util.concurrent.CopyOnWriteArrayList<Float>()
+    override fun lean(speed: Float) {
+        leans += speed
+    }
     override fun calibrate() {
         report.value = report.value.copy(calibrationPercent = 40)
     }

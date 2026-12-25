@@ -21,7 +21,7 @@ class MovementTest {
     private fun point(second: Int, pan: Float, tilt: Float = 0f) = MovementPoint(second * 1000L, GimbalAngles(pan, tilt))
     private val sweep = Movement("1", "Sweep", listOf(point(0, 0f), point(1, 4f, 1f), point(2, 14f, 3f), point(3, 26f, 3f), point(4, 32f, 2f), point(5, 32f, 2f), point(6, 20f, 0f), point(7, 10f, -3f), point(8, 8f, -3f)))
 
-    /** Slower than thought, needs a moment to get going, and tells once a second where it was a little earlier. */
+    /** It tilts almost twice as fast as it pans, needs a moment to get going, and tells once a second where it was a little earlier. */
     private class LazyGimbal(private val full: Float, private val inertia: Float, private val reportDelay: Int) : Gimbal {
         override val state = MutableStateFlow(GimbalState.Ready)
         override val report = MutableStateFlow(GimbalReport(GimbalAngles(-10f, 5f)))
@@ -33,7 +33,7 @@ class MovementTest {
         var fastest = 0f
 
         fun step(tick: Int) {
-            speed = speed.first + (asked.first * full - speed.first) * inertia to speed.second + (asked.second * full - speed.second) * inertia
+            speed = speed.first + (asked.first * full - speed.first) * inertia to speed.second + (asked.second * full * 1.9f - speed.second) * inertia
             pan += speed.first * 0.02f; tilt += speed.second * 0.02f
             past.addLast(GimbalAngles(turnBetween(0f, pan), tilt))
             if (past.size > reportDelay + 1) past.removeFirst()
@@ -64,7 +64,7 @@ class MovementTest {
 
     @Test
     fun `a gimbal that is slow and late still draws the recorded way, and ends where it ended`() = runTest {
-        for ((full, inertia, late) in listOf(Triple(32f, 0.5f, 0), Triple(26f, 0.1f, 15), Triple(35f, 0.15f, 20))) {
+        for ((full, inertia, late) in listOf(Triple(52f, 0.5f, 0), Triple(44f, 0.1f, 15), Triple(57f, 0.15f, 20))) {
             val gimbal = LazyGimbal(full, inertia, late)
             val world = launch { var tick = 0; while (true) { gimbal.step(tick++); delay(20) } }
             var farthest = 0f
@@ -121,6 +121,30 @@ class MovementTest {
         repeat(50) { still.add(GimbalAngles(10f + (it % 2) * 0.2f, 0f), it * 200L) }
         assertNull(still.finish())
         assertNull(MovementRecorder().finish())
+    }
+
+    @Test
+    fun `the gimbal goes where the phone turned to, and does not swing about it`() = runTest {
+        for ((full, inertia, late) in listOf(Triple(52f, 0.5f, 0), Triple(46f, 0.2f, 10), Triple(58f, 0.2f, 15))) {
+            val gimbal = LazyGimbal(full, inertia, late).apply { pan = 0f; tilt = 0f }
+            val phone = PhoneAim(strength = 1f)
+            val chaser = AngleChaser()
+            val way = mutableListOf<Float>()
+            val height = mutableListOf<Float>()
+            repeat(400) { tick ->
+                gimbal.step(tick)
+                // The phone turns by 40 degrees within a second, and is held still from then on.
+                val look = ((tick - 50).coerceIn(0, 50) * 0.8f).let { GimbalAngles(it, it / 2) }
+                val here = gimbal.report.value.angles!!
+                if (tick % 2 == 0) chaser.speed(here, phone.follow(look, here, tick * 20L), phone.pace, tick * 20L).let { (pan, tilt) -> gimbal.move(pan, tilt) }
+                way += gimbal.pan
+                height += gimbal.tilt
+            }
+            assertTrue("$full $inertia $late went to ${way.max()}", way.max() < 47f)
+            assertTrue("$full $inertia $late swings between ${way.takeLast(150).min()} and ${way.takeLast(150).max()}", way.takeLast(150).all { abs(it - 40f) < 4f })
+            assertTrue("$full $inertia $late rose to ${height.max()}", height.max() < 25f)
+            assertTrue("$full $inertia $late swings between ${height.takeLast(150).min()} and ${height.takeLast(150).max()}", height.takeLast(150).all { abs(it - 20f) < 3f })
+        }
     }
 
     /** Android's matrix for a phone held upright, turned right by [pan] and looking up by [tilt], and rolled as if held sideways. */
