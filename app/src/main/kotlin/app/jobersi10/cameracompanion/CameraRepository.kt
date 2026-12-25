@@ -161,6 +161,21 @@ class CameraRepository(
         val files = left.files.filterNot { (it.name to it.size) in onPhone }
         if (files.isEmpty()) unfinished.set(left.cameraId, emptyList()) else importer.add(client, files)
     }
+
+    /**
+     * Changes the camera to 5 GHz first, which ends the connection, and imports as soon as it is back. What was chosen is kept as
+     * unfinished, so nothing is lost if the camera does not return. It imports as well if the camera stays on 2.4 GHz.
+     */
+    suspend fun importOverFastWifi(files: List<CameraFile>): SetupResult {
+        val device = (client.state.value as? ConnectionState.Connected)?.device ?: return SetupResult.Unreachable
+        unfinished.set(device.id, files)
+        val result = changeBand(device, WifiBand.Ghz5)
+        withTimeoutOrNull(CONNECT_TIMEOUT_MILLIS) { client.state.first { (it as? ConnectionState.Connected)?.device?.id == device.id } } ?: return result
+        withTimeoutOrNull(CARD_TIMEOUT_MILLIS) { client.status.first { it.isCardReady == true } } ?: return result
+        continueImport()
+        return result
+    }
+
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
     fun createFeedback(scope: CoroutineScope, isSoundOn: () -> Boolean, isVibrationOn: () -> Boolean) = Feedback(context, scope, isSoundOn, isVibrationOn)
     fun createHandFinder(): (Bitmap) -> List<Hand>? = testHands ?: HandFinder(context).let { finder -> { picture -> finder.find(picture) } }

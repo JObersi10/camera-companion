@@ -1,12 +1,12 @@
 package app.jobersi10.cameracompanion.ui
 
-import app.jobersi10.cameracompanion.core.WifiBand
 import app.jobersi10.cameracompanion.core.SetupResult
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.jobersi10.cameracompanion.CameraRepository
+import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.ImportChoice
 import app.jobersi10.cameracompanion.ImportSize
 import app.jobersi10.cameracompanion.core.CameraFile
@@ -53,6 +53,9 @@ sealed interface CardState {
     data object Failed : CardState
     data class Listed(val shots: List<CameraShot>, val isComplete: Boolean) : CardState
 }
+
+/** What was chosen, or with [isRest] what did not arrive the last time. */
+data class SlowImport(val files: List<CameraFile>, val isRest: Boolean)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
@@ -137,9 +140,55 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
         .flatMap { size.value.filesOf(it, choice.value) }
         .filterNot(::isOnPhone)
 
-    fun import(files: List<CameraFile>) {
-        importer.add(client, files)
+    /** What waits for the answer whether to import over 2.4 GHz. */
+    private val mutableSlow = MutableStateFlow<SlowImport?>(null)
+    val slowImport = mutableSlow.asStateFlow()
+
+    /** One answer counts until the connection ends. */
+    private var isSlowFine = false
+
+    init {
+        viewModelScope.launch { client.state.collect { if (it !is ConnectionState.Connected) { isSlowFine = false; mutableSlow.value = null } } }
+    }
+
+    private fun begin(wanted: SlowImport) {
+        val isSlow = (client.state.value as? ConnectionState.Connected)?.capabilities?.isSlowWifi == true
+        if (isSlow && !isSlowFine && !progress.value.isRunning && wanted.files.isNotEmpty()) {
+            mutableSlow.value = wanted
+            return
+        }
+        if (wanted.isRest) viewModelScope.launch { repository.continueImport() }
+        else {
+            importer.add(client, wanted.files)
+            clearSelection()
+        }
+    }
+
+    fun import(files: List<CameraFile>) = begin(SlowImport(files, isRest = false))
+
+    fun importSlowly() {
+        val wanted = mutableSlow.value ?: return
+        mutableSlow.value = null
+        isSlowFine = true
+        begin(wanted)
+    }
+
+    fun dismissSlowImport() { mutableSlow.value = null }
+
+    private val mutableBand = MutableStateFlow(TaskState())
+
+    /** The change to 5 GHz before an import. */
+    val bandChange = mutableBand.asStateFlow()
+
+    fun importOverFastWifi() {
+        val wanted = mutableSlow.value ?: return
+        mutableSlow.value = null
         clearSelection()
+        mutableBand.value = TaskState(isRunning = true)
+        viewModelScope.launch {
+            val result = repository.importOverFastWifi(wanted.files)
+            mutableBand.value = if (result == SetupResult.Done) TaskState() else TaskState(message = R.string.band_stayed, isProblem = true)
+        }
     }
 
     fun retry() = importer.add(client, progress.value.failed)
@@ -149,9 +198,7 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
     val leftCount = combine(repository.unfinished.state, client.state, progress) { left, state, current ->
         if (current.total > 0 || left == null || (state as? ConnectionState.Connected)?.device?.id != left.cameraId) 0 else left.files.size
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-    fun continueImport() {
-        viewModelScope.launch { repository.continueImport() }
-    }
+    fun continueImport() = begin(SlowImport(repository.unfinished.state.value?.files.orEmpty(), isRest = true))
     fun dismissProgress() = importer.dismiss()
     fun refresh() = refreshes.update { it + 1 }
 
@@ -202,24 +249,6 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun setFastWifiPreferred(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setFastWifiPreferred(isOn) }
-    }
-
-    private val mutableBand = MutableStateFlow(TaskState())
-    val bandChange = mutableBand.asStateFlow()
-
-    /** Whether files would come faster if the camera changed to 5 GHz, as was wished for. */
-    val isBandSlow = combine(client.state, repository.preferences.isFastWifiPreferred, importer.state) { state, isWanted, progress ->
-        isWanted && !progress.isRunning && (state as? ConnectionState.Connected)?.capabilities?.isSlowWifi == true
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    fun changeToFastWifi() {
-        val device = (client.state.value as? ConnectionState.Connected)?.device ?: return
-        if (mutableBand.value.isRunning) return
-        mutableBand.value = TaskState(isRunning = true)
-        viewModelScope.launch {
-            val result = repository.changeBand(device, WifiBand.Ghz5)
-            mutableBand.value = if (result == SetupResult.Done) TaskState() else TaskState(message = result.text, isProblem = true)
-        }
     }
 
     fun setAutoImport(isOn: Boolean) {

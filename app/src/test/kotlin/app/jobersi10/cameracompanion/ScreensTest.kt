@@ -1441,18 +1441,38 @@ class ScreensTest {
     }
 
     @Test
-    fun `importing over the slow band offers to change to the fast one`() {
+    fun `importing over the slow band asks first, and goes on over the fast one by itself`() {
         client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true, isSlowWifi = true))
         val repository = show()
         openTab("Import")
         waitFor("Select new")
-        compose.onNodeWithText("Switch to 5 GHz").assertDoesNotExist()
-        compose.onNodeWithText("Prefer 5 GHz").performClick()
-        waitFor("Switch to 5 GHz")
+        compose.onNodeWithText("Camera is on 2.4 GHz").assertDoesNotExist()
+        compose.onNodeWithText("Select new").performClick()
+        compose.onNode(hasText("MB", substring = true) and hasText("Import", substring = true)).performClick()
+        waitFor("Camera is on 2.4 GHz")
         save("import-slow-band")
+        assertFalse(repository.importer.state.value.isRunning)
         compose.onNodeWithText("Switch to 5 GHz").performClick()
         until("changes the band") { setup.bands.toList() == listOf(WifiBand.Ghz5) }
-        finish { repository.preferences.setFastWifiPreferred(false) }
+        until("imports by itself") { repository.importer.state.value.total > 0 }
+        compose.onNodeWithText("Camera is on 2.4 GHz").assertDoesNotExist()
+        repository.cancelImport()
+    }
+
+    @Test
+    fun `importing over the slow band anyway is asked only once`() {
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true, isSlowWifi = true))
+        val repository = show()
+        val import = ImportViewModel(repository)
+        val file = CameraFile(1, "A.JPG", MediaKind.Jpeg, 10)
+        import.import(listOf(file))
+        assertEquals(listOf(file), import.slowImport.value?.files)
+        import.importSlowly()
+        until("imports") { repository.importer.state.value.total == 1 && !repository.importer.state.value.isRunning }
+        import.import(listOf(file))
+        assertEquals(null, import.slowImport.value)
+        assertTrue(setup.bands.isEmpty())
+        until("ends") { !repository.importer.state.value.isRunning }
     }
 
     @Test

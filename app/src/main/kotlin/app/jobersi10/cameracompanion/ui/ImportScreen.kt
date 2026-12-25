@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -98,6 +100,8 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
     val shots = (card as? CardState.Listed)?.shots.orEmpty()
     var previewed by remember { mutableStateOf<Long?>(null) }
     val tiles by viewModel.tiles.collectAsStateWithLifecycle()
+    val band by viewModel.bandChange.collectAsStateWithLifecycle()
+    val slow by viewModel.slowImport.collectAsStateWithLifecycle()
     val sharpest by viewModel.sharpest.collectAsStateWithLifecycle()
     if ((card as? CardState.Listed)?.isComplete == true) LaunchedEffect(shots) { viewModel.comparePictures(shots) }
     var openedSeries by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -156,7 +160,7 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
         },
     ) { insets ->
         when (val state = card) {
-            CardState.NotConnected -> Message(R.string.import_connect_first, insets)
+            CardState.NotConnected -> if (band.isRunning) Message(R.string.band_changing, insets, isBusy = true) else Message(R.string.import_connect_first, insets)
             CardState.Unsupported -> Message(R.string.import_unsupported, insets)
             CardState.NoCard -> Message(R.string.import_no_card, insets)
             CardState.Failed -> Message(R.string.import_failed, insets, viewModel::refresh)
@@ -197,6 +201,13 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
             selection = selection, stars = stars, onSwipe = { opensBest = false },
         )
     }
+    if (slow != null) AlertDialog(
+        onDismissRequest = viewModel::dismissSlowImport,
+        title = { Text(stringResource(R.string.band_slow)) },
+        text = { Text(stringResource(R.string.band_slow_body)) },
+        confirmButton = { Button({ previewed = null; viewModel.importOverFastWifi() }) { Text(stringResource(R.string.band_switch)) } },
+        dismissButton = { QuietButton(viewModel::importSlowly) { Text(stringResource(R.string.band_import_anyway)) } },
+    )
 }
 
 private val SeriesKind.title
@@ -221,14 +232,9 @@ private fun ImportHeader(viewModel: ImportViewModel) = Column {
             }
         }
     }
-    val isSlow by viewModel.isBandSlow.collectAsStateWithLifecycle()
     val change by viewModel.bandChange.collectAsStateWithLifecycle()
-    if (isSlow) Surface(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.secondaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(stringResource(R.string.band_slow), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(change.message ?: R.string.band_slow_body), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(), Arrangement.End) { QuietButton(viewModel::changeToFastWifi, enabled = !change.isRunning) { Text(stringResource(R.string.band_switch)) } }
-        }
+    change.message?.let {
+        Text(stringResource(it), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodyMedium)
     }
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {

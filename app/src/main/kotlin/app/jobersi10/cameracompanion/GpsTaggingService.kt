@@ -23,6 +23,7 @@ import app.jobersi10.cameracompanion.link.bluetoothPermissions
 import java.util.Date
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -113,14 +114,17 @@ class GpsTaggingService : LifecycleService() {
         PositionFinder(this).run(position)
     }
 
-    /** Ends by itself when no camera comes back. An alarm still rings while the phone sleeps. */
-    private fun rest(mode: BackgroundMode) {
+    /** Ends by itself when no camera comes back. While the phone sleeps, only an alarm can do that, and Android lets it ring minutes late. */
+    private suspend fun rest(mode: BackgroundMode) {
         val alarms = getSystemService(AlarmManager::class.java)
         if (mode != BackgroundMode.Dynamic) return alarms.cancel(idleAlarm())
         val millis = REST_MINUTES * 60_000L
         alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + millis, idleAlarm())
         idleUntil = System.currentTimeMillis() + millis
         show(GpsState.WaitingForCamera)
+        // The notification names a time, so it must not still be there afterwards when somebody looks.
+        awaitTime(SystemClock.elapsedRealtime() + millis, SystemClock::elapsedRealtime)
+        stopSelf()
     }
 
     private var idleUntil: Long? = null
@@ -213,6 +217,11 @@ class GpsTaggingService : LifecycleService() {
             context.stopService(Intent(context, GpsTaggingService::class.java))
         }
     }
+}
+
+/** Looks at the clock again and again, because a long wait stands still while the phone sleeps. This does not wake it. */
+internal suspend fun awaitTime(end: Long, now: () -> Long) {
+    while (now() < end) delay((end - now()).coerceIn(1, 20_000))
 }
 
 internal fun locationStates(cameras: Set<String>, hasPosition: Boolean, linked: Set<String>): Map<String, GpsState> =
