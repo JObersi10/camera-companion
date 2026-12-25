@@ -268,7 +268,7 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Stick(report.angles, isEnabled = !tracking.followsHand) { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor) }
             Lean(report.angles, isEnabled = !tracking.followsHand) { viewModel.leanGimbal(it * speed.factor) }
-            if (tracking.isOn) Text(stringResource(R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (tracking.isOn) Text(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)) {
                 StickSpeed.entries.forEach { option ->
                     val name = stringResource(option.title)

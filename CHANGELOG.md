@@ -19,11 +19,12 @@ imported.
 - The picture can be rotated from the gimbal page
 - The buttons beside the live view can be moved, removed and added, also those for the gimbal
 - A second peace sign pauses following, and a third goes on
+- While following is paused, the frame stays on whoever is followed and the gimbal can be moved. Going on, they stay where they are in the picture by then
 - The app says so when the camera ends a recording by itself, for example because its card is full
 - A photo while a Sony camera is set to video is explained after a few seconds, and a time-lapse stops instead of counting photos that were never taken
 - The import page offers to change the camera to 5 GHz when it is connected over the slower band, and the app connects again by itself after a change
 - The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
-- In manual focus, the dial is the focus ring. Focus points can be marked, and pulled between in a time you choose, one by one or all in order
+- In manual focus, the dial is the focus ring. Focus points can be marked by tapping something or with the ring, and pulled between one by one or all in order, with the ring in a time you choose
 - Sony cameras at a USB cable: connected in a moment, without Bluetooth and Wi-Fi. Photos can be copied from cameras of any brand
 - An app for Wear OS watches: live picture with one button, settings, a stick for the gimbal, shortcuts, a timer, zoom, focus and marks for takes
 - Photos, bursts and videos of the same thing are stacked, on the camera and in the library, by when they were taken and what they look like

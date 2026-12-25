@@ -48,4 +48,4 @@ is not kept. It ends at exactly the same place.
 - Without the gimbal or a focus point that it needs, a shortcut does not even begin.
 - If a step fails, everything ends there, and the picture shows which step it was and why.
 - Stopping it stops the gimbal and the zoom at once. **A recording goes on**, so that no take is lost.
-- Focus points are counted in steps, because the camera does not say where its lens is. They are lost when the app closes, and when autofocus is used.
+- Focus points set with the ring are counted in steps, because the camera does not say where its lens is. Tapped ones are places in the picture that the camera focuses on again. They are lost when the app closes, and when autofocus is used.

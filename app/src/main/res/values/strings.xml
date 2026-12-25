@@ -159,6 +159,7 @@
     <string name="framing_start">Keep my framing</string>
     <string name="framing_start_body">Whoever is followed stays where they are in the picture at that moment. Turned off, they move to the place chosen above.</string>
     <string name="gimbal_manual_following">Moves the subject to another place in the picture, and keeps it there.</string>
+    <string name="gimbal_manual_paused">Move the gimbal as you like. When following goes on, the subject stays where it is in the picture by then.</string>
     <string name="framing_place">Row %1$d, column %2$d</string>
     <string name="gimbal_manual">Move by hand</string>
     <string name="gimbal_center">Centre</string>
@@ -1025,7 +1026,8 @@
     <string name="focus_far">Far</string>
     <string name="focus_fine">Fine</string>
     <string name="focus_pull">Focus points</string>
-    <string name="focus_pull_body">Focus on something and mark it, then on the next. The app counts its own steps, so turn the focus only here and not on the lens. Changing to autofocus clears the points.</string>
+    <string name="focus_pull_body">Tap something in the picture, or turn the ring, and mark it. Then do the same for the next. To a tapped point, the camera decides how fast it goes. To a point set with the ring, you do. Do not turn the ring on the lens. Changing to autofocus clears the points.</string>
+    <string name="focus_mark_lost">The focus was tapped since, so this point is lost. Mark it again.</string>
     <string name="focus_mark_add">Mark this focus</string>
     <string name="focus_mark">Point %1$d</string>
     <string name="focus_mark_here">Point %1$d, in focus now</string>

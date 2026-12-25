@@ -3,6 +3,7 @@ package app.jobersi10.cameracompanion.core
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sign
@@ -104,6 +105,9 @@ class AngleChaser {
     private var speed = 0f to 0f
     private var lastMillis = 0L
 
+    /** How far the reckoning was off. It is made up for little by little, because a jump would be seen as a jerk once a second. */
+    private var owed = GimbalAngles(0f, 0f)
+
     /** What to give to [Gimbal.lean] beside the speeds. */
     var lean = 0f
         private set
@@ -117,15 +121,18 @@ class AngleChaser {
         if (heard !== reported) {
             // The news is a little old when it arrives, so it is held against where the gimbal was thought to be back then.
             val then = past.firstOrNull { it.first >= now - NEWS_MILLIS }?.second ?: here
-            if (heard != null) here = GimbalAngles(here.pan + turnBetween(then.pan, reported.pan) * TRUST, here.tilt + (reported.tilt - then.tilt) * TRUST, here.roll + (reported.roll - then.roll) * TRUST)
+            if (heard != null) owed = GimbalAngles(turnBetween(then.pan, reported.pan) * TRUST, (reported.tilt - then.tilt) * TRUST, (reported.roll - then.roll) * TRUST)
             heard = reported
         }
+        val share = 1 - exp(-seconds / MEND_SECONDS)
+        here = GimbalAngles(here.pan + owed.pan * share, here.tilt + owed.tilt * share, here.roll + owed.roll * share)
+        owed = GimbalAngles(owed.pan * (1 - share), owed.tilt * (1 - share), owed.roll * (1 - share))
         reckoned = here
         past.addLast(now to here)
         if (past.size > PAST) past.removeFirst()
         val pan = turnBetween(here.pan, target.pan)
         val tilt = target.tilt - here.tilt
-        fun drive(away: Float, pace: Float, full: Float) = if (abs(away) < CLOSE && pace == 0f) 0f else ((pace + away * EAGER).coerceIn(-MOST, MOST) / full).coerceIn(-1f, 1f)
+        fun drive(away: Float, pace: Float, full: Float) = if (abs(away) < CLOSE && abs(pace) < CLOSE) 0f else ((pace + away * EAGER).coerceIn(-MOST, MOST) / full).coerceIn(-1f, 1f)
         lean = drive(target.roll - here.roll, pace.roll, FULL_LEAN)
         return (drive(pan, pace.pan, FULL_PAN) to drive(tilt, pace.tilt, FULL_TILT)).also { speed = it }
     }
@@ -137,11 +144,12 @@ class AngleChaser {
         const val FULL_LEAN = 26f
 
         /** Nobody turns a camera faster than this on purpose. */
-        const val MOST = 53f
+        const val MOST = 75f
         const val NEWS_MILLIS = 250L
         const val PAST = 20
-        const val TRUST = 0.5f
-        const val EAGER = 1.5f
+        const val TRUST = 0.6f
+        const val MEND_SECONDS = 0.2f
+        const val EAGER = 4f
         const val CLOSE = 0.3f
     }
 }
@@ -217,11 +225,48 @@ fun aimOf(rotation: FloatArray): GimbalAngles? {
 
 private const val STEEP = 0.97f
 
+/**
+ * Takes the way a phone is held at first for level. A phone is held rather flat, so that its screen can be seen, and its back then looks at
+ * the floor. Counted from there, the end where there is no left and right is a long way off to both sides.
+ */
+class HeldPhone {
+    private var turn: FloatArray? = null
+
+    /**
+     * [rotation] is Android's matrix of three by three, and ([topX], [topY]) the edge of the phone that is at the top of the picture on its screen.
+     * Null when the phone was turned so far up or down that there is no left and right.
+     */
+    fun aim(rotation: FloatArray, topX: Float = 0f, topY: Float = 1f): GimbalAngles? {
+        val turn = turn ?: turnToLevel(rotation, topX, topY).also { turn = it }
+        return aimOf(FloatArray(9) { at -> (0..2).sumOf { (rotation[at / 3 * 3 + it] * turn[it * 3 + at % 3]).toDouble() }.toFloat() })
+    }
+
+    /** From the phone as it is to one that stands upright and looks the same way. */
+    private fun turnToLevel(rotation: FloatArray, topX: Float, topY: Float): FloatArray {
+        val up = -rotation[8]
+        // Lying flat, the back looks nowhere, but the upper edge points forward. Looking up, it points backward.
+        val flat = ((abs(up) - FLAT_FROM) / (1 - FLAT_FROM)).coerceIn(0f, 1f) * -sign(up)
+        val east = -rotation[2] + flat * (rotation[0] * topX + rotation[1] * topY)
+        val north = -rotation[5] + flat * (rotation[3] * topX + rotation[4] * topY)
+        val length = max(0.001f, hypot(east, north))
+        val e = east / length
+        val n = north / length
+        val level = floatArrayOf(n, 0f, -e, -e, 0f, -n, 0f, 1f, 0f)
+        return FloatArray(9) { at -> (0..2).sumOf { (rotation[it * 3 + at / 3] * level[it * 3 + at % 3]).toDouble() }.toFloat() }
+    }
+
+    private companion object {
+        const val FLAT_FROM = 0.8f
+    }
+}
+
 /** Turns the movements of a phone into places for the gimbal. If it [leans], the picture leans with the phone. */
-class PhoneAim(private val strength: Float, private val leans: Boolean = false, private val smoothing: Float = 0.35f) {
+class PhoneAim(private val strength: Float, private val leans: Boolean = false) {
     private var phone: GimbalAngles? = null
-    private var target: GimbalAngles? = null
-    private var smooth: GimbalAngles? = null
+
+    /** May be further than the gimbal goes. The phone then has to come back as far as it went, so that both end where they began. */
+    private var wanted: GimbalAngles? = null
+    private var smooth = GimbalAngles(0f, 0f)
     private var lastMillis = 0L
     private var leaned = 0f
     private var level = 0f
@@ -233,33 +278,45 @@ class PhoneAim(private val strength: Float, private val leans: Boolean = false, 
     /** After this, the gimbal goes on from where it is, however the phone is held by then. */
     fun letGo() {
         phone = null
-        target = null
-        smooth = null
+        wanted = null
         pace = GimbalAngles(0f, 0f)
     }
 
-    /** Where the gimbal should point when the phone looks to [aim], with [here] as the place that it had when this began. */
-    fun follow(aim: GimbalAngles, here: GimbalAngles, now: Long): GimbalAngles {
+    /** Where the gimbal should point when the phone looks to [aim], with [here] as the place that it had when this began. Without an aim, it stays where it was sent last. */
+    fun follow(aim: GimbalAngles?, here: GimbalAngles, now: Long): GimbalAngles {
         val before = phone
-        val old = smooth ?: here
-        val wanted = target ?: here
-        phone = aim
-        if (before == null) {
+        val old = wanted
+        val seconds = ((now - lastMillis) / 1000f).coerceIn(0.001f, 0.1f)
+        lastMillis = now
+        if (aim != null) phone = aim
+        if (old == null || before == null) {
             leaned = 0f
             level = here.roll
-        } else if (leans) leaned += turnBetween(before.roll, aim.roll)
+            smooth = here
+            wanted = here
+            return here
+        }
+        // Over the top, left and right change places at once. Nobody turned that far.
+        val turned = if (aim == null) 0f else turnBetween(before.pan, aim.pan).takeIf { abs(it) < FLIP } ?: 0f
+        if (leans && aim != null) leaned += turnBetween(before.roll, aim.roll).takeIf { abs(it) < FLIP } ?: 0f
+        val new = GimbalAngles(old.pan + turned * strength, old.tilt + if (aim == null) 0f else (aim.tilt - before.tilt) * strength)
+        wanted = new
         // Nobody holds a phone quite level, and the picture should not be crooked because of that.
         val roll = (level + sign(leaned) * max(0f, abs(leaned) - LEVEL)).coerceIn(-MOST_LEAN, MOST_LEAN)
-        val moved = if (before == null) wanted else GimbalAngles(
-            wanted.pan + turnBetween(before.pan, aim.pan) * strength, (wanted.tilt + (aim.tilt - before.tilt) * strength).coerceIn(-MOST_TILT, MOST_TILT), roll,
-        )
-        target = moved
-        val new = GimbalAngles(old.pan + (moved.pan - old.pan) * smoothing, old.tilt + (moved.tilt - old.tilt) * smoothing, old.roll + (moved.roll - old.roll) * smoothing)
-        val seconds = max(1, now - lastMillis) / 1000f
-        pace = if (before == null) GimbalAngles(0f, 0f) else GimbalAngles((new.pan - old.pan) / seconds, (new.tilt - old.tilt) / seconds, (new.roll - old.roll) / seconds)
-        lastMillis = now
-        smooth = new
-        return new
+        val pan = glide(smooth.pan, pace.pan, new.pan, seconds)
+        val tilt = glide(smooth.tilt, pace.tilt, new.tilt.coerceIn(-MOST_TILT, MOST_TILT), seconds)
+        val lean = glide(smooth.roll, pace.roll, roll, seconds)
+        smooth = GimbalAngles(pan.first, tilt.first, lean.first)
+        pace = GimbalAngles(pan.second, tilt.second, lean.second)
+        return smooth
+    }
+
+    /** Like a weight on a damped spring: place and speed both change without a jump, so that a shaking hand is not seen. */
+    private fun glide(from: Float, speed: Float, to: Float, seconds: Float): Pair<Float, Float> {
+        val away = from - to
+        val pull = (speed + STIFF * away) * seconds
+        val left = exp(-STIFF * seconds)
+        return to + (away + pull) * left to (speed - STIFF * pull) * left
     }
 
     private companion object {
@@ -269,5 +326,9 @@ class PhoneAim(private val strength: Float, private val leans: Boolean = false, 
         /** The gimbal itself ends at 30 degrees. */
         const val MOST_LEAN = 28f
         const val LEVEL = 5f
+        const val FLIP = 120f
+
+        /** Less is softer, but the gimbal then comes later. */
+        const val STIFF = 18f
     }
 }

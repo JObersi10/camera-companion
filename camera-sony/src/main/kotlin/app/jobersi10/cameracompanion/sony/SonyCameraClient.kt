@@ -117,7 +117,7 @@ class SonyCameraClient(
         if (!isRecording) recordingEnds.onAskedToStop(SystemClock.elapsedRealtime())
         return command { it.setRecording(isRecording) }
     }
-    override suspend fun turnFocus(step: Int) = command { it.turnFocus(step) }
+    override suspend fun turnFocus(step: Int) = command { it.turnFocus(step) }.also { Log.i(TAG, "Focus step $step ${if (it) "accepted" else "refused, manual ${status.value.canTurnFocus}"}") }
     override suspend fun zoom(direction: Int) = command { it.zoom(direction) }
     override suspend fun cancelFocus() {
         command { it.cancelFocus(); true }

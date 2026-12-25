@@ -17,8 +17,9 @@ class SpeedSmootherTest {
         assertTrue("$start", start[7] > 0.9f)
         assertTrue("never goes back", start.zipWithNext().all { (a, b) -> b >= a })
         val end = smoother.run(0f, 25)
-        assertTrue("brakes by ${1 - end.first()}", end.first() > 0.55f)
-        assertTrue("$end", end[8] < 0.1f)
+        assertTrue("brakes by ${1 - end.first()}", end.first() > 0.1f)
+        // At full speed, up and down goes 101 degrees a second. What is sent after the finger is gone is how far it glides on.
+        assertTrue("glides on by ${end.sum() * 0.04f * 101} degrees", end.sum() * 0.04f * 101 < 2f)
         assertEquals(0f, end.last())
         assertFalse(smoother.isMoving)
     }

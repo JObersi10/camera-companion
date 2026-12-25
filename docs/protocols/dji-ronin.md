@@ -46,7 +46,8 @@ arriving, which makes this the safe way to follow something.
 
 DJI's app sends a new speed every 43 ms and lets it change little by little. With 66 ms and sudden changes, as this app did before, the
 camera moved in small jerks. Now it sends every 40 ms, and [`SpeedSmoother.kt`](../../gimbal-dji/src/main/kotlin/app/jobersi10/cameracompanion/gimbal/SpeedSmoother.kt) rounds off
-every change over about 0.08 seconds. Tried on a real gimbal ✅
+every change over about 0.08 seconds, and a stop much sooner, because the gimbal still moves on by itself after the last message: about 5 degrees
+after a short push ✅
 
 ## State
 

@@ -219,8 +219,11 @@ private fun DrawScope.drawTracking(tracking: TrackingState) {
     val target = Offset(tracking.framing.x * size.width, tracking.framing.y * size.height)
     val arm = 14.dp.toPx()
     val stroke = 2.dp.toPx()
-    drawLine(TrackingOrange, target - Offset(arm, 0f), target + Offset(arm, 0f), stroke)
-    drawLine(TrackingOrange, target - Offset(0f, arm), target + Offset(0f, arm), stroke)
+    // Paused, the place is only chosen once it goes on.
+    if (!tracking.isPaused) {
+        drawLine(TrackingOrange, target - Offset(arm, 0f), target + Offset(arm, 0f), stroke)
+        drawLine(TrackingOrange, target - Offset(0f, arm), target + Offset(0f, arm), stroke)
+    }
     val subject = tracking.subject ?: return
     // Of somebody, only the face is shown, because that is what is centred and focused on. The shoulders only help to hold on to them.
     val eyes = tracking.eyes

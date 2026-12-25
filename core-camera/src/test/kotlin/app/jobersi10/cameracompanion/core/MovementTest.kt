@@ -1,5 +1,6 @@
 package app.jobersi10.cameracompanion.core
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -195,5 +196,79 @@ class MovementTest {
         aim.letGo()
         assertEquals(40f, aim.follow(GimbalAngles(0f, 50f), GimbalAngles(40f, 0f), 3_000).pan, 0.01f)
         assertEquals(0f, aim.pace.pan, 0.01f)
+    }
+
+    @Test
+    fun `a phone that goes up and back down brings the gimbal back to where it was, also when it is held flat`() {
+        // Its back looks at the floor, as when somebody reads the screen, and passes straight down on the way.
+        for (start in listOf(-30.0, -60.0, -85.0)) for (roll in listOf(0.0, 90.0)) {
+            val phone = HeldPhone()
+            val aim = PhoneAim(strength = 1f, leans = true)
+            val here = GimbalAngles(0f, 0f)
+            var now = 0L
+            fun hold(tilt: Double): GimbalAngles = (0..50).map {
+                now += 20
+                aim.follow(phone.aim(held(30.0, start + tilt, roll), topX = if (roll == 90.0) 1f else 0f, topY = if (roll == 90.0) 0f else 1f), here, now)
+            }.last()
+            hold(0.0)
+            for (tilt in 0..40) hold(tilt.toDouble())
+            assertEquals("$start $roll", 40f, hold(40.0).tilt, 0.5f)
+            // Down beyond where it began, further than the gimbal goes, and back again.
+            for (tilt in 40 downTo -60) hold(tilt.toDouble())
+            for (tilt in -60..0) hold(tilt.toDouble())
+            val end = hold(0.0)
+            assertEquals("$start $roll", 0f, end.tilt, 0.5f)
+            assertEquals("$start $roll", 0f, end.pan, 0.5f)
+            assertEquals("$start $roll", 0f, end.roll, 0.5f)
+        }
+    }
+
+    @Test
+    fun `further than the gimbal goes and back is still the same place`() {
+        val aim = PhoneAim(strength = 1f)
+        val here = GimbalAngles(0f, 0f)
+        aim.follow(GimbalAngles(0f, 0f), here, 0)
+        val way = (1..200).map { aim.follow(GimbalAngles(0f, if (it < 100) minOf(70f, it * 1f) else maxOf(0f, 70f - (it - 100))), here, it * 20L).tilt }
+        assertEquals(45f, way.max(), 0.5f)
+        assertEquals(0f, way.last(), 0.5f)
+    }
+
+    @Test
+    fun `neither a shaking hand nor the news from the gimbal once a second make it jerk`() = runTest {
+        val gimbal = LazyGimbal(46f, 0.2f, 10).apply { pan = 0f; tilt = 0f }
+        val phone = PhoneAim(strength = 1f)
+        val chaser = AngleChaser()
+        val speeds = mutableListOf<Float>()
+        repeat(400) { tick ->
+            gimbal.step(tick)
+            // Evenly by 15 degrees a second, with the shaking of a hand, eight times a second by a quarter of a degree.
+            val look = GimbalAngles(tick * 0.3f + 0.25f * sin(tick * 0.02 * 8 * 2 * PI).toFloat(), 0f)
+            val here = gimbal.report.value.angles!!
+            if (tick % 2 == 0) chaser.speed(here, phone.follow(look, here, tick * 20L), phone.pace, tick * 20L).let { (pan, tilt) -> gimbal.move(pan, tilt); speeds += pan * 53f }
+        }
+        val most = speeds.drop(50).zipWithNext { a, b -> abs(b - a) }.max()
+        assertTrue("jumps by $most degrees a second", most < 4f)
+    }
+
+    @Test
+    fun `once the phone is still, the gimbal is too, also after a quick turn`() = runTest {
+        for ((degrees, ticks) in listOf(8f to 15, 60f to 30)) {
+            val gimbal = LazyGimbal(53f, 0.2f, 10).apply { pan = 0f; tilt = 0f }
+            val phone = PhoneAim(strength = 1f)
+            val chaser = AngleChaser()
+            val height = mutableListOf<Float>()
+            repeat(300) { tick ->
+                gimbal.step(tick)
+                val look = GimbalAngles(0f, minOf(40f, (tick - 60).coerceIn(0, ticks) * degrees / ticks))
+                val here = gimbal.report.value.angles!!
+                if (tick % 2 == 0) chaser.speed(here, phone.follow(look, here, tick * 20L), phone.pace, tick * 20L).let { (pan, tilt) -> gimbal.move(pan, tilt) }
+                height += gimbal.tilt
+            }
+            val end = minOf(40f, degrees)
+            val since = 60 + ticks
+            val still = height.indexOfLast { abs(it - end) > 1.5f } + 1
+            assertTrue("$degrees arrives ${(still - since) * 20} ms later", still - since < 25)
+            assertTrue("$degrees goes to ${height.max()}", height.max() < end + 1.5f)
+        }
     }
 }

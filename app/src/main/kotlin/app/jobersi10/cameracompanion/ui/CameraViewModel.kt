@@ -436,7 +436,26 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
     }
 
-    fun addFocusMark() = mutableFocusMarks.update { it + FocusMark(puller.place.value) }
+    private val mutableFocusSpot = MutableStateFlow<Framing?>(null)
+
+    /** Where in the picture the camera focused last in manual focus. Its steps are counted from there. */
+    val focusSpot = mutableFocusSpot.asStateFlow()
+
+    fun addFocusMark() = mutableFocusMarks.update { it + FocusMark(puller.place.value, spot = mutableFocusSpot.value) }
+
+    private fun isHere(mark: FocusMark) = mark.place == puller.place.value && mark.spot == mutableFocusSpot.value
+
+    /** Returns what to tell if it does not work. */
+    private suspend fun reach(mark: FocusMark, seconds: Float): Int? {
+        if (mark.spot != mutableFocusSpot.value) {
+            val spot = mark.spot ?: return R.string.focus_mark_lost
+            if (!client.focusAt(spot.x, spot.y)) return R.string.command_refused
+            mutableFocusSpot.value = spot
+            puller.forget()
+            delay(FOCUS_ON_SPOT_MILLIS)
+        }
+        return if (puller.pull(mark.place, seconds)) null else R.string.command_refused
+    }
     fun changeFocusMark(index: Int, change: (FocusMark) -> FocusMark) = mutableFocusMarks.update { all -> all.mapIndexed { at, mark -> if (at == index) change(mark) else mark } }
     fun removeFocusMark(index: Int) = mutableFocusMarks.update { all -> all.filterIndexed { at, _ -> at != index } }
 
@@ -455,7 +474,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     val mark = mutableFocusMarks.value.getOrNull(index) ?: return@launch
                     mutablePulling.value = index
                     // The way to the first one is not part of the plan.
-                    if (!puller.pull(mark.place, if (stays && order == 0) 0.3f else mark.moveSeconds)) return@launch messageQueue.send(R.string.command_refused)
+                    reach(mark, if (stays && order == 0) 0.3f else mark.moveSeconds)?.let { return@launch messageQueue.send(it) }
                     if (stays) delay((mark.staySeconds * 1000).toLong())
                 }
             } finally {
@@ -587,7 +606,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private suspend fun pullForShortcut(point: Int, seconds: Float): StepProblem? {
         val mark = mutableFocusMarks.value.getOrNull(point) ?: return StepProblem.NoFocusPoint
         focusToDo = 0
-        return if (puller.pull(mark.place, seconds)) null else StepProblem.Refused
+        return if (reach(mark, seconds) == null) null else StepProblem.Refused
     }
 
     private var heldFocus: Job? = null
@@ -713,7 +732,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 RemoteAction.Peaking -> setMonitor(monitor.value.run { copy(peaking = !peaking) })
                 RemoteAction.Grid -> setMonitor(monitor.value.run { copy(grid = !grid) })
                 RemoteAction.NextFocus -> focusMarks.value.takeIf { it.isNotEmpty() }?.let { marks ->
-                    val here = marks.indexOfFirst { it.place == puller.place.value }
+                    val here = marks.indexOfFirst(::isHere)
                     pullTo((here + 1) % marks.size)
                 }
                 RemoteAction.NextSet -> {
@@ -757,7 +776,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Keeps turning at this speed until told otherwise, for sticks that only report changes. */
     fun steerGimbal(pan: Float, tilt: Float, forMillis: Long = Long.MAX_VALUE) {
         steering?.cancel()
-        if (mutableTracking.value.isOn) return
+        if (mutableTracking.value.run { isOn && !isPaused }) return
         if (pan == 0f && tilt == 0f) return gimbal.move(0f, 0f)
         stopMotion()
         steering = viewModelScope.launch {
@@ -800,6 +819,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun change(kind: SettingKind, option: SettingOption) = command { client.change(kind, option) }
     fun focusAt(x: Float, y: Float) {
         val state = mutableTracking.value
+        if (status.value.canTurnFocus) {
+            // Also in manual focus, the camera focuses on what was tapped, and nobody tells how far the lens went.
+            stopPulling()
+            focusToDo = 0
+            puller.forget()
+            mutableFocusSpot.value = Framing(x, y)
+        }
         if (state.isOn) {
             mutableTracking.update { it.copy(followsHand = false) }
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
@@ -894,9 +920,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Not after a refusal or without permission, because that would only happen again. */
     private val GimbalState.isIdle get() = this == GimbalState.Off || this == GimbalState.NotFound || this == GimbalState.Lost || this == GimbalState.Unreachable
     fun centerGimbal() {
-        setTracking(false)
+        endFollowingUnlessPaused()
         stopMotion()
         gimbal.center()
+    }
+
+    /** While it is paused, somebody else may turn the gimbal without losing whoever is followed. */
+    private fun endFollowingUnlessPaused() {
+        if (!mutableTracking.value.isPaused) setTracking(false)
     }
 
     private val recentreWatch = RecentreWatch()
@@ -1036,7 +1067,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun steerByPhone() {
         if (gimbal.state.value != GimbalState.Ready || gimbal.report.value.isAsleep || repository.isShortcutRunning || repository.isSeriesRunning) return
-        setTracking(false)
+        endFollowingUnlessPaused()
         stopMotion()
         steeringByPhone = viewModelScope.launch {
             mutablePhoneSteering.value = PhoneSteering(strength = lastStrength, leans = lastLeans)
@@ -1090,7 +1121,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 if (now - last < STEER_MILLIS) return@collect
                 last = now
                 val here = gimbal.report.value.angles
-                if (look == null || here == null) {
+                if (here == null) {
                     aim.letGo()
                     gimbal.lean(0f)
                     return@collect gimbal.move(0f, 0f)
@@ -1232,9 +1263,27 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         mutableTracking.update { it.copy(subject = null, followsHand = false) }
     }
 
+    /** Paused, whoever is followed keeps the frame, and the gimbal can be moved. Going on, they stay where they are in the picture by then. */
     fun setFollowingPaused(isPaused: Boolean) {
+        val state = mutableTracking.value
+        if (!state.isOn || state.isPaused == isPaused) return
+        if (!isPaused) stopMotion()
         mutableTracking.update { it.copy(isPaused = isPaused) }
         synchronized(followingGimbal) { gimbal.move(0f, 0f) }
+        // A hand that steered has taken the place of whoever was followed before.
+        if (state.followsHand || state.subject == null) chooseSomebody(state.turn)
+        composingSince = if (isPaused) 0L else SystemClock.elapsedRealtime()
+    }
+
+    /** Takes the largest face that was seen last. If there is none, whoever comes next can still be tapped. */
+    private fun chooseSomebody(turn: Turn) {
+        forgetSubject()
+        steeringHand = null
+        val now = SystemClock.elapsedRealtime()
+        val face = lastBoxes.filter { it.kind == BoxKind.Face }.maxByOrNull { it.width * it.height }
+            ?: lastFaces?.takeIf { now - it.first < FACE_MEMORY_MILLIS }?.second?.maxByOrNull { it.width * it.height }?.inPicture(turn) ?: return
+        focusAt(face.centerX, face.centerY)
+        chosenFace = face
     }
 
     /** While tracking, a tap should make the camera itself hold on to the subject. */
@@ -1460,9 +1509,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** [face] is given the way the camera sends the picture. */
     private fun followFace(face: FocusBox) {
+        val wasPaused = mutableTracking.value.run { isOn && isPaused }
         if (canTurn) setTracking(true)
         mutableTracking.update { it.copy(isPaused = false) }
         focusAt(face.centerX, face.centerY)
+        if (wasPaused) composingSince = SystemClock.elapsedRealtime()
         chosenFace = face
         askedToFollowMillis = SystemClock.elapsedRealtime()
         messageQueue.trySend(R.string.hand_seen)
@@ -1866,6 +1917,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 if (canTurn) return@collect
                 stopPulling()
                 puller.forget()
+                mutableFocusSpot.value = null
                 mutableFocusMarks.value = emptyList()
             }
         }
@@ -1953,6 +2005,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val MOVEMENT_END_MILLIS = 1_000L
         const val WATCH_TURN_MILLIS = 500L
         const val STEER_MILLIS = 30L
+
+        /** The camera does not say when it is done in manual focus. */
+        const val FOCUS_ON_SPOT_MILLIS = 1_200L
         const val PEACE_AGAIN_MILLIS = 3_000L
         const val CENTER_PAUSE_MILLIS = 400L
         const val CENTER_LEAST_MILLIS = 1_200L

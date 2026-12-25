@@ -35,10 +35,11 @@ internal class SpeedSmoother {
     val isMoving get() = pan != 0f || tilt != 0f || roll != 0f
 
     fun step(pan: Float, tilt: Float, millis: Long, roll: Float = 0f) {
-        val share = 1 - exp(-millis / SOFTNESS_MILLIS)
-        panAxis.step(pan, share)
-        tiltAxis.step(tilt, share)
-        rollAxis.step(roll, share)
+        // The gimbal itself rounds off a stop as well. Both together would let it glide on after the finger is gone.
+        fun share(wanted: Float) = 1 - exp(-millis / if (wanted == 0f) STOP_MILLIS else SOFTNESS_MILLIS)
+        panAxis.step(pan, share(pan))
+        tiltAxis.step(tilt, share(tilt))
+        rollAxis.step(roll, share(roll))
     }
 
     fun stop() {
@@ -50,6 +51,7 @@ internal class SpeedSmoother {
     private companion object {
         /** Longer is softer, but the gimbal then answers later. Following learns how late it is by itself. */
         const val SOFTNESS_MILLIS = 40f
+        const val STOP_MILLIS = 18f
         const val STILL = 0.004f
     }
 }

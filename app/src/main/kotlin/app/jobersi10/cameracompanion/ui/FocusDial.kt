@@ -112,6 +112,7 @@ fun FocusDial(viewModel: CameraViewModel, isUpright: Boolean, onOpen: () -> Unit
 fun FocusSheet(viewModel: CameraViewModel, mode: CameraSetting?, onClose: () -> Unit) {
     val marks by viewModel.focusMarks.collectAsStateWithLifecycle()
     val place by viewModel.focusPlace.collectAsStateWithLifecycle()
+    val spot by viewModel.focusSpot.collectAsStateWithLifecycle()
     val target by viewModel.pullingTo.collectAsStateWithLifecycle()
     var isFine by remember { mutableStateOf(false) }
     Sheet(R.string.focus_pull, onClose) {
@@ -124,7 +125,7 @@ fun FocusSheet(viewModel: CameraViewModel, mode: CameraSetting?, onClose: () -> 
             FilledTonalButton(viewModel::addFocusMark) { Text(stringResource(R.string.focus_mark_add)) }
         }
         marks.forEachIndexed { index, mark ->
-            val isHere = mark.place == place
+            val isHere = mark.place == place && mark.spot == spot
             Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, if (target == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,7 +133,7 @@ fun FocusSheet(viewModel: CameraViewModel, mode: CameraSetting?, onClose: () -> 
                         QuietButton({ viewModel.pullTo(index) }) { Text(stringResource(R.string.focus_go)) }
                         IconButton({ viewModel.removeFocusMark(index) }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), Modifier.size(20.dp)) }
                     }
-                    Seconds(R.string.focus_move, mark.moveSeconds, 0.2f..15f) { value -> viewModel.changeFocusMark(index) { it.copy(moveSeconds = value) } }
+                    if (mark.isTimed) Seconds(R.string.focus_move, mark.moveSeconds, 0.2f..15f) { value -> viewModel.changeFocusMark(index) { it.copy(moveSeconds = value) } }
                     Seconds(R.string.focus_stay, mark.staySeconds, 0f..15f) { value -> viewModel.changeFocusMark(index) { it.copy(staySeconds = value) } }
                 }
             }

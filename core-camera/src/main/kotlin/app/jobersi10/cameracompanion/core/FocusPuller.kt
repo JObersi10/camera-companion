@@ -15,8 +15,14 @@ import kotlinx.coroutines.sync.withLock
  */
 data class FocusPlace(val large: Int = 0, val small: Int = 0)
 
-/** A place to pull the focus to. It takes [moveSeconds] to get there, and stays for [staySeconds]. */
-data class FocusMark(val place: FocusPlace, val moveSeconds: Float = 2f, val staySeconds: Float = 1f)
+/**
+ * A place to pull the focus to. It takes [moveSeconds] to get there, and stays for [staySeconds]. If the camera focused by itself on a
+ * [spot] of the picture before, nobody knows where the lens went, so [place] is counted from there, and the way back leads over that spot.
+ */
+data class FocusMark(val place: FocusPlace, val moveSeconds: Float = 2f, val staySeconds: Float = 1f, val spot: Framing? = null) {
+    /** The camera decides how fast it focuses on a spot. */
+    val isTimed get() = spot == null || place != FocusPlace()
+}
 
 /** Moves the focus of a lens by hand and between marks. [step] moves it by one step: 1 or 2 further away, small or large, and the same below zero nearer. */
 class FocusPuller(private val step: suspend (Int) -> Boolean, private val now: () -> Long) {

@@ -98,6 +98,7 @@ import app.jobersi10.cameracompanion.ui.ViewerItem
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -705,6 +706,33 @@ class ScreensTest {
     }
 
     @Test
+    fun `a tapped focus point is found again by tapping it for the user, and the ring counts on from there`() {
+        connect()
+        val repository = show()
+        waitForPicture()
+        client.status.update { it.copy(canTurnFocus = true) }
+        val viewModel = CameraViewModel(repository)
+        fun waitUntil(condition: () -> Boolean) = compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); condition()
+        }
+        waitUntil { viewModel.status.value.canTurnFocus }
+        viewModel.focusAt(0.2f, 0.4f)
+        viewModel.addFocusMark()
+        viewModel.focusAt(0.8f, 0.6f)
+        viewModel.turnFocus(3, isFine = false)
+        waitUntil { client.focusSteps.size == 3 }
+        viewModel.addFocusMark()
+        client.focused.clear()
+        client.focusSteps.clear()
+        viewModel.pullTo(0)
+        waitUntil { client.focused.toList() == listOf(0.2f to 0.4f) && viewModel.pullingTo.value == null }
+        assertTrue(client.focusSteps.isEmpty())
+        viewModel.pullTo(1)
+        waitUntil { client.focused.last() == 0.8f to 0.6f && client.focusSteps.size == 3 && viewModel.pullingTo.value == null }
+        assertEquals(6, client.focusSteps.sum())
+    }
+
+    @Test
     fun `the zoom rocker zooms while it is held and always stops`() {
         connect()
         client.status.value = client.status.value.copy(zoom = 0.3f, focalLength = 70f, zoomScale = 1.4f)
@@ -824,6 +852,39 @@ class ScreensTest {
         compose.waitUntil(5_000) { gimbal.places.size >= 1 }
         compose.waitUntil(10_000) { gimbal.places.size >= 2 }
         assertEquals(listOf(GimbalAngles(12f, -3f), GimbalAngles(40f, 5f)), gimbal.places.toList())
+    }
+
+    @Test
+    fun `paused after a hand has steered, the face has the frame, and stays where it is when it goes on`() {
+        client.boxes = listOf(FocusBox(BoxKind.Face, true, 0.7f, 0.5f, 0.1f, 0.2f))
+        connect()
+        show()
+        raised = listOf(Hand(0.3f, 0.6f, 0.3f, 0.4f))
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        openGimbal()
+        openPage("Following")
+        compose.onNodeWithText("Hand signs").performScrollTo().performClick()
+        fun waitUntil(what: String, condition: () -> Boolean) {
+            var looks = 0
+            while (!condition()) {
+                assertTrue(what, looks++ < 100)
+                ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+                Thread.sleep(60)
+                compose.waitForIdle()
+            }
+        }
+        waitUntil("turns to the hand") { gimbal.moves.any { it.first < 0f } }
+        raised = emptyList()
+        compose.onNodeWithContentDescription("Pause following").performClick()
+        waitUntil("holds on to the face") { 0.7f to 0.5f in client.focused }
+        var pause = 0
+        waitUntil("stays paused") { pause++ > 10 }
+        gimbal.moves.clear()
+        compose.onNodeWithContentDescription("Go on following").performClick()
+        pause = 0
+        waitUntil("goes on") { pause++ > 50 }
+        assertTrue("${gimbal.moves.toSet()}", gimbal.moves.none { abs(it.first) > 0.03f })
     }
 
     @Test
@@ -1234,7 +1295,16 @@ class ScreensTest {
         assertTrue(gimbal.moves.none { it.first != 0f })
         save("following-paused")
         compose.onNodeWithContentDescription("Go on following").performClick()
-        compose.waitUntil(10_000) { compose.waitForIdle(); gimbal.moves.any { it.first > 0f } }
+        // Right of the middle is where they belong from now on, so there is nothing to turn for.
+        var looks = 0
+        compose.waitUntil(20_000) { ShadowSystemClock.advanceBy(Duration.ofMillis(100)); Thread.sleep(60); compose.waitForIdle(); looks++ > 60 }
+        assertTrue("${gimbal.moves.toSet()}", gimbal.moves.none { abs(it.first) > 0.03f })
+        // It does follow, as another place shows. The same word stands above the picture.
+        openGimbal()
+        compose.onAllNodesWithText("Following").onLast().performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Row 2, column 1").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.waitForIdle(); gimbal.moves.any { it.first > 0.03f } }
     }
 
     @Test
