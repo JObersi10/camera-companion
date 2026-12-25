@@ -1562,10 +1562,15 @@ class ScreensTest {
         // The camera in use moves to the top once it is remembered. Until then, a tap could meet the row of another one.
         finish { repository.lastCamera.first { it?.id == camera.id } }
         val rows = hasText("setup", substring = true, ignoreCase = true)
-        val isAlone = runBlocking { repository.knownCameras.first() }.size < 2
-        val own = if (isAlone) hasText("Camera setup") else rows and hasText(camera.name, substring = true)
-        compose.waitUntil(20_000) { compose.waitForIdle(); compose.onAllNodes(rows).fetchSemanticsNodes().firstOrNull()?.let(own::matches) == true }
-        compose.onAllNodes(own).onFirst().performClick()
+        // An earlier test may still be remembering its own camera, which adds a row or changes their order. So this looks anew every time.
+        fun own() = if (runBlocking { repository.knownCameras.first() }.size < 2) hasText("Camera setup") else rows and hasText(camera.name, substring = true)
+        try {
+            compose.waitUntil(20_000) { compose.waitForIdle(); compose.onAllNodes(own()).fetchSemanticsNodes().isNotEmpty() }
+        } catch (error: ComposeTimeoutException) {
+            val shown = compose.onAllNodes(rows).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+            throw AssertionError("No setup for ${camera.name} among ${shown.joinToString(" | ")}", error)
+        }
+        compose.onAllNodes(own()).onFirst().performClick()
     }
 
     private fun openPhoneMode(name: String) {
