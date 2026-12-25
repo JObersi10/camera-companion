@@ -438,7 +438,11 @@ class CameraRepository(
             disconnect()
             delay(WIFI_OFF_MILLIS)
         }
-        return setup.setWifiBand(device.id, band).also { if (wasConnected) connect(device) }
+        val result = setup.setWifiBand(device.id, band)
+        // Preferring 5 GHz would change it back before connecting. What was chosen last counts.
+        if (result == SetupResult.Done && band == WifiBand.Ghz24) preferences.setFastWifiPreferred(false)
+        if (wasConnected) connect(device)
+        return result
     }
 
     fun disconnect() {

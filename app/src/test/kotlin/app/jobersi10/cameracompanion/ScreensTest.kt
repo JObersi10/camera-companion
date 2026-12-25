@@ -115,6 +115,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1465,9 +1466,12 @@ class ScreensTest {
         waitFor("clock is set")
         // It asks the camera by itself.
         waitFor("2.4 GHz")
+        finish { repository.preferences.setFastWifiPreferred(true) }
         compose.onNodeWithText("2.4 GHz").performScrollTo().performClick()
         waitFor("band is changed")
         assertEquals(listOf(WifiBand.Ghz24), setup.bands)
+        // Else it would be 5 GHz again with the next connection.
+        assertFalse(finish { repository.preferences.isFastWifiPreferred.first() })
         compose.onNodeWithText("Add a network").performScrollTo().performClick()
         compose.onNodeWithText("Send to camera").assertIsNotEnabled()
         compose.onNodeWithText("Use this phone’s network (beta)").assertExists()
