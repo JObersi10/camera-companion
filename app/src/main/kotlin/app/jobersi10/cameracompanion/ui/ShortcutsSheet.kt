@@ -377,6 +377,7 @@ fun ShortcutNotice(run: ShortcutRun, waitsForTap: Boolean, onGoOn: () -> Unit, o
             StepProblem.Refused -> R.string.step_refused
             StepProblem.NotOffered -> R.string.step_not_offered
             StepProblem.NotSaved -> R.string.capture_not_saved
+            StepProblem.MovieMode -> R.string.capture_movie_mode
             StepProblem.NoGimbal -> R.string.step_no_gimbal
             StepProblem.GimbalStuck -> R.string.gimbal_stuck_short
             StepProblem.NoFocusPoint -> R.string.step_no_focus

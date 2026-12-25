@@ -113,6 +113,7 @@ class ShortcutSteps(private val client: CameraClient, private val gimbal: Gimbal
     private suspend fun photo(): StepProblem? = when (host.shoot()) {
         CaptureResult.Captured -> null
         CaptureResult.NotSaved -> StepProblem.NotSaved
+        CaptureResult.MovieMode -> StepProblem.MovieMode
         else -> StepProblem.Refused
     }
 
@@ -229,10 +230,13 @@ private fun kindOf(json: JSONObject) = SettingKind.entries.find { it.name == jso
 /** Points as time, pan and tilt after each other, which is much shorter than naming them every time. */
 private fun Movement.toJson(): JSONObject = JSONObject().put("id", id).put("name", name)
     .put("points", JSONArray(points.flatMap { listOf(it.atMillis, Math.round(it.angles.pan * 10), Math.round(it.angles.tilt * 10)) }))
+    .apply { if (points.any { it.angles.roll != 0f }) put("rolls", JSONArray(points.map { Math.round(it.angles.roll * 10) })) }
 
 private fun movementOf(json: JSONObject): Movement? {
     val numbers = json.getJSONArray("points").let { all -> List(all.length()) { all.getLong(it) } }
-    val points = numbers.chunked(3).filter { it.size == 3 }.map { (at, pan, tilt) -> MovementPoint(at, GimbalAngles(pan / 10f, tilt / 10f)) }
+    // Missing in movements without it.
+    val rolls = json.optJSONArray("rolls")
+    val points = numbers.chunked(3).filter { it.size == 3 }.mapIndexed { index, (at, pan, tilt) -> MovementPoint(at, GimbalAngles(pan / 10f, tilt / 10f, (rolls?.optInt(index) ?: 0) / 10f)) }
     return Movement(json.getString("id"), json.optString("name"), points).takeIf { points.size > 1 && points.zipWithNext().all { (from, to) -> to.atMillis > from.atMillis } }
 }
 

@@ -164,8 +164,25 @@ class MovementTest {
             val aim = aimOf(held(30.0, -20.0, roll))!!
             assertEquals(30f, aim.pan, 0.01f)
             assertEquals(-20f, aim.tilt, 0.01f)
+            // Leaning further to the right counts up, whichever way it was held.
+            assertEquals(12f, turnBetween(aim.roll, aimOf(held(30.0, -20.0, roll - 12))!!.roll), 0.01f)
         }
         assertNull(aimOf(held(0.0, -88.0, 0.0)))
+    }
+
+    @Test
+    fun `the picture leans with the phone, but not because of an unsteady hand`() {
+        val aim = PhoneAim(strength = 1f, leans = true)
+        val here = GimbalAngles(0f, 0f)
+        fun lean(degrees: Float, from: Long): Float = (0..60).map { aim.follow(GimbalAngles(0f, 0f, degrees), here, from + it * 20) }.last().roll
+        lean(0f, 0)
+        assertEquals(0f, lean(4f, 2_000), 0.01f)
+        assertEquals(15f, lean(20f, 4_000), 0.1f)
+        assertEquals("not beyond what the gimbal can do", 28f, lean(80f, 6_000), 0.1f)
+        assertEquals(-15f, lean(-20f, 8_000), 0.1f)
+        val upright = PhoneAim(strength = 1f)
+        upright.follow(GimbalAngles(0f, 0f, 0f), here, 0)
+        assertEquals(0f, (1..60).map { upright.follow(GimbalAngles(0f, 0f, 30f), here, it * 20L) }.last().roll, 0.01f)
     }
 
     @Test

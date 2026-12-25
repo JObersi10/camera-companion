@@ -162,6 +162,22 @@ class SonySessionTest {
     }
 
     @Test
+    fun `a camera that is set to film says so instead of waiting for a photo`() = test {
+        val session = open(FakeCamera(photoEvent = false, mode = 0x00078051))
+        session.withStatus {
+            val began = System.nanoTime()
+            assertEquals(CaptureResult.MovieMode, session.capture())
+            assertTrue((System.nanoTime() - began) / 1_000_000 < 10_000)
+        }
+    }
+
+    @Test
+    fun `a photo that a filming camera does take still counts`() = test {
+        val session = open(FakeCamera(mode = 0x00078051))
+        session.withStatus { assertEquals(CaptureResult.Captured, session.capture()) }
+    }
+
+    @Test
     fun `missing card is reported instead of waiting for a photo`() = test {
         val session = open(FakeCamera(photoEvent = false, hasCard = false))
         session.withStatus { assertEquals(CaptureResult.NotSaved, session.capture()) }

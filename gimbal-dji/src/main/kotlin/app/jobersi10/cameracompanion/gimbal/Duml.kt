@@ -175,9 +175,10 @@ internal object GimbalCommands {
     fun goTo(sequence: Int, angles: GimbalAngles, seconds: Float): ByteArray {
         val pan = (angles.pan.coerceIn(-180f, 180f) * 10).roundToInt()
         val tilt = (angles.tilt.coerceIn(-60f, 60f) * 10).roundToInt()
+        val roll = (angles.roll.coerceIn(-30f, 30f) * -10).roundToInt()
         val time = (seconds.coerceIn(1f, 25f) * 10).roundToInt()
         val payload = byteArrayOf(
-            pan.toByte(), (pan shr 8).toByte(), 0, 0, tilt.toByte(), (tilt shr 8).toByte(), ABSOLUTE, time.toByte(),
+            pan.toByte(), (pan shr 8).toByte(), roll.toByte(), (roll shr 8).toByte(), tilt.toByte(), (tilt shr 8).toByte(), ABSOLUTE, time.toByte(),
         )
         return DumlMessage(0x02, GIMBAL, sequence, 0x40, 0x04, 0x14, payload).encode()
     }

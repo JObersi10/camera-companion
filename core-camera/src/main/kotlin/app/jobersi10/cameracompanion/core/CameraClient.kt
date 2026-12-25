@@ -62,6 +62,9 @@ enum class CaptureResult {
     /** The shutter fired, but the camera has no usable memory card to save to. */
     NotSaved,
 
+    /** The camera is set to film and took no photo. */
+    MovieMode,
+
     /** The camera refused the command, so no photo was taken. */
     Rejected,
 

@@ -64,7 +64,7 @@ data class Shortcut(val id: String, val name: String, val steps: List<ShortcutSt
     }
 }
 
-enum class StepProblem { Refused, NotOffered, NotSaved, NoGimbal, GimbalStuck, NoFocusPoint, NothingToMark, NeedsScreen }
+enum class StepProblem { Refused, NotOffered, NotSaved, MovieMode, NoGimbal, GimbalStuck, NoFocusPoint, NothingToMark, NeedsScreen }
 
 data class StepFailure(val index: Int, val problem: StepProblem)
 

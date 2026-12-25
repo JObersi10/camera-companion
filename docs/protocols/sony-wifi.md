@@ -59,6 +59,9 @@ Operation `0x9207` works buttons. Value 2 presses, 1 releases.
 Always release both, also after an error. Event `0xC206` confirms the photo. **Without it nobody
 knows whether a photo was taken, so never repeat the press by yourself.**
 
+While its switch is on video, the α6700 accepts both presses, but takes no photo and sends no `0xC206` ✅ The app then waits 3 seconds
+instead of 35, and says why.
+
 ## Focus by touch ✅
 
 Control `0xD2E4` takes 32 bits: the column from 0 to 639 in the upper half, the row from 0 to 479

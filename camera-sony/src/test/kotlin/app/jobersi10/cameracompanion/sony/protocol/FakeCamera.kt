@@ -21,6 +21,7 @@ internal class FakeCamera(
     private val refuse: Set<Int> = emptySet(),
     private val dropOnFullPress: Boolean = false,
     private val hasCard: Boolean = true,
+    private val mode: Int = 0x00020003,
     private val shots: List<FakeShot> = emptyList(),
     private val lutResult: Int = 1,
 ) : Closeable {
@@ -193,7 +194,7 @@ internal class FakeCamera(
             property(0xd03c, 3, 0x0001, isSettable = true, options = listOf(0x0001, 0x0102)),
             property(0xd059, 5, 100),
             property(0xd0c1, 5, 1_000_000),
-            property(0x500e, 5, 0x00020003),
+            property(0x500e, 5, mode),
             property(0xd25a, 1, 0, isSettable = true, options = listOf(0, 1)),
             property(0xd218, 1, 64),
             property(0xd24a, 5, 5_430),

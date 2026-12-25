@@ -23,6 +23,7 @@
     <string name="live_view_unsupported">This camera sends no picture to the phone. Settings and recording work.</string>
     <string name="captured">Photo taken</string>
     <string name="capture_rejected">The camera did not take the photo</string>
+    <string name="capture_movie_mode">No photo, because the camera is set to video. Turn its switch to photo.</string>
     <string name="capture_uncertain">No confirmation from the camera. Check it before shooting again.</string>
     <string name="connected">Connected</string>
     <string name="step_finding">Reaching the camera…</string>
@@ -59,7 +60,7 @@
     <string name="record_start">Start recording</string>
     <string name="record_stop">Stop recording</string>
     <string name="battery">%1$d%%</string>
-    <string name="battery_description">Camera battery %1$d percent</string>
+    <string name="battery_description">Camera battery %1$d%%</string>
     <string name="photos_left">%1$d left</string>
     <string name="no_card">No card</string>
     <string name="monitor">Monitor</string>
@@ -403,8 +404,8 @@
     <string name="other_cameras">Other cameras</string>
     <string name="open_camera">Open</string>
     <string name="location_off">Location off</string>
-    <string name="location_waiting">Location waits for the camera</string>
-    <string name="location_working">Adding location to photos</string>
+    <string name="location_waiting">Location waiting</string>
+    <string name="location_working">Location on</string>
     <string name="camera_picture">Your camera</string>
     <string name="camera_picture_change">Choose a photo</string>
     <string name="lock_recording">Probably because the camera is recording.</string>
@@ -1146,10 +1147,11 @@
     <string name="phone_steer_on">The gimbal copies your phone</string>
     <string name="phone_steer_paused">Paused. Hold the phone as you like.</string>
     <string name="phone_steer_centering">Going back to the middle…</string>
+    <string name="phone_steer_lean">Rotate the picture with the phone</string>
     <string name="phone_steer_go">Go on</string>
     <string name="phone_steer_strength">How much the gimbal turns: %1$s</string>
     <string name="phone_steer_impossible">This phone cannot tell how it is held.</string>
-    <string name="phone_steer_body">Hold the phone like the camera and turn it. The gimbal turns the same way.</string>
+    <string name="phone_steer_body">Hold the phone like the camera and turn it. The gimbal turns the same way, and leans with it if rotating is on.</string>
     <!-- Recorded movements of the gimbal -->
     <string name="movements">Movements</string>
     <string name="movements_body">Record a movement with the stick, your phone, a controller, or by turning the camera in push mode. Then the gimbal repeats it, also in a shortcut.</string>
@@ -1218,7 +1220,7 @@
     <string name="band_slow">Connected over 2.4 GHz</string>
     <string name="band_slow_body">Importing is usually faster over 5 GHz. The camera disconnects for a moment and comes back by itself.</string>
     <string name="band_switch">Switch to 5 GHz</string>
-    <string name="battery_camera">Camera battery %1$d%%</string>
+    <string name="battery_camera">Battery %1$d%%</string>
     <string name="record_ended">The camera ended the recording. If that was not you, look at its screen for the reason, such as a full card.</string>
     <string name="gimbal_lean">Rotate</string>
     <string name="step_record_phone">Record a movement with this phone</string>

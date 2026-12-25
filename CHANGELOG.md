@@ -14,12 +14,13 @@ imported.
 ### Added
 - Tasker, MacroDroid and other apps can take photos, record and run shortcuts, and are told what happens. Off until you allow it
 - Shortcuts: camera and gimbal do several things by themselves, one after the other or at the same time, such as turning while the focus is pulled during a recording. With countdowns, repeats, series of photos, slow changes of a setting, and waiting for a tap or for somebody. Started on the screen, on the watch or with a button of a controller
-- The gimbal copies how you turn your phone, as if the phone was the camera, and goes back to its middle with one button
+- The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
 - Movements of the gimbal can be recorded and repeated, slower, faster or backwards. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
 - The buttons beside the live view can be moved, removed and added, also those for the gimbal
 - A second peace sign pauses following, and a third goes on
 - The app says so when the camera ends a recording by itself, for example because its card is full
+- A photo while a Sony camera is set to video is explained after a few seconds, and a time-lapse stops instead of counting photos that were never taken
 - The import page offers to change the camera to 5 GHz when it is connected over the slower band, and the app connects again by itself after a change
 - The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
 - In manual focus, the dial is the focus ring. Focus points can be marked, and pulled between in a time you choose, one by one or all in order

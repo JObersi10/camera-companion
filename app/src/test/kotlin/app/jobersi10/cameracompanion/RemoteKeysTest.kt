@@ -62,7 +62,7 @@ class RemoteKeysTest {
 
     @Test
     fun `shortcuts are kept, and those with an unknown step are left out`() {
-        val movement = Movement("m", "Sweep", listOf(MovementPoint(0, GimbalAngles(0f, 1.5f)), MovementPoint(1_000, GimbalAngles(-190.5f, 3f))))
+        val movement = Movement("m", "Sweep", listOf(MovementPoint(0, GimbalAngles(0f, 1.5f)), MovementPoint(1_000, GimbalAngles(-190.5f, 3f, -12.5f))))
         assertEquals(listOf(movement), movementsOf(listOf(movement).toJson()))
         assertEquals(emptyList<Movement>(), movementsOf("[{\"id\":\"1\",\"points\":[0,1,2]}]"))
         val actions = listOf(

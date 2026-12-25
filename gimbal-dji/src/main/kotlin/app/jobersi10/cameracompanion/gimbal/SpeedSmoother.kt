@@ -49,7 +49,7 @@ internal class SpeedSmoother {
 
     private companion object {
         /** Longer is softer, but the gimbal then answers later. Following learns how late it is by itself. */
-        const val SOFTNESS_MILLIS = 50f
+        const val SOFTNESS_MILLIS = 40f
         const val STILL = 0.004f
     }
 }

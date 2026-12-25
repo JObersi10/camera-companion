@@ -108,6 +108,11 @@ fun CompanionApp(
     // The cameras page can be opened while a camera stays connected.
     var isListOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(connection) { if (connection is ConnectionState.Connecting) isListOpen = false }
+    // A tap on Remote while its list of cameras is open goes back to the connected camera.
+    val select = { it: Tab ->
+        if (tab == it) isListOpen = false
+        tab = it
+    }
     val areTakesOpen by camera.areTakesOpen.collectAsStateWithLifecycle()
     val isShooting = !areTakesOpen && tab == Tab.Remote && connection is ConnectionState.Connected && !isListOpen
 
@@ -167,7 +172,7 @@ fun CompanionApp(
                             Tab.entries.forEach {
                                 NavigationRailItem(
                                     selected = tab == it,
-                                    onClick = { tab = it },
+                                    onClick = { select(it) },
                                     icon = { TabIcon(it, tab == it) },
                                     label = { Text(stringResource(it.title)) },
                                 )
@@ -183,7 +188,7 @@ fun CompanionApp(
                         Tab.entries.forEach {
                             NavigationBarItem(
                                 selected = tab == it,
-                                onClick = { tab = it },
+                                onClick = { select(it) },
                                 icon = { TabIcon(it, tab == it) },
                                 label = { Text(stringResource(it.title)) },
                             )

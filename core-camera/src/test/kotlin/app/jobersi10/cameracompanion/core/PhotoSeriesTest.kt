@@ -77,6 +77,7 @@ class PhotoSeriesTest {
         val plan = panorama(GimbalAngles(0f, 0f), aps35, 90f, 1)
         assertEquals(SeriesEnd.GimbalStuck, runner { error("No photo should be taken") }.run(plan) { })
         assertEquals(SeriesEnd.NoCard, runner { CaptureResult.NotSaved }.run(timeLapse(5, 0)) { })
+        assertEquals(SeriesEnd.MovieMode, runner { CaptureResult.MovieMode }.run(timeLapse(5, 0)) { })
         var last: SeriesProgress? = null
         val answers = listOf(CaptureResult.Captured, CaptureResult.Rejected, CaptureResult.Captured) + List(9) { CaptureResult.Rejected }
         var index = 0

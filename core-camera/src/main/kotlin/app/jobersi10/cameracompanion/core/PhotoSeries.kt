@@ -16,7 +16,7 @@ data class SeriesPlan(val places: List<GimbalAngles?>, val intervalMillis: Long)
 /** [missed] photos were refused by the camera, for example because it could not focus. */
 data class SeriesProgress(val taken: Int, val missed: Int, val total: Int)
 
-enum class SeriesEnd { Done, NoCard, CameraRefuses, GimbalStuck }
+enum class SeriesEnd { Done, NoCard, MovieMode, CameraRefuses, GimbalStuck }
 
 /** Photos at a steady pace. With [from] and [to], the gimbal turns a little between them. */
 fun timeLapse(count: Int, intervalMillis: Long, from: GimbalAngles? = null, to: GimbalAngles? = null): SeriesPlan {
@@ -95,6 +95,7 @@ class SeriesRunner(
                     missedInRow = 0
                 }
                 CaptureResult.NotSaved -> return SeriesEnd.NoCard
+                CaptureResult.MovieMode -> return SeriesEnd.MovieMode
                 CaptureResult.Rejected, CaptureResult.Cancelled -> {
                     missed++
                     if (++missedInRow >= MAX_MISSED) return SeriesEnd.CameraRefuses

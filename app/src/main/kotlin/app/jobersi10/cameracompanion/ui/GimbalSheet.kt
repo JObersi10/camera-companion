@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -91,6 +93,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -251,9 +254,6 @@ private fun Toggle(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> 
     Switch(isOn, onCheckedChange = null)
 }
 
-/** It tilts almost twice as fast as it pans, but the stick should feel the same in every direction. */
-private const val TILT_SHARE = 0.55f
-
 /** How fast the stick turns the gimbal at its edge. */
 private enum class StickSpeed(val title: Int, val factor: Float) { Slow(R.string.stick_slow, 0.25f), Medium(R.string.stick_medium, 0.55f), Fast(R.string.stick_fast, 1f) }
 
@@ -263,10 +263,10 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val steering by viewModel.phoneSteering.collectAsStateWithLifecycle()
     val movements by viewModel.movements.collectAsStateWithLifecycle()
-    var speed by rememberSaveable { mutableStateOf(StickSpeed.Medium) }
+    var speed by rememberSaveable { mutableStateOf(StickSpeed.Fast) }
     val stick = @Composable {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            Stick(report.angles, isEnabled = !tracking.followsHand) { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor * TILT_SHARE) }
+            Stick(report.angles, isEnabled = !tracking.followsHand) { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor) }
             Lean(report.angles, isEnabled = !tracking.followsHand) { viewModel.leanGimbal(it * speed.factor) }
             if (tracking.isOn) Text(stringResource(R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)) {
@@ -452,14 +452,19 @@ internal fun PhoneSteerCard(viewModel: CameraViewModel, steering: CameraViewMode
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PhoneSteerButtons(viewModel: CameraViewModel, steering: CameraViewModel.PhoneSteering) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun PhoneSteerButtons(viewModel: CameraViewModel, steering: CameraViewModel.PhoneSteering) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
     Button({ viewModel.pausePhoneSteering(!steering.isPaused) }) { Text(stringResource(if (steering.isPaused) R.string.phone_steer_go else R.string.pause)) }
     val strength = if (steering.strength == 0.5f) "½×" else "${steering.strength.roundToInt()}×"
     val description = stringResource(R.string.phone_steer_strength, strength)
     QuietButton({ viewModel.setPhoneStrength(STRENGTHS[(STRENGTHS.indexOf(steering.strength) + 1) % STRENGTHS.size]) }, Modifier.semantics { contentDescription = description }) { Text(strength) }
+    val lean = stringResource(R.string.phone_steer_lean)
+    IconButton({ viewModel.setPhoneLeans(!steering.leans) }, Modifier.size(40.dp).background(if (steering.leans) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).semantics { contentDescription = lean; selected = steering.leans }) {
+        Icon(painterResource(R.drawable.ic_rotate), null, Modifier.size(20.dp), tint = if (steering.leans) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+    }
     val center = stringResource(R.string.button_center)
-    QuietButton(viewModel::centerPhoneSteering, Modifier.semantics { contentDescription = center }, enabled = !steering.isCentering) { Icon(painterResource(R.drawable.ic_center), null, Modifier.size(20.dp)) }
+    IconButton(viewModel::centerPhoneSteering, Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).semantics { contentDescription = center }, enabled = !steering.isCentering) { Icon(painterResource(R.drawable.ic_center), null, Modifier.size(20.dp)) }
     QuietButton(viewModel::stopPhoneSteering) { Text(stringResource(R.string.stop)) }
 }
 
@@ -624,8 +629,8 @@ private fun Stick(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: Float
     // The gimbal stops unless the speed is repeated, so a held finger has to keep sending it.
     LaunchedEffect(isEnabled, knob == Offset.Zero) {
         while (isEnabled && knob != Offset.Zero) {
-            // Small ways of the finger turn it much less, to aim calmly.
-            val push = knob.getDistance()
+            // Small ways of the finger turn it a little less, to aim calmly. More than that feels sluggish.
+            val push = knob.getDistance().pow(0.3f)
             latestMove(knob.x * push, -knob.y * push)
             delay(40)
         }

@@ -11,6 +11,7 @@ import app.jobersi10.cameracompanion.core.FocusState
 import app.jobersi10.cameracompanion.core.LiveViewFrame
 import app.jobersi10.cameracompanion.core.LutResult
 import app.jobersi10.cameracompanion.core.LutSlot
+import app.jobersi10.cameracompanion.core.OptionSymbol
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.SettingOption
 import java.io.IOException
@@ -457,6 +458,16 @@ internal class SonySession private constructor(
 
     private suspend fun awaitLiveViewEnd() = liveViewLock.withLock { }
 
+    /**
+     * What it means when the camera confirms no photo. Without a card it fires but never confirms one, and while it is
+     * set to film it takes none, so there is no point in waiting long for it.
+     */
+    private fun resultWithoutPhoto() = when {
+        status.value.isCardReady == false -> CaptureResult.NotSaved
+        status.value.settings.firstOrNull { it.kind == SettingKind.ExposureMode }?.current?.symbol in FILMING -> CaptureResult.MovieMode
+        else -> CaptureResult.Uncertain
+    }
+
     suspend fun capture(): CaptureResult {
         if (!capabilities.canCapture || !captureLock.tryLock()) return CaptureResult.Rejected
         try {
@@ -466,14 +477,12 @@ internal class SonySession private constructor(
                         it.code == EventCode.CAPTURE_COMPLETE || it.code == EventCode.SONY_CAPTURE_COMPLETE
                     }
                 }
-                // Without a card the camera fires but never confirms a photo, so do not wait long for it.
-                val hasNoCard = status.value.isCardReady == false
-                val timeout = if (hasNoCard) NO_CARD_TIMEOUT_MILLIS else CAPTURE_TIMEOUT_MILLIS
+                val without = resultWithoutPhoto()
+                val timeout = if (without == CaptureResult.Uncertain) CAPTURE_TIMEOUT_MILLIS else NO_PHOTO_TIMEOUT_MILLIS
                 val result = when (pressShutter()) {
                     true -> when {
                         withTimeoutOrNull(timeout) { confirmation.await() } != null -> CaptureResult.Captured
-                        hasNoCard -> CaptureResult.NotSaved
-                        else -> CaptureResult.Uncertain
+                        else -> without
                     }
 
                     false -> CaptureResult.Rejected
@@ -525,11 +534,11 @@ internal class SonySession private constructor(
                     }
                     if (!isFullyPressed) confirmation.cancel()
                 }
-                val hasNoCard = status.value.isCardReady == false
-                val timeout = if (hasNoCard) NO_CARD_TIMEOUT_MILLIS else CAPTURE_TIMEOUT_MILLIS
+                val without = resultWithoutPhoto()
+                val timeout = if (without == CaptureResult.Uncertain) CAPTURE_TIMEOUT_MILLIS else NO_PHOTO_TIMEOUT_MILLIS
                 val isConfirmed = withTimeoutOrNull(timeout) { confirmation.await() } != null
                 confirmation.cancel()
-                if (isConfirmed) CaptureResult.Captured else if (hasNoCard) CaptureResult.NotSaved else CaptureResult.Uncertain
+                if (isConfirmed) CaptureResult.Captured else without
             }
         } catch (_: IOException) {
             return if (isFullyPressed) CaptureResult.Uncertain else CaptureResult.Rejected
@@ -676,8 +685,9 @@ internal class SonySession private constructor(
 
     companion object {
         private const val EXTENDED_FLAG_VERSION = 310
+        private val FILMING = listOf(OptionSymbol.Movie, OptionSymbol.SlowMotion, OptionSymbol.Interval)
         private const val CAPTURE_TIMEOUT_MILLIS = 35_000L
-        private const val NO_CARD_TIMEOUT_MILLIS = 3_000L
+        private const val NO_PHOTO_TIMEOUT_MILLIS = 3_000L
         private const val FOCUS_TIMEOUT_MILLIS = 1_500L
         private const val LIVE_VIEW_OPEN_ATTEMPTS = 4
         private const val DESCRIPTION_FILE = 1

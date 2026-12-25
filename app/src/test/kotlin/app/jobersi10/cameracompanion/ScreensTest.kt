@@ -574,6 +574,12 @@ class ScreensTest {
         aim.value = GimbalAngles(120f, 5f)
         until("turns right and up") { gimbal.moves.any { it.first > 0.2f && it.second > 0.05f } }
         save("phone-steers")
+        aim.value = GimbalAngles(120f, 5f, 25f)
+        until("leans to the right") { gimbal.leans.any { it > 0.1f } }
+        compose.onNodeWithContentDescription("Rotate the picture with the phone").performClick()
+        until("stays level") { gimbal.leans.last() == 0f }
+        compose.onNodeWithContentDescription("Rotate the picture with the phone").performClick()
+        aim.value = GimbalAngles(120f, 5f)
         compose.onNodeWithText("Pause").performClick()
         until("pauses") { gimbal.moves.last() == 0f to 0f }
         gimbal.moves.clear()

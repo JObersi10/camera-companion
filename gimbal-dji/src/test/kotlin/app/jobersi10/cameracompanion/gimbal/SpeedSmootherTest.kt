@@ -13,11 +13,11 @@ class SpeedSmootherTest {
     fun `a stick pushed to its edge starts softly, arrives soon, and stops softly`() {
         val smoother = SpeedSmoother()
         val start = smoother.run(1f, 12)
-        assertTrue("starts with ${start.first()}", start.first() in 0.05f..0.35f)
+        assertTrue("starts with ${start.first()}", start.first() in 0.05f..0.42f)
         assertTrue("$start", start[7] > 0.9f)
         assertTrue("never goes back", start.zipWithNext().all { (a, b) -> b >= a })
         val end = smoother.run(0f, 25)
-        assertTrue("brakes by ${1 - end.first()}", end.first() > 0.6f)
+        assertTrue("brakes by ${1 - end.first()}", end.first() > 0.55f)
         assertTrue("$end", end[8] < 0.1f)
         assertEquals(0f, end.last())
         assertFalse(smoother.isMoving)
@@ -40,7 +40,7 @@ class SpeedSmootherTest {
         val jumpy = List(50) { if (it / 5 % 2 == 0) 0.2f else 0.3f }
         smoother.run(0.25f, 30)
         val sent = jumpy.map { smoother.step(it, 0f, 40); smoother.pan }
-        assertTrue(sent.zipWithNext { a, b -> abs(b - a) }.max() < 0.045f)
+        assertTrue(sent.zipWithNext { a, b -> abs(b - a) }.max() < 0.055f)
         smoother.stop()
         assertFalse(smoother.isMoving)
     }

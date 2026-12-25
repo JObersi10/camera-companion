@@ -341,6 +341,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     when (end) {
                         SeriesEnd.Done -> R.string.series_done
                         SeriesEnd.NoCard -> R.string.capture_not_saved
+                        SeriesEnd.MovieMode -> R.string.capture_movie_mode
                         SeriesEnd.CameraRefuses -> R.string.series_refused
                         SeriesEnd.GimbalStuck -> R.string.series_gimbal
                     },
@@ -785,6 +786,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     CaptureResult.Cancelled -> return@launch
                     CaptureResult.Captured -> R.string.captured
                     CaptureResult.NotSaved -> R.string.capture_not_saved
+                    CaptureResult.MovieMode -> R.string.capture_movie_mode
                     CaptureResult.Rejected -> R.string.capture_rejected
                     CaptureResult.Uncertain -> R.string.capture_uncertain
                 }
@@ -1021,7 +1023,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         playing?.cancel()
     }
 
-    data class PhoneSteering(val isPaused: Boolean = false, val strength: Float = 1f,
+    data class PhoneSteering(val isPaused: Boolean = false, val strength: Float = 1f, val leans: Boolean = true,
         /** While the gimbal goes back to its middle, the phone can be held anew. */
         val isCentering: Boolean = false,
     )
@@ -1037,7 +1039,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         setTracking(false)
         stopMotion()
         steeringByPhone = viewModelScope.launch {
-            mutablePhoneSteering.value = PhoneSteering(strength = lastStrength)
+            mutablePhoneSteering.value = PhoneSteering(strength = lastStrength, leans = lastLeans)
             try {
                 // In a pocket or in another app, the phone would swing the camera about.
                 val isNotWanted = combine(repository.isVisible, gimbal.state, gimbal.report) { visible, state, report -> !visible || state != GimbalState.Ready || report.isAsleep }
@@ -1046,7 +1048,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     if (now?.isCentering == true) {
                         center()
                         mutablePhoneSteering.update { it?.copy(isCentering = false) }
-                    } else if (now?.isPaused == false) followPhone(now.strength)
+                    } else if (now?.isPaused == false) followPhone(now.strength, now.leans)
                 } }
                 ending.join()
                 steering.cancelAndJoin()
@@ -1057,6 +1059,13 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private var lastStrength = 1f
+    private var lastLeans = true
+
+    /** Whether the picture leans with the phone. */
+    fun setPhoneLeans(leans: Boolean) {
+        lastLeans = leans
+        mutablePhoneSteering.update { it?.copy(leans = leans) }
+    }
 
     /** Returns once the gimbal has arrived. No speed may be sent meanwhile, because that would end it. */
     private suspend fun center() {
@@ -1065,14 +1074,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         delay(CENTER_PAUSE_MILLIS)
         gimbal.center()
         delay(CENTER_LEAST_MILLIS)
-        withTimeoutOrNull(CENTER_MOST_MILLIS) { gimbal.report.first { report -> report.refusedCenter || report.angles?.let { abs(it.pan) < CENTERED && abs(it.tilt) < CENTERED } == true } }
+        withTimeoutOrNull(CENTER_MOST_MILLIS) { gimbal.report.first { report -> report.refusedCenter || report.angles?.let { abs(it.pan) < CENTERED && abs(it.tilt) < CENTERED && abs(it.roll) < CENTERED } == true } }
     }
 
     /** Brings the gimbal back to its middle. How the phone is held then belongs to that place. */
     fun centerPhoneSteering() = mutablePhoneSteering.update { it?.copy(isCentering = true) }
 
-    private suspend fun followPhone(strength: Float) {
-        val aim = PhoneAim(strength)
+    private suspend fun followPhone(strength: Float, leans: Boolean) {
+        val aim = PhoneAim(strength, leans)
         val chaser = AngleChaser()
         var last = 0L
         try {
@@ -1083,14 +1092,17 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                 val here = gimbal.report.value.angles
                 if (look == null || here == null) {
                     aim.letGo()
+                    gimbal.lean(0f)
                     return@collect gimbal.move(0f, 0f)
                 }
                 val target = aim.follow(look, here, now)
                 val (pan, tilt) = chaser.speed(here, target, aim.pace, now)
                 gimbal.move(pan, tilt)
+                gimbal.lean(chaser.lean)
             }
         } finally {
             gimbal.move(0f, 0f)
+            gimbal.lean(0f)
         }
     }
 
