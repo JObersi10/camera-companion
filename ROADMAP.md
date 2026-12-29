@@ -74,6 +74,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Photos and videos
 
 - ✅ Import of JPEG, HIF, RAW and video
+- 🔄 RAW of other makers, such as CR3, NEF, RAF and DNG. Not tried with real photos yet
 - ✅ Watching a video on a Sony camera before importing it. 🔄 With a GoPro
 - 🔄 Viewer with inspection, comparison, ratings and all metadata
 - 🔄 Editor: light, colour, curves, mixer, grading, detail, perspective, presets, history, versions, several photos at once

@@ -70,7 +70,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - **Export for DaVinci Resolve** as a timeline with coloured markers, and for Final Cut Pro and spreadsheets
 
 ### 🖼️ Import and view
-- JPEG, **HIF** and **RAW**, by day, and continued after an interruption
+- JPEG, **HIF** and **RAW**, also of Canon, Nikon, Fujifilm and others, by day, and continued after an interruption
 - **Stacks what belongs together**, and marks the sharpest photos of a burst
 - **Choose photos on a Sony camera and send them**. A notification offers to receive them, and you see them arrive
 - **Watch videos before you import them**, straight from the card, in the small version (proxy) if there is one

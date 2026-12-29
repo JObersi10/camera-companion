@@ -25,6 +25,7 @@ import app.jobersi10.cameracompanion.core.CameraFile
 import app.jobersi10.cameracompanion.core.CameraLibrary
 import app.jobersi10.cameracompanion.core.CameraShot
 import app.jobersi10.cameracompanion.core.MediaKind
+import app.jobersi10.cameracompanion.core.isRawName
 import app.jobersi10.cameracompanion.sony.protocol.UsbPipes
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -236,9 +237,9 @@ internal class UsbLibrary(private val device: MtpDevice) : CameraLibrary {
 internal fun kindOf(name: String): MediaKind? = when (name.substringAfterLast('.', "").uppercase()) {
     "JPG", "JPEG" -> MediaKind.Jpeg
     "HIF", "HEIF", "HEIC" -> MediaKind.Heif
-    "ARW" -> MediaKind.Raw
     "MP4", "MOV" -> MediaKind.Video
-    else -> null
+    // At a cable, it can be a camera of any brand.
+    else -> if (isRawName(name)) MediaKind.Raw else null
 }
 
 /** RAW and JPEG of one press of the shutter have the same name and time. Newest first. */

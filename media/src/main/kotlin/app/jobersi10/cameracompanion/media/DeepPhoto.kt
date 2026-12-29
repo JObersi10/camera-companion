@@ -42,6 +42,24 @@ class DeepPhoto(val width: Int, val height: Int, private val memory: ByteBuffer)
         return DeepPhoto(newWidth, newHeight, copy)
     }
 
+    /** With the usual 8 bits per colour, for looking at it. */
+    internal fun toBitmap(): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val numbers = ShortArray(width * 3)
+        val row = IntArray(width)
+        for (y in 0 until height) {
+            pixels.position(y * width * 3)
+            pixels.get(numbers)
+            for (x in 0 until width) {
+                fun color(index: Int) = numbers[x * 3 + index].toInt() and 0xffff ushr 8
+                row[x] = 0xff shl 24 or (color(0) shl 16) or (color(1) shl 8) or color(2)
+            }
+            bitmap.setPixels(row, 0, width, 0, y, width, 1)
+        }
+        pixels.rewind()
+        return bitmap
+    }
+
     /** Only for memory that the decoder took. The photo must not be used any more. */
     internal fun release() = DeepNative.free(memory)
 
@@ -53,7 +71,7 @@ class DeepPhoto(val width: Int, val height: Int, private val memory: ByteBuffer)
     }
 }
 
-/** Opens Sony's RAW and HIF files with everything that is in them. */
+/** Opens RAW and HIF files with everything that is in them. */
 object DeepDecoder {
     /** Null for files that hold no more than a normal picture, and for those that cannot be read. */
     suspend fun preview(context: Context, uri: Uri, maxSize: Int): DeepPhoto? = try {
@@ -88,17 +106,19 @@ object DeepDecoder {
     }
 
     private fun open(file: ParcelFileDescriptor, channel: FileChannel, maxSize: Int): DeepPhoto? {
-        val previews = findArwPreviews(channel.size()) { offset, length -> channel.readRange(offset, length) }
-        if (previews != null && previews.jpegs.isNotEmpty()) {
-            val faults = findLensFaults(channel.size()) { offset, length -> channel.readRange(offset, length) }
-            // Middle size, which says enough about brightness and colour.
-            val look = PhotoDecoder.decodeArw(channel, previews, LOOK_SIZE)
-            return DeepNative.raw(file.fd, maxSize, faults.distortion, faults.red, faults.blue, look)
-        }
+        openRaw(file.fd, channel)?.let { return develop(file.fd, channel, it, maxSize) }
         if (channel.size() !in 12..MAX_HEIF_BYTES) return null
         val start = channel.readRange(4, 4)
         if (String(start, Charsets.US_ASCII) != "ftyp") return null
         return DeepNative.heif(channel.readRange(0, channel.size().toInt()), maxSize)
+    }
+
+    /** The caller has to release it. */
+    internal fun develop(descriptor: Int, channel: FileChannel, raw: RawFile, maxSize: Int): DeepPhoto? {
+        val faults = if (raw.isSony) findLensFaults(channel.size()) { offset, length -> channel.readRange(offset, length) } else LensFaults.None
+        // Middle size, which says enough about brightness and colour.
+        val look = PhotoDecoder.decodePreview(channel, raw, LOOK_SIZE)
+        return DeepNative.raw(descriptor, maxSize, faults.distortion, faults.red, faults.blue, look)
     }
 
     private const val TAG = "DeepDecoder"
@@ -113,6 +133,9 @@ internal object DeepNative {
     }
 
     external fun heif(data: ByteArray, maxSize: Int): DeepPhoto?
+
+    /** What [previewsOf] reads, or null if LibRaw does not know the file. */
+    external fun previews(file: Int): LongArray?
 
     /** [look] is the camera's own picture, whose brightness and colours the RAW file takes on. */
     external fun raw(file: Int, maxSize: Int, distortion: IntArray, red: IntArray, blue: IntArray, look: Bitmap?): DeepPhoto?

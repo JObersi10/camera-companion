@@ -62,6 +62,28 @@
 
 The photo editor and the video player work without a camera, with everything that is on the phone. Sony's HIF and ARW files open with all of their shades.
 
+### RAW files of other makers
+
+They can be opened, edited and exported, and copied from a camera at a USB cable. [LibRaw](https://www.libraw.org) develops them, and
+[its list](https://www.libraw.org/supported-cameras) says which cameras it knows. **Only Sony's ARW has been tried with a photo of a real camera.** Others were
+tested with drawn DNG files and made-up CR3 details.
+
+| Maker | Files |
+|---|---|
+| Canon | CR3, CR2, CRW |
+| Nikon | NEF, NRW. Not those with *High Efficiency* compression, which only show the camera's JPEG |
+| Fujifilm | RAF |
+| Panasonic, Leica | RW2, RWL |
+| Olympus, OM System | ORF, ORI |
+| Pentax, Samsung, Hasselblad, Phase One, Minolta, Epson, Mamiya, Leaf | PEF, SRW, 3FR, FFF, IIQ, MRW, ERF, MEF, MOS |
+| Phones, drones and others | DNG. Not those with lossy or JPEG XL compression, which only show the JPEG inside |
+| GoPro | GPR only shows the JPEG inside |
+
+- Faults of the lens are only corrected for Sony.
+- Photos of more than 64 megapixels are developed at half their width, because phones do not give an app more memory. Their JPEG is shown in full size.
+- A kind of RAW that the phone does not know, often CR3, is saved in *Documents/Camera Companion* instead of the gallery.
+- Not possible yet: Sigma's X3F, TIFF and JPEG XL.
+
 **Not possible at the moment:** following with the camera's own subject detection. The camera does not send where its subject is while recording.
 
 ## Gimbals

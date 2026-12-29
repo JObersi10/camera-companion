@@ -14,8 +14,10 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import android.util.Log
+import android.webkit.MimeTypeMap
 import app.jobersi10.cameracompanion.core.CameraFile
 import app.jobersi10.cameracompanion.core.MediaKind
+import app.jobersi10.cameracompanion.core.isRawName
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -40,6 +42,15 @@ data class SavedPhoto(val uri: Uri, val name: String, val mimeType: String, val 
 
 private val String.isHeif get() = endsWith(".HIF", ignoreCase = true) || endsWith(".HEIF", ignoreCase = true)
 
+/** What Android calls such a file, or null if it does not know the kind and would lose sight of the photo. */
+internal fun galleryType(file: CameraFile): String? {
+    val ending = file.name.substringAfterLast('.', "").lowercase()
+    if (file.kind != MediaKind.Raw || ending == "arw") return file.kind.mimeType
+    return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending)?.takeIf { it.startsWith("image/") }
+}
+
+private const val OTHER_RAW = "image/x-dcraw"
+
 /** Imported photos live in the phone's shared storage, so they stay if the app is removed. */
 class PhotoStore(private val context: Context, private val verifies: suspend () -> Boolean = { false }) {
     private val resolver = context.contentResolver
@@ -50,9 +61,9 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
             val collection = when (file.kind) {
                 MediaKind.Video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                 MediaKind.Heif -> HIDDEN.also { hideFolder() }
-                else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                else -> if (galleryType(file) != null) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else HIDDEN.also { hideFolder() }
             }
-            create(collection, file.name, file.kind.mimeType, file.size, download)
+            create(collection, file.name, galleryType(file) ?: OTHER_RAW, file.size, download)
         }
 
     /** Puts a finished copy next to the imported photos. */
@@ -223,7 +234,11 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
                     uri = ContentUris.withAppendedId(collection, cursor.getLong(0)),
                     name = name,
                     // Android does not keep the type of files in hidden folders.
-                    mimeType = if (name.isHeif) MediaKind.Heif.mimeType else cursor.getString(2).orEmpty(),
+                    mimeType = when {
+                        name.isHeif -> MediaKind.Heif.mimeType
+                        collection == HIDDEN && isRawName(name) -> OTHER_RAW
+                        else -> cursor.getString(2).orEmpty()
+                    },
                     size = cursor.getLong(3),
                     addedAtSeconds = cursor.getLong(4),
                     takenAtMillis = cursor.getLong(5).takeIf { it > 0 },

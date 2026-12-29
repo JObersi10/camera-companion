@@ -63,6 +63,10 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
   camera then switches its Wi-Fi off. `CameraNetwork` waits for its own connection, which is the one without `NET_CAPABILITY_INTERNET`.
 - A camera's Wi-Fi has no internet. Anything that needs it has to wait or use mobile data.
 - Sony cameras refuse settings that do not fit the current mode. Offer only what the camera lists.
+- Sony's RAW files are opened by `ArwPreviews`. For all others, LibRaw says where the JPEGs lie (`RawFile.kt`). A CR2 looks like an ARW at first, but only its tiny
+  thumbnail stands where Sony puts its previews.
+- Android renames a file or loses sight of it when its type does not fit its ending. `galleryType` asks first whether the phone knows a kind of RAW.
+- A test camera that sends nothing is asked again after pauses of real time, which takes longer than tests wait.
 - Android cannot show Sony's HIF files, so they are kept out of the gallery and decoded by `media`.
 - Try hands, selecting by a tap and photo details in a release build on a phone. Three times something was broken there only, by R8.
 - A camera's live view arrives 0.7 to 1.1 seconds late. `DelayedAxis` learns how late from the background (`BackgroundShift`).

@@ -8,6 +8,8 @@ import android.graphics.Matrix
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayInputStream
 import java.io.EOFException
 import java.io.FileInputStream
 import java.io.IOException
@@ -15,7 +17,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import kotlin.math.sqrt
 
-/** Opens JPEG, PNG, WebP, HEIF, Sony HIF and Sony ARW. ARW shows the JPEG the camera stored in it. */
+/** Opens JPEG, PNG, WebP, HEIF, HIF and RAW. A RAW file shows the JPEG that the camera stored in it, and is only developed if that is too small. */
 object PhotoDecoder {
     const val FULL_SIZE = 16384
 
@@ -26,7 +28,7 @@ object PhotoDecoder {
     suspend fun decode(context: Context, uri: Uri, maxSize: Int, forFile: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         guarded(forFile) {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                FileInputStream(descriptor.fileDescriptor).channel.use { decode(it, maxSize) }
+                FileInputStream(descriptor.fileDescriptor).channel.use { decode(descriptor.fd, it, maxSize) }
             }
         }
     }
@@ -46,24 +48,42 @@ object PhotoDecoder {
         null
     }
 
-    private fun decode(channel: FileChannel, maxSize: Int): Bitmap? {
+    private fun decode(descriptor: Int, channel: FileChannel, maxSize: Int): Bitmap? {
         val size = channel.size()
-        val previews = findArwPreviews(size) { offset, length -> channel.readRange(offset, length) }
-        if (previews != null && previews.jpegs.isNotEmpty()) return decodeArw(channel, previews, maxSize)
+        openRaw(descriptor, channel)?.let { raw ->
+            val preview = decodePreview(channel, raw, maxSize)
+            if (preview != null && maxOf(preview.width, preview.height) >= minOf(maxSize, SMALLEST_PREVIEW)) return preview
+            val photo = DeepDecoder.develop(descriptor, channel, raw, maxSize) ?: return preview
+            return try { photo.toBitmap() } finally { photo.release() }
+        }
         if (size > MAX_FILE_BYTES) return null
         return decodeEncoded(channel.readRange(0, size.toInt()), maxSize)
     }
 
-    internal fun decodeArw(channel: FileChannel, previews: ArwPreviews, maxSize: Int): Bitmap? {
-        var data = ByteArray(0)
-        for (jpeg in previews.jpegs) {
-            data = channel.readRange(jpeg.offset, jpeg.length)
+    /** The smallest JPEG of a RAW file that is large enough, or the largest there is. Null if it has none that can be read. */
+    internal fun decodePreview(channel: FileChannel, raw: RawFile, maxSize: Int): Bitmap? {
+        var best: ByteArray? = null
+        var bestSize = 0
+        for (jpeg in raw.previews.jpegs) {
+            val data = channel.readRange(jpeg.offset, jpeg.length)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-            if (maxOf(bounds.outWidth, bounds.outHeight) >= maxSize) break
+            val size = maxOf(bounds.outWidth, bounds.outHeight)
+            if (size > bestSize) {
+                best = data
+                bestSize = size
+            }
+            if (size >= maxSize) break
         }
-        return decodePlatform(data, maxSize).oriented(previews.orientation)
+        val data = best ?: return null
+        val picture = decodePlatform(data, maxSize)
+        val orientation = raw.previews.orientation
+        return if (raw.isSony || needsTurn(picture.width, picture.height, orientation) && !saysOrientation(data)) picture.oriented(orientation) else picture
     }
+
+    /** Some makers note the rotation in the JPEG too, and Android has followed it already. */
+    private fun saysOrientation(jpeg: ByteArray): Boolean =
+        ExifInterface(ByteArrayInputStream(jpeg)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) > ExifInterface.ORIENTATION_NORMAL
 
     private fun decodeEncoded(data: ByteArray, maxSize: Int): Bitmap? {
         val isHeif = data.size > 12 && String(data, 4, 4, Charsets.US_ASCII) == "ftyp"
@@ -96,9 +116,14 @@ object PhotoDecoder {
         return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
     }
 
+    /** Smaller ones are only meant for the lists on a camera. */
+    private const val SMALLEST_PREVIEW = 1000
     private const val MAX_FILE_BYTES = 256L * 1024 * 1024
     private const val MAX_DRAWABLE_BYTES = 100 * 1024 * 1024
 }
+
+/** Sensors are wider than high, so a picture that is higher than wide was turned on its side already. */
+internal fun needsTurn(width: Int, height: Int, orientation: Int): Boolean = if (orientation == 6 || orientation == 8) width >= height else true
 
 /** Reads exactly this part of the file. */
 internal fun FileChannel.readRange(offset: Long, length: Int): ByteArray {

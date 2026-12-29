@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.jobersi10.cameracompanion.R
+import app.jobersi10.cameracompanion.core.isRawName
 import app.jobersi10.cameracompanion.media.FactGroup
 import app.jobersi10.cameracompanion.media.PhotoDetails
 import app.jobersi10.cameracompanion.media.readAllFacts
@@ -55,7 +56,7 @@ fun FactsSheet(uri: Uri, title: String?, extra: List<FactGroup> = emptyList(), o
                         Text(title ?: stringResource(R.string.details), style = MaterialTheme.typography.titleLarge)
                         details?.let { listOfNotNull(it.exposure, it.camera, it.lens, it.takenAt) }.orEmpty()
                             .forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                        if (title?.endsWith(".ARW", ignoreCase = true) == true) {
+                        if (title != null && isRawName(title)) {
                             Text(stringResource(R.string.photo_raw_note), style = MaterialTheme.typography.bodySmall)
                         }
                         TextField(

@@ -138,6 +138,8 @@ class PtpUsbConnectionTest {
         val shots = shotsOf(listOf(file(1, "A.ARW") to 10_000L, file(3, "B.MP4") to 50_000L, file(2, "A.JPG") to 10_000L, file(9, "A.JPG") to 99_000_000L))
         assertEquals(listOf(listOf("A.JPG"), listOf("B.MP4"), listOf("A.JPG", "A.ARW")), shots.map { shot -> shot.files.map { it.name } })
         assertEquals(MediaKind.Heif, kindOf("X.hif"))
+        listOf("IMG_1.CR3", "a.b.nef", "DSCF1.RAF", "P1.dng").forEach { assertEquals(it, MediaKind.Raw, kindOf(it)) }
         assertNull(kindOf("INDEX.BDM"))
+        assertNull(kindOf("CR3"))
     }
 }

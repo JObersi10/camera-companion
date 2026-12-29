@@ -10,6 +10,13 @@ enum class MediaKind(val mimeType: String) {
     Video("video/mp4"),
 }
 
+/** Whether a file is called like the RAW files of any camera maker. What is inside is only known once it is opened. */
+fun isRawName(name: String): Boolean = name.substringAfterLast('.', "").uppercase() in RAW_ENDINGS
+
+private val RAW_ENDINGS = setOf(
+    "ARW", "SR2", "SRF", "CR3", "CR2", "CRW", "NEF", "NRW", "RAF", "RW2", "RWL", "ORF", "ORI", "PEF", "DNG", "SRW", "3FR", "FFF", "IIQ", "ERF", "MEF", "MOS", "MRW", "GPR",
+)
+
 /** [clip] is only known for videos of cameras that write a timecode. */
 data class CameraFile(val id: Long, val name: String, val kind: MediaKind, val size: Long, val clip: ClipDetails? = null)
 

@@ -335,6 +335,25 @@ Java_app_jobersi10_cameracompanion_media_DeepNative_heif(JNIEnv* env, jobject, j
     }
 }
 
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_app_jobersi10_cameracompanion_media_DeepNative_previews(JNIEnv* env, jobject, jint descriptor) {
+    try {
+        const MappedFile file(descriptor);
+        RawPreviews previews;
+        if (file.data == nullptr || !findPreviews(file.data, file.size, previews)) return nullptr;
+        std::vector<jlong> numbers{previews.turn};
+        for (const auto& jpeg : previews.jpegs) numbers.insert(numbers.end(), {jpeg.offset, jpeg.length});
+        jlongArray result = env->NewLongArray(static_cast<jsize>(numbers.size()));
+        if (result != nullptr) env->SetLongArrayRegion(result, 0, static_cast<jsize>(numbers.size()), numbers.data());
+        return result;
+    } catch (const std::bad_alloc&) {
+        outOfMemory(env);
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+
 extern "C" JNIEXPORT jobject JNICALL
 Java_app_jobersi10_cameracompanion_media_DeepNative_raw(
         JNIEnv* env, jobject, jint descriptor, jint maxSize, jintArray distortion, jintArray red, jintArray blue, jobject look) {
@@ -343,7 +362,7 @@ Java_app_jobersi10_cameracompanion_media_DeepNative_raw(
         {
             const MappedFile file(descriptor);
             // A photo of 26 megapixels is still 3100 pixels long at half its size.
-            if (file.data == nullptr || !developRaw(file.data, file.size, maxSize <= 2000, picture)) return nullptr;
+            if (file.data == nullptr || !developRaw(file.data, file.size, maxSize <= 2000, look == nullptr, picture)) return nullptr;
         }
         correctLens(picture, {toVector(env, distortion), toVector(env, red), toVector(env, blue)});
         shrink(picture, maxSize);

@@ -1462,6 +1462,8 @@ class ScreensTest {
     @Test
     fun `importing over the slow band anyway is asked only once`() {
         client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true, isSlowWifi = true))
+        // Else it sends nothing, and is asked again after a pause of real time.
+        client.halfWay = CompletableDeferred(Unit)
         val repository = show()
         val import = ImportViewModel(repository)
         val file = CameraFile(1, "A.JPG", MediaKind.Jpeg, 10)

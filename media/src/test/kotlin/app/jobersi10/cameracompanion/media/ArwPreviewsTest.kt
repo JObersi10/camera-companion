@@ -42,4 +42,18 @@ class ArwPreviewsTest {
         assertNull(find(ByteArray(100)))
         assertNull(find(ByteArray(3)))
     }
+
+    @Test
+    fun `only what a Sony camera wrote counts as its own`() {
+        fun file(make: String, isDng: Boolean) = ByteBuffer.allocate(200).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("II".toByteArray()).putShort(42).putInt(8).putShort(2)
+            putShort(0x010f).putShort(2).putInt(make.length + 1).putInt(100)
+            putShort(if (isDng) 0xc612.toShort() else 0x0100).putShort(4).putInt(1).putInt(1)
+            position(100)
+            put(make.toByteArray())
+        }.array()
+        assertEquals(true, find(file("SONY", isDng = false))!!.isSony)
+        assertEquals(false, find(file("SONY", isDng = true))!!.isSony)
+        assertEquals(false, find(file("Canon", isDng = false))!!.isSony)
+    }
 }

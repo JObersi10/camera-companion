@@ -57,6 +57,9 @@ float between(const std::vector<int>& values, float place) {
 
 constexpr int kSteps = 2048;
 
+/** Above this, a whole photo needs more memory than phones give to an app. */
+constexpr int64_t kMostPixels = 64'000'000;
+
 }  // namespace
 
 void inParallel(int count, const std::function<void(int, int)>& work) {
@@ -69,29 +72,50 @@ void inParallel(int count, const std::function<void(int, int)>& work) {
     for (auto& thread : threads) thread.join();
 }
 
-bool developRaw(const void* file, size_t size, bool half, DeepPicture& result) {
+bool findPreviews(const void* file, size_t size, RawPreviews& result) {
+    auto raw = std::make_unique<LibRaw>();
+    if (raw->open_buffer(file, size) != LIBRAW_SUCCESS) return false;
+    result.turn = raw->imgdata.sizes.flip;
+    const auto* bytes = static_cast<const uint8_t*>(file);
+    const auto& list = raw->imgdata.thumbs_list;
+    for (int i = 0; i < std::min(list.thumbcount, LIBRAW_THUMBNAIL_MAXCOUNT); ++i) {
+        const auto& item = list.thumblist[i];
+        const int64_t offset = item.toffset, length = item.tlength;
+        if (offset <= 0 || length < 4 || offset > int64_t(size) - length) continue;
+        // Some are not packed at all, or as HEVC. Every JPEG begins like this.
+        if (bytes[offset] == 0xff && bytes[offset + 1] == 0xd8) result.jpegs.push_back({offset, length});
+    }
+    return true;
+}
+
+bool developRaw(const void* file, size_t size, bool half, bool brighten, DeepPicture& result) {
     auto raw = std::make_unique<LibRaw>();
     auto& options = raw->imgdata.params;
     options.output_bps = 16;
     options.output_color = 1;
     options.gamm[0] = 1 / 2.4;
     options.gamm[1] = 12.92;
-    options.no_auto_bright = 1;
+    options.no_auto_bright = brighten ? 0 : 1;
     options.use_camera_wb = 1;
     options.half_size = half ? 1 : 0;
     // Blends blown highlights, so that they turn white instead of pink.
     options.highlight = 2;
     options.user_qual = 3;
-    if (raw->open_buffer(file, size) != LIBRAW_SUCCESS || raw->unpack() != LIBRAW_SUCCESS) return false;
+    if (raw->open_buffer(file, size) != LIBRAW_SUCCESS) return false;
+    if (int64_t(raw->imgdata.sizes.width) * raw->imgdata.sizes.height > kMostPixels) options.half_size = 1;
+    if (raw->unpack() != LIBRAW_SUCCESS) return false;
     if (raw->imgdata.other.iso_speed >= 1600) options.fbdd_noiserd = 1;
     if (raw->dcraw_process() != LIBRAW_SUCCESS) return false;
     int width = 0, height = 0, colors = 0, bits = 0;
     raw->get_mem_image_format(&width, &height, &colors, &bits);
-    if (colors != 3 || bits != 16 || width <= 0 || height <= 0) return false;
+    if ((colors != 3 && colors != 1) || bits != 16 || width <= 0 || height <= 0) return false;
     result.width = width;
     result.height = height;
     result.rgb.resize(size_t(width) * height * 3);
-    return raw->copy_mem_image(result.rgb.data(), width * 6, 0) == LIBRAW_SUCCESS;
+    if (raw->copy_mem_image(result.rgb.data(), width * 2 * colors, 0) != LIBRAW_SUCCESS) return false;
+    // Cameras that only see black and white. From the end, so that nothing is overwritten before it was read.
+    if (colors == 1) for (size_t i = size_t(width) * height; i-- > 0;) std::fill_n(&result.rgb[i * 3], 3, uint16_t(result.rgb[i]));
+    return true;
 }
 
 void shrink(DeepPicture& picture, int maxSize) {

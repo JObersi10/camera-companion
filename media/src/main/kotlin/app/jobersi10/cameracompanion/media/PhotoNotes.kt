@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.text.Normalizer
 import java.time.LocalDateTime
@@ -32,7 +31,7 @@ data class PhotoNotes(val title: String = "", val author: String = "", val copyr
 suspend fun readPhotoNotes(context: Context, uri: Uri): PhotoNotes = withContext(Dispatchers.IO) {
     try {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-            val exif = ExifInterface(FileInputStream(descriptor.fileDescriptor))
+            val exif = openExif(descriptor)
             fun text(tag: String) = exif.getAttribute(tag)?.trim { it.isWhitespace() || it == '\u0000' }.orEmpty()
             // The old fields only know plain English letters, so the newer ones come first.
             val newer = exif.getAttributeBytes(ExifInterface.TAG_XMP)?.decodeToString().orEmpty()

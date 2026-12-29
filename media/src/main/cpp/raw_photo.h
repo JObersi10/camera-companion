@@ -21,8 +21,22 @@ struct Reference {
 /** Calls [work] with parts of 0 until [count], on several processor cores at once. */
 void inParallel(int count, const std::function<void(int from, int until)>& work);
 
-/** Develops a RAW file with the camera's white balance. With [half], it takes a quarter of the time and size. */
-bool developRaw(const void* file, size_t size, bool half, DeepPicture& result);
+/** Where the JPEGs lie that the camera put into its RAW file. */
+struct RawPreviews {
+    /** 0 is upright, 3 upside down, 5 a quarter turn anticlockwise and 6 clockwise. */
+    int turn = 0;
+    struct Jpeg { int64_t offset, length; };
+    std::vector<Jpeg> jpegs;
+};
+
+/** False if the file is no RAW file, or one that LibRaw does not know. */
+bool findPreviews(const void* file, size_t size, RawPreviews& result);
+
+/**
+ * Develops a RAW file with the camera's white balance. With [half], it takes a quarter of the time and size. [brighten]
+ * is for files without a picture of the camera to compare with.
+ */
+bool developRaw(const void* file, size_t size, bool half, bool brighten, DeepPicture& result);
 
 /**
  * What the camera noted about the faults of the lens, at evenly spaced distances from the middle. An empty

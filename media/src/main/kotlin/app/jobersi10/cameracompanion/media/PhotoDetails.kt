@@ -2,7 +2,9 @@ package app.jobersi10.cameracompanion.media
 
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -15,6 +17,19 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** What is known about how a photo was taken, also for CR3 files. */
+internal fun openExif(file: ParcelFileDescriptor): ExifInterface {
+    val stream = FileInputStream(file.fileDescriptor)
+    val exif = try {
+        val channel = stream.channel
+        findCr3Exif(channel.size()) { offset, length -> channel.readRange(offset, length) }
+    } catch (_: IOException) {
+        // Not every app hands over a file that can be read at any place.
+        null
+    } ?: return ExifInterface(stream)
+    return ExifInterface(ByteArrayInputStream("Exif\u0000\u0000".toByteArray() + exif), ExifInterface.STREAM_TYPE_EXIF_DATA_ONLY)
+}
+
 data class PhotoDetails(
     val camera: String?,
     val lens: String?,
@@ -25,7 +40,7 @@ data class PhotoDetails(
 suspend fun readPhotoDetails(context: Context, uri: Uri): PhotoDetails? = withContext(Dispatchers.IO) {
     try {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-            val exif = ExifInterface(FileInputStream(descriptor.fileDescriptor))
+            val exif = openExif(descriptor)
             PhotoDetails(
                 camera = exif.text(ExifInterface.TAG_MODEL),
                 lens = exif.text(ExifInterface.TAG_LENS_MODEL),
@@ -44,7 +59,7 @@ suspend fun readPhotoDetails(context: Context, uri: Uri): PhotoDetails? = withCo
 suspend fun readTakenMillis(context: Context, uri: Uri): Long? = withContext(Dispatchers.IO) {
     try {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-            ExifInterface(FileInputStream(descriptor.fileDescriptor)).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+            openExif(descriptor).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
         }?.let { LocalDateTime.parse(it.trim(), EXIF_TIME).toInstant(ZoneOffset.UTC).toEpochMilli() }
     } catch (_: IOException) {
         null
@@ -60,7 +75,7 @@ private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Local
 /** Copies how and when a photo was taken into a new JPEG or PNG, and where if [withPlace]. */
 fun copyPhotoDetails(context: Context, from: Uri, to: File, withPlace: Boolean = true) {
     context.contentResolver.openFileDescriptor(from, "r")?.use { descriptor ->
-        val source = ExifInterface(FileInputStream(descriptor.fileDescriptor))
+        val source = openExif(descriptor)
         val target = ExifInterface(to)
         COPIED_TAGS.filter { withPlace || !it.startsWith("GPS") }.forEach { tag -> source.getAttribute(tag)?.let { target.setAttribute(tag, it) } }
         target.saveAttributes()
