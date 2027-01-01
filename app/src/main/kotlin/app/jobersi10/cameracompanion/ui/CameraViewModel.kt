@@ -175,6 +175,8 @@ data class TrackingState(
     val source: TrackingSource = TrackingSource.Phone,
     val turn: Turn = Turn(0),
     val subject: FocusBox? = null,
+    /** The subject may be anywhere in the picture, so [framing] does not matter. */
+    val isFree: Boolean = false,
     /** The subject is still watched and focused on, but the gimbal stands still. */
     val isPaused: Boolean = false,
     /** The gimbal goes where a hand goes, instead of following somebody. */
@@ -1209,6 +1211,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** Whether everybody stays where they are in the picture when following starts, instead of going to the chosen place. Only if the user wants it. */
     val keepsStartPlace = repository.preferences.keepsStartPlace.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setFollowingFree(isOn: Boolean) {
+        mutableTracking.update { it.copy(isFree = isOn) }
+        viewModelScope.launch { repository.preferences.setFollowingFree(isOn) }
+    }
+
     fun setKeepsStartPlace(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setKeepsStartPlace(isOn) }
     }
@@ -1223,6 +1230,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** Call it with every picture. The picture is late, so a place only counts once everything stood still for a while. */
     private fun compose(now: Long) {
+        if (mutableTracking.value.isFree) composingSince = 0L
         val since = composingSince
         if (since == 0L || now - since < COMPOSE_LEAST_MILLIS) return
         val (place, isSure) = synchronized(tracker) { tracker.aimedAt.takeIf { tracker.subject != null } to (tracker.headHeight > 0f && tracker.isSettled(now)) }
@@ -1544,7 +1552,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val seen = inPicture?.let(state.turn::toShown)
         val (speed, subject) = synchronized(tracker) {
             // A hand steers from the middle, wherever the subject belongs.
-            tracker.framing = if (state.followsHand) Framing() else state.framing
+            tracker.framing = if (state.followsHand) Framing() else if (state.isFree) FREE_MIDDLE else state.framing
+            tracker.isFree = state.isFree
             // A hand that is gone is not searched. The gimbal stays where it was left.
             tracker.isPaused = state.isPaused || state.followsHand && seen == null || composingSince != 0L || !state.followsHand && now - palmMillis < PALM_WAIT_MILLIS
             tracker.isSteered = state.followsHand
@@ -1578,7 +1587,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}${visualTracker.refusal?.let { " refused: $it" }.orEmpty()}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people in $peopleMillis ms, $closeUpsSeen close up,${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}${visualTracker.refusal?.let { " refused: $it" }.orEmpty()}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people, ${foundPeople?.bodies?.count { it.hasFace }} with a face, in $peopleMillis ms, $closeUpsSeen close up,${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
             zoomedSinceLog = 1f
             lastFollowLogMillis = now
             followedFrames = 0
@@ -1635,7 +1644,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             val bodies = if (isClose) bodiesCloseUp(upright, shown)?.ifEmpty { findBodies(upright) } else findBodies(upright)?.ifEmpty { bodiesCloseUp(upright, shown) }
                 ?.let { found -> withExactEyes(found, upright) }
             peopleMillis = SystemClock.elapsedRealtime() - now
-            if (bodies != null) foundPeople = FoundPeople(now, bodies.map { Body(it.head.inPicture(turn), it.chest.inPicture(turn)) }, subject, roomX, roomY)
+            if (bodies != null) foundPeople = FoundPeople(now, bodies.map { Body(it.head.inPicture(turn), it.chest.inPicture(turn), it.hasFace) }, subject, roomX, roomY)
             // Phones that cannot find people may still find faces.
             val faces = bodies?.map { it.head } ?: followedFaces.find(upright)
             if (faces.isNotEmpty()) foundFaces = now to faces
@@ -1649,7 +1658,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         return bodies.map { body ->
             val exact = faces.minByOrNull { hypot(it.head.centerX - body.head.centerX, it.head.centerY - body.head.centerY) }
                 ?.takeIf { abs(it.head.centerX - body.head.centerX) < body.head.width * 0.8f && abs(it.head.centerY - body.head.centerY) < body.head.height * 0.8f && it.head.height / body.head.height in 0.5f..2f }
-            if (exact == null) body else Body(body.head.copy(centerX = exact.head.centerX, centerY = exact.head.eyes + body.head.height * 0.125f), body.chest)
+            if (exact == null) Body(body.head, body.chest, hasFace = false) else Body(body.head.copy(centerX = exact.head.centerX, centerY = exact.head.eyes + body.head.height * 0.125f), body.chest)
         }
     }
 
@@ -1696,7 +1705,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private fun freshBodies(): List<Body>? {
         val found = foundPeople?.takeIf { SystemClock.elapsedRealtime() - it.millis < PEOPLE_FRESH_MILLIS } ?: return null
         fun FocusBox.moved() = copy(centerX = centerX + backgroundShift.x - found.roomX, centerY = centerY + backgroundShift.y - found.roomY)
-        return found.bodies.map { Body(it.head.moved(), it.chest.moved()) }
+        return found.bodies.map { Body(it.head.moved(), it.chest.moved(), it.hasFace) }
     }
 
     private fun Bitmap.upright(turn: Turn) = if (turn.quarters == 0) this
@@ -1777,7 +1786,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val faces = boxes.filter { it.kind == BoxKind.Face }
         val room = Framing(backgroundShift.x, backgroundShift.y)
         val bodies = freshBodies()
-        val people = bodies?.let { found -> People(found.map { it.head }, foundPeople !== usedPeople) }
+        val people = bodies?.let { found -> People(found.map { it.head }, foundPeople !== usedPeople, found.filter { it.hasFace }.mapTo(HashSet()) { it.head }) }
         usedPeople = foundPeople
         if (choice == null) return visualTracker.update(small, faces, room, people).also {
             visualTracker.note?.let { Log.i("Follow", it) }
@@ -1908,7 +1917,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch {
             val speed = repository.preferences.trackingSpeed.first()
             val framing = repository.preferences.framing.first()
-            mutableTracking.update { it.copy(speed = speed, framing = framing) }
+            val isFree = repository.preferences.isFollowingFree.first()
+            mutableTracking.update { it.copy(speed = speed, framing = framing, isFree = isFree) }
         }
         viewModelScope.launch { repository.overlay.load() }
         // The autofocus moved the lens without counting.
@@ -1997,6 +2007,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private var wasFollowing = false
     private companion object {
+        /** The eyes belong a little above the middle. */
+        val FREE_MIDDLE = Framing(0.5f, 0.45f)
+
         /** For buttons that are either pressed or not. */
         const val KEY_SPEED = 0.35f
         const val MOST_FOCUS_TO_DO = 12

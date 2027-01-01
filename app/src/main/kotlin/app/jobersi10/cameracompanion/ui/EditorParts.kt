@@ -83,6 +83,8 @@ import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -114,6 +116,13 @@ class PartTools {
     var isLooking by mutableStateOf(false)
         private set
     private var searched: Bitmap? = null
+
+    /** Whether the app has looked and found no subject. */
+    var hasNoSubject by mutableStateOf(false)
+        private set
+
+    /** Quick taps are answered one after the other, so that each builds on the one before. */
+    private val tapping = Mutex()
 
     /** The next tap says what should be white or grey. */
     var picksWhite by mutableStateOf(false)
@@ -173,6 +182,7 @@ class PartTools {
                 found[AutoPart.Subject] = it
                 found[AutoPart.Background] = it
             }
+            hasNoSubject = found[AutoPart.Subject] == null
             finder.sky(photo)?.let { found[AutoPart.Sky] = it }
         } finally {
             isLooking = false
@@ -203,7 +213,10 @@ class PartTools {
     }
 
     /** [point] is a place on the screen. */
-    suspend fun tap(context: Context, point: Offset, state: EditorState, zoom: ZoomState, photo: Bitmap, finder: PartFinder) {
+    suspend fun tap(context: Context, point: Offset, state: EditorState, zoom: ZoomState, photo: Bitmap, finder: PartFinder) =
+        tapping.withLock { answer(context, point, state, zoom, photo, finder) }
+
+    private suspend fun answer(context: Context, point: Offset, state: EditorState, zoom: ZoomState, photo: Bitmap, finder: PartFinder) {
         val place = zoom.placeInPhoto(point) ?: return
         val (x, y) = PlaceMap(state.edits, photo.width, photo.height).toOriginal(place.x, place.y).let { it.first.coerceIn(0f, 1f) to it.second.coerceIn(0f, 1f) }
         val color = averageAround(photo, (x * photo.width).toInt(), (y * photo.height).toInt())
@@ -216,25 +229,39 @@ class PartTools {
             PartTool.None -> {
                 // Something that is selected already is picked up again instead of being selected twice.
                 val known = state.edits.locals.lastOrNull { it.id != state.selected && it.shape is MaskShape.Found && !it.isInverted && it.strength(x, y, red.toFloat(), green.toFloat(), blue.toFloat()) > 0.5f }
+                val open = state.local?.takeIf { it.shape is MaskShape.Found }
                 if (known != null) state.selected = known.id
-                else {
+                else if (open != null) {
+                    // More taps add more things. Only the button for removing takes something away.
+                    asked = point
+                    val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
+                    change(state, open, grid, isAdded = true)
+                } else {
                     asked = point
                     val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
                     state.addLocal(R.string.part_thing, LocalEdit(newId(), MaskShape.Found(FoundKind.Object, grid)))
                 }
             }
             PartTool.Add, PartTool.Remove -> {
-                val shape = state.local?.shape as? MaskShape.Found ?: return
+                if (state.local?.shape !is MaskShape.Found) return
                 asked = point
                 val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
-                // On the background, adding something means taking it out of the subject.
-                val isJoined = (tool == PartTool.Add) != (state.local?.isInverted == true)
-                state.changeLocal(R.string.part_changed) { it.copy(shape = MaskShape.Found(shape.kind, if (isJoined) shape.grid.joined(grid) else shape.grid.without(grid))) }
+                state.local?.let { change(state, it, grid, isAdded = tool == PartTool.Add) }
                 return
             }
         }
         use(PartTool.None)
         flash()
+    }
+
+    private fun change(state: EditorState, part: LocalEdit, grid: MaskGrid, isAdded: Boolean) {
+        val shape = part.shape as? MaskShape.Found ?: return
+        // On the background, adding something means taking it out of the subject.
+        val changed = if (isAdded != part.isInverted) shape.grid.joined(grid) else shape.grid.without(grid)
+        if (!part.isInverted && changed.coverage < NOTHING_LEFT) {
+            state.change(R.string.part_delete, state.edits.copy(locals = state.edits.locals.filterNot { it.id == part.id }))
+            state.selected = null
+        } else state.changeLocal(R.string.part_changed) { it.copy(shape = MaskShape.Found(shape.kind, changed)) }
     }
 
     fun dragHandler(state: EditorState, zoom: ZoomState, photo: Bitmap): DragHandler? {
@@ -293,6 +320,7 @@ class PartTools {
 
     companion object {
         const val MIDDLE = 99
+        private const val NOTHING_LEFT = 0.0003f
     }
 }
 
@@ -436,7 +464,7 @@ fun PartsPage(photo: Bitmap, state: EditorState, tools: PartTools, finder: PartF
         PartTool.PickColor -> R.string.part_color_hint
         PartTool.PickPoint -> R.string.part_point_hint
         PartTool.Add -> R.string.part_brush_hint
-        else -> R.string.part_hint
+        else -> if (tools.hasNoSubject && state.edits.locals.isEmpty()) R.string.part_subject_none else R.string.part_hint
     }
     Text(stringResource(hint), Modifier.fillMaxWidth().padding(bottom = 10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
@@ -539,6 +567,9 @@ private fun PartControls(local: LocalEdit, state: EditorState, tools: PartTools)
         )
         else -> emptyList()
     }
+    if (shape is MaskShape.Found && tools.tool == PartTool.None) Text(
+        stringResource(R.string.part_tap_more), Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
+    )
     // While painting, only the size of the brush matters.
     if (tools.tool == PartTool.Add || tools.tool == PartTool.Remove) {
         Text(stringResource(if (shape is MaskShape.Found) R.string.part_tap_or_paint else R.string.part_paint_only), Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)

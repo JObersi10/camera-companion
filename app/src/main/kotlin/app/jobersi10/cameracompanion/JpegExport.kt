@@ -26,6 +26,10 @@ suspend fun saveEditedCopy(context: Context, photo: Uri, name: String?, edits: P
 suspend fun saveJpegCopy(context: Context, photo: Uri, name: String?): Boolean =
     saveCopy(context, photo, baseName(name), PhotoEdits()) != null
 
+/** For galleries that cannot show HIF and RAW. */
+suspend fun saveGalleryCopy(context: Context, photo: Uri, name: String): Boolean =
+    saveCopy(context, photo, baseName(name), PhotoEdits(), automatically = true) != null
+
 /** Other editors cannot open HIF and RAW, and can only save next to photos that are in the phone's gallery. */
 suspend fun saveJpegForEditing(context: Context, photo: Uri, name: String?): Uri? {
     val copyName = baseName(name) + "-edit"
@@ -64,10 +68,10 @@ private suspend fun copyTo(context: Context, target: Uri, open: () -> InputStrea
 
 private fun baseName(name: String?) = name?.substringBeforeLast('.') ?: "photo"
 
-private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits, options: ExportOptions = ExportOptions()): Uri? {
+private suspend fun saveCopy(context: Context, photo: Uri, name: String, edits: PhotoEdits, options: ExportOptions = ExportOptions(), automatically: Boolean = false): Uri? {
     val copy = writeCopy(context, photo, name, edits, options) ?: return null
     return try {
-        PhotoStore(context).add(copy, options.format.mimeType)
+        PhotoStore(context).add(copy, options.format.mimeType, automatically)
     } catch (error: IOException) {
         Log.w(TAG, "Copy not saved", error)
         null

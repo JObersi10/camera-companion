@@ -12,7 +12,7 @@ key of real releases: going from a test build to a real release, or to one you b
 
 1. Look at "Still open" in the [roadmap](../ROADMAP.md).
 2. Set `versionName` in `app/build.gradle.kts`, and raise `versionCode`.
-3. Give the version a heading in `RELEASE_NOTES.md` and `CHANGELOG.md`, with the day instead of “not released yet”, and merge everything.
+3. Give the version a heading in `RELEASE_NOTES.md` and `CHANGELOG.md`, with the month, and merge everything.
 4. Tag it on `main` and push the tag:
 
    ```bash

@@ -3,8 +3,11 @@ package app.jobersi10.cameracompanion.core
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Somebody in a picture, seen from any side. [head] lies like a face does, and [chest] holds the head and the shoulders. */
-class Body(val head: FocusBox, val chest: FocusBox) {
+/**
+ * Somebody in a picture, seen from any side. [head] lies like a face does, and [chest] holds the head and the shoulders. Without a
+ * [hasFace], it may be somebody from behind, but also things on a table that look a little like a person.
+ */
+class Body(val head: FocusBox, val chest: FocusBox, val hasFace: Boolean = true) {
     /** Whether this place is on them, down to the hips. */
     fun isAt(x: Float, y: Float) = abs(x - chest.centerX) < chest.width * 0.6f && y - chest.centerY in -chest.height * 0.6f..chest.height * 1.5f
 
@@ -33,5 +36,9 @@ class Body(val head: FocusBox, val chest: FocusBox) {
     }
 }
 
-/** The [heads] of everybody in the picture. [isNew] is false when they were already used for the picture before. */
-class People(val heads: List<FocusBox>, val isNew: Boolean)
+/** The [heads] of everybody in the picture, and which of them showed a face. [isNew] is false when they were already used for the picture before. */
+class People(val heads: List<FocusBox>, val isNew: Boolean, private val withFace: Set<FocusBox> = heads.toSet()) {
+    fun hasFace(head: FocusBox) = head in withFace
+
+    fun filter(isMeant: (FocusBox) -> Boolean) = People(heads.filter(isMeant), isNew, withFace)
+}

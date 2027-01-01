@@ -76,6 +76,7 @@ bool findPreviews(const void* file, size_t size, RawPreviews& result) {
     auto raw = std::make_unique<LibRaw>();
     if (raw->open_buffer(file, size) != LIBRAW_SUCCESS) return false;
     result.turn = raw->imgdata.sizes.flip;
+    result.longest = std::max(raw->imgdata.sizes.width, raw->imgdata.sizes.height);
     const auto* bytes = static_cast<const uint8_t*>(file);
     const auto& list = raw->imgdata.thumbs_list;
     for (int i = 0; i < std::min(list.thumbcount, LIBRAW_THUMBNAIL_MAXCOUNT); ++i) {
@@ -103,6 +104,8 @@ bool developRaw(const void* file, size_t size, bool half, bool brighten, DeepPic
     options.user_qual = 3;
     if (raw->open_buffer(file, size) != LIBRAW_SUCCESS) return false;
     if (int64_t(raw->imgdata.sizes.width) * raw->imgdata.sizes.height > kMostPixels) options.half_size = 1;
+    // Fujifilm's sensors have a pattern of their own. Going over it three times takes half as long again, and hardly shows.
+    if (raw->imgdata.idata.filters == LIBRAW_XTRANS) options.user_qual = 2;
     if (raw->unpack() != LIBRAW_SUCCESS) return false;
     if (raw->imgdata.other.iso_speed >= 1600) options.fbdd_noiserd = 1;
     if (raw->dcraw_process() != LIBRAW_SUCCESS) return false;

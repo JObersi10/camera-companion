@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -109,6 +110,20 @@ import kotlinx.coroutines.withContext
 /** [saved] is set for photos this app imported, which are the only ones it can delete. */
 data class ViewerItem(val uri: Uri, val isVideo: Boolean = false, val saved: SavedPhoto? = null)
 
+/** Photos from other folders and apps have a name too, which their copies should keep. */
+@Composable
+private fun nameOf(item: ViewerItem): String? {
+    val context = LocalContext.current
+    return remember(item) {
+        item.saved?.name ?: try {
+            context.contentResolver.query(item.uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } catch (_: RuntimeException) {
+            // Whoever shared the photo does not say.
+            null
+        }
+    }
+}
+
 const val SCREEN_SIZE = 1600
 
 @Composable
@@ -140,6 +155,7 @@ fun PhotoViewer(
     // Goes up when the editor closes, so that the page looks for new edits.
     var editRound by remember { mutableIntStateOf(0) }
     val current = items[pager.currentPage]
+    val currentName = nameOf(current)
     LaunchedEffect(pager.settledPage) {
         zoom.reset()
         result = null
@@ -167,7 +183,7 @@ fun PhotoViewer(
         if (showsControls) {
             Row(Modifier.fillMaxWidth().background(Shade).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White) }
-                Text(current.saved?.name.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text(currentName.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 if (current.uri in stars) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.sharpest), tint = StarYellow)
                 IconButton({ showsDetails = true }) { Icon(Icons.Default.Info, stringResource(R.string.details), tint = Color.White) }
                 ViewerMenu(
@@ -197,11 +213,11 @@ fun PhotoViewer(
     }
 
     playing?.let { video -> VideoPlayer(video.uri, video.saved?.name, items.filter { it.isVideo && it.uri != video.uri }) { playing = null } }
-    if (isEditing) PhotoEditor(current.uri, current.saved?.name) {
+    if (isEditing) PhotoEditor(current.uri, currentName) {
         isEditing = false
         editRound++
     }
-    if (showsDetails) FactsSheet(current.uri, current.saved?.name) { showsDetails = false }
+    if (showsDetails) FactsSheet(current.uri, currentName) { showsDetails = false }
     if (asksToDelete) {
         AlertDialog(
             onDismissRequest = { asksToDelete = false },
@@ -371,7 +387,8 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
     var isWorking by remember { mutableStateOf(false) }
     var areNotesOpen by remember { mutableStateOf(false) }
     val type = remember(item) { item.saved?.mimeType ?: context.contentResolver.getType(item.uri) ?: "application/octet-stream" }
-    val name = item.saved?.name ?: "photo"
+    val knownName = nameOf(item)
+    val name = knownName ?: "photo"
     // Samsung's editor cannot be opened directly, but its gallery can, one tap away from it.
     val hasSamsungGallery = remember { context.packageManager.getLaunchIntentForPackage(SAMSUNG_GALLERY) != null }
 
@@ -387,7 +404,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
         isWorking = true
         scope.launch {
             // An imported JPEG can be handed over as it is. Everything else needs a copy that others can read.
-            val photo = if (item.saved?.mimeType == "image/jpeg") item.uri else saveJpegForEditing(context, item.uri, item.saved?.name)
+            val photo = if (item.saved?.mimeType == "image/jpeg" && item.saved.isInGallery) item.uri else saveJpegForEditing(context, item.uri, knownName)
             isWorking = false
             if (photo == null) {
                 Toast.makeText(context, R.string.share_jpeg_failed, Toast.LENGTH_LONG).show()
@@ -407,7 +424,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
     val originalPicker = rememberLauncherForActivityResult(CreateDocument(type)) { target ->
         if (target != null) save(R.string.saved_there) { saveOriginalTo(context, item.uri, target) }
     }
-    if (areNotesOpen) NotesSheet(item.uri, item.saved?.name, type) { areNotesOpen = false }
+    if (areNotesOpen) NotesSheet(item.uri, knownName, type) { areNotesOpen = false }
     Box {
         IconButton({ isMenuOpen = true }, enabled = !isWorking) {
             if (isWorking) CircularProgressIndicator(Modifier.size(24.dp)) else Icon(Icons.Default.MoreVert, stringResource(R.string.view_more), tint = Color.White)
@@ -420,7 +437,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
             if (!item.isVideo) entry(R.string.notes) { areNotesOpen = true }
             onReject?.let { entry(if (isRejected) R.string.reject_undo else R.string.reject, it) }
             HorizontalDivider()
-            if (!item.isVideo && !(item.saved != null && type == "image/jpeg")) entry(R.string.save_jpeg) { save(R.string.saved_gallery) { saveJpegCopy(context, item.uri, item.saved?.name) } }
+            if (!item.isVideo && !(item.saved?.isInGallery == true && type == "image/jpeg")) entry(R.string.save_jpeg) { save(R.string.saved_gallery) { saveJpegCopy(context, item.uri, knownName) } }
             if (!item.isVideo) entry(R.string.save_jpeg_as) { jpegPicker.launch(name.substringBeforeLast('.') + ".jpg") }
             entry(R.string.save_original_as) { originalPicker.launch(name) }
             if (!item.isVideo) {
@@ -441,6 +458,7 @@ private fun ViewerMenu(item: ViewerItem, isInspecting: Boolean, isRejected: Bool
 private fun ShareButton(item: ViewerItem) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val name = nameOf(item)
     var isMenuOpen by remember { mutableStateOf(false) }
     var isConverting by remember { mutableStateOf(false) }
     val type = remember(item) { item.saved?.mimeType ?: context.contentResolver.getType(item.uri) ?: "image/*" }
@@ -453,7 +471,7 @@ private fun ShareButton(item: ViewerItem) {
                 isMenuOpen = false
                 isConverting = true
                 scope.launch {
-                    val jpeg = exportCopy(context, item.uri, item.saved?.name)
+                    val jpeg = exportCopy(context, item.uri, name)
                     isConverting = false
                     if (jpeg != null) context.share(jpeg, "image/jpeg")
                     else Toast.makeText(context, R.string.share_jpeg_failed, Toast.LENGTH_LONG).show()

@@ -71,6 +71,11 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Try hands, selecting by a tap and photo details in a release build on a phone. Three times something was broken there only, by R8.
 - A camera's live view arrives 0.7 to 1.1 seconds late. `DelayedAxis` learns how late from the background (`BackgroundShift`).
   Steering harder than `FORCE` and `MORE_FORCE` makes the gimbal swing when the delay changes.
+- MediaPipe's interactive segmenter (0.10.35) wants the tapped point in pixels, although it is called normalized. Otherwise it selects the corner at
+  the top left. Look at what is selected on a phone after every update.
+- The network for subjects takes what stands out, which can be a blurred wall. `Focus` corrects that, and `isSure` tells a subject from a guess. Try
+  changes with many public photos side by side, because what helps one spoils another.
+- A RAW file can hold only a tiny JPEG (1616 pixels in an α7 III). Copies for keeping have to ask for `forFile`.
 - In release builds R8 removes what is only found by name from C++. The `consumer-rules.pro` files protect it.
 - After the last byte of a file, a Sony camera has to be told that it arrived (`0x923D` with length `0x80000001`). Else a transfer that was
   started on the camera stays at 100 %.
@@ -80,6 +85,8 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A Sony camera shows either its live view or its card. Whatever keeps the live view running makes the import page wait forever, so it has to be in `isCardBusy`.
 - Somebody on a poster looks like a person to every finder. They give themselves away by never moving, and by their size:
   nobody shrinks to a tenth within a second. Check the size wherever a face is taken for somebody.
+- The network for people also sees somebody in things on a table. Only a face or a movement tells them apart, see `People.hasFace`. A subject that
+  suddenly drops is mostly such a mistake, so `DelayedAxis.fallPatience` waits before it tilts down.
 - One picture that MediaPipe cannot cope with must not switch it off for good. Never give it a cut-out of a few pixels.
 - MediaPipe and the native decoders do not run in tests on a computer. Code that uses them must survive that.
 - A large face can be the subject although it was noted as a stranger, when a small one was followed by mistake. Whoever fills a third of the

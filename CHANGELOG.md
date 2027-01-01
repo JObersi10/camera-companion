@@ -3,7 +3,7 @@
 What changed for people who use the app. Technical details are in the
 [commits](https://github.com/JObersi10/camera-companion/commits).
 
-## 1.0.0 – not released yet
+## 1.0.0 – January 2027
 
 The first release.
 
@@ -23,6 +23,9 @@ imported.
 - The app says so when the camera ends a recording by itself, for example because its card is full
 - A photo while a Sony camera is set to video is explained after a few seconds, and a time-lapse stops instead of counting photos that were never taken
 - RAW files of other makers: Canon (CR3, CR2), Nikon, Fujifilm, Panasonic, Olympus, Pentax and others, and DNG. They open, can be edited with all their shades, and are copied from a camera at a USB cable
+- A setting for what the phone’s gallery shows of imports: nothing, JPEG only, or the original files. With JPEG, every RAW and HIF gets a JPEG copy while the next file arrives
+- *Move freely*: whoever is followed may be anywhere in the picture, and the gimbal only turns when they are about to leave it
+- In the editor, several things can be selected together by tapping them, and *− Remove* takes one away. On walls, trees or sky, a tap selects a zone around it that stops at edges
 - Importing over 2.4 GHz asks first whether to switch the camera to 5 GHz. Afterwards the app connects again and the import starts by itself
 - The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
 - In manual focus, the dial is the focus ring. Focus points can be marked by tapping something or with the ring, and pulled between one by one or all in order, with the ring in a time you choose
@@ -108,6 +111,9 @@ imported.
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- The settings are sorted into pages, such as *Import and gallery*, *Shooting* and *Buttons and automation*, instead of one long list
+- Imports no longer show in the phone’s gallery, unless you choose it. The library offers to move earlier ones out of it, and their ratings and edits stay
+- The editor looks for people first, then for what stands out, and prefers what is in focus to a blurred wall. If there is no clear subject, it says so
 - The stick of the gimbal is faster, answers small movements sooner, stops sooner, and is equally fast up and down
 - Shorter texts, such as “Battery 80%” and “Location on”
 - The gimbal starts and stops softly, whether it follows somebody or is turned with a stick, and is told its speed as often as in DJI's app
@@ -129,6 +135,15 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- Following took things on a table for the person it had lost. Now it needs to see a face, or somebody who moves
+- The gimbal went down right before and after it lost somebody, because it believed that they had dropped
+- Switching to 5 GHz before an import did nothing when the camera refused at first. Now it is asked again
+- The app opened the last photo from another app again by itself, even if it was deleted by then
+- Tapping something in a photo selected the top left corner instead
+- JPEG copies of some RAW files, such as those of the Sony α7 III, were as small as the picture inside them
+- After a photo was turned, the frame for cropping kept its old shape and reached beyond the photo
+- A tap on the name of a preset did nothing
+- Copies of photos from other folders were all called “photo”
 - Most RAW files that are not from Sony were left out when photos were copied over a USB cable, without a word about it
 - Settings could show an old value when a page was opened in the moment something was saved
 - The notification about the location stayed after the time at which it said it would end

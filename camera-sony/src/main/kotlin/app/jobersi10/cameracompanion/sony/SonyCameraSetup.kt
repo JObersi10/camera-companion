@@ -21,6 +21,7 @@ import app.jobersi10.cameracompanion.sony.protocol.parseBands
 import app.jobersi10.cameracompanion.sony.protocol.parseNetworkAnswer
 import app.jobersi10.cameracompanion.sony.protocol.parseSettingAnswer
 import java.time.ZonedDateTime
+import kotlinx.coroutines.delay
 
 private const val TAG = "SonySetup"
 
@@ -98,6 +99,20 @@ internal suspend fun GattClient.addNetwork(name: String, password: String): Setu
     }
 }
 
+/** Right after its Wi-Fi was used, the camera says that it is off, and still refuses for a while. So it is asked again. */
+internal suspend fun untilAccepted(onRefusal: (attempt: Int) -> Unit = {}, ask: suspend () -> SetupResult): SetupResult {
+    repeat(MOST_REFUSALS) { attempt ->
+        val result = ask()
+        if (result != SetupResult.Refused) return result
+        onRefusal(attempt + 1)
+        delay(REFUSAL_PAUSE_MILLIS)
+    }
+    return ask()
+}
+
+private const val MOST_REFUSALS = 5
+private const val REFUSAL_PAUSE_MILLIS = 2_000L
+
 class SonyCameraSetup(private val context: Context) : CameraSetup {
     override suspend fun setClock(deviceId: String) = run(deviceId, "Clock") { it.setClock() }
     override suspend fun addNetwork(deviceId: String, name: String, password: String) =
@@ -105,9 +120,10 @@ class SonyCameraSetup(private val context: Context) : CameraSetup {
 
     override suspend fun setWifiBand(deviceId: String, band: WifiBand) =
         run(deviceId, "Wi-Fi band") {
-            // The camera refuses this while its Wi-Fi is on or changing.
-            if (!it.awaitWifiOff()) return@run SetupResult.WifiBusy
-            it.setBand(band)
+            untilAccepted({ attempt -> Log.i(TAG, "The camera refused the band, attempt $attempt") }) {
+                // The camera refuses this while its Wi-Fi is on or changing.
+                if (it.awaitWifiOff()) it.setBand(band) else SetupResult.WifiBusy
+            }
         }
 
     override suspend fun wifiBands(deviceId: String): WifiBands? {

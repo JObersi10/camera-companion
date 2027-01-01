@@ -11,6 +11,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +43,7 @@ data class ImportState(
 
 /**
  * Copies files one after another. It outlives the screen that started it. [makePreview] turns what the camera sends for
- * viewing into a JPEG. [save] keeps a file on the phone. [freeBytes] says how much still fits on the phone. [onLeft] hears what is still missing after every file.
+ * viewing into a JPEG. [save] keeps a file on the phone, and [finish] does what else has to be done with it while the next one arrives. [freeBytes] says how much still fits on the phone. [onLeft] hears what is still missing after every file.
  */
 class Importer(
     private val scope: CoroutineScope,
@@ -52,6 +53,7 @@ class Importer(
     private val makePreview: suspend (ByteArray) -> ByteArray? = { it },
     private val freeBytes: () -> Long = { Long.MAX_VALUE },
     private val onLeft: suspend (List<CameraFile>) -> Unit = {},
+    private val finish: suspend (CameraFile, all: List<CameraFile>) -> Unit = { _, _ -> },
 ) {
     private val mutableState = MutableStateFlow(ImportState())
     val state = mutableState.asStateFlow()
@@ -81,9 +83,21 @@ class Importer(
             try {
                 onLeft(queue.toList())
                 queue.take(FIRST_PREVIEWS).forEach { loadPreview(client, it) }
-                while (true) {
-                    copy(client, queue.removeFirstOrNull() ?: break)
-                    onLeft(state.value.failed + queue)
+                coroutineScope {
+                    var finishing: Job? = null
+                    while (true) {
+                        val file = queue.removeFirstOrNull()
+                        if (file == null) {
+                            finishing?.join()
+                            // More may have been chosen meanwhile.
+                            if (queue.isEmpty()) break else continue
+                        }
+                        if (copy(client, file)) {
+                            finishing?.join()
+                            finishing = launch { finishSafely(file) }
+                        }
+                        onLeft(state.value.failed + queue)
+                    }
                 }
             } finally {
                 queue.clear()
@@ -93,7 +107,19 @@ class Importer(
         }
     }
 
-    private suspend fun copy(client: CameraClient, file: CameraFile) {
+    /** The file itself is safe already, so a mistake here must not stop the others. */
+    private suspend fun finishSafely(file: CameraFile) {
+        try {
+            finish(file, state.value.files)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w("Importer", "Imported, but not finished", error)
+        }
+    }
+
+    /** Returns whether the whole file arrived. */
+    private suspend fun copy(client: CameraClient, file: CameraFile): Boolean {
         mutableState.update { it.copy(current = file, currentBytes = 0) }
         loadPreview(client, file)
         // Only a look at it, so the import does not depend on it.
@@ -103,7 +129,7 @@ class Importer(
             if (file.kind.isPhoto && importSize.first() == ImportSize.Preview) {
                 savePreview(client, file)
                 mutableState.update { it.copy(saved = it.saved + 1) }
-                return
+                return false
             }
             if (freeBytes() < file.size + SPARE_BYTES) {
                 mutableState.update { it.copy(isPhoneFull = true) }
@@ -119,6 +145,7 @@ class Importer(
                 }
             }
             mutableState.update { it.copy(saved = it.saved + 1) }
+            return true
         } catch (error: IOException) {
             fail(file, error)
         } catch (error: CancellationException) {
@@ -127,6 +154,7 @@ class Importer(
             // Android's storage throws these too, for example when it is asked for a card that was taken out. The other files may still work.
             fail(file, error)
         }
+        return false
     }
 
     private fun fail(file: CameraFile, error: Exception) {

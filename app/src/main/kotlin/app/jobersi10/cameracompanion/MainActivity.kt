@@ -57,7 +57,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        openedPhotos = photosIn(intent)
+        // Android begins with the last intent again after the app was ended, and that photo may be gone by then. Turning the phone is no beginning.
+        val isTurned = lastNonConfigurationInstance != null
+        if (isTurned || savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openedPhotos = photosIn(intent)
         if (savedInstanceState == null) connectFrom(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { (application as CompanionApplication).cameras.resumeLocationTagging() }

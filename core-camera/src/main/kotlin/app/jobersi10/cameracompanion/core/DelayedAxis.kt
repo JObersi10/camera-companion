@@ -94,6 +94,8 @@ internal class DelayedAxis {
         fastest = 0f
         usual = 0f
         isResting = false
+        isFetching = false
+        lowSince = -1f
     }
 
     private var zeroMillis = -1L
@@ -113,6 +115,23 @@ internal class DelayedAxis {
     /** For how many seconds somebody may be outside of that room. Whoever ducks and comes up again needs no turning at all. */
     var patience = 0f
     private var outsideSince = -1f
+
+    /**
+     * For how many seconds the subject has to stay below its place before it is followed down. Whoever drops within a moment was
+     * mostly confused with something on a table, or ducked. 0 follows at once.
+     */
+    var fallPatience = 0f
+    private var lowSince = -1f
+
+    /**
+     * How far the subject may be from the middle while the gimbal stands still, for somebody who wants to move freely in the picture.
+     * 0 if they belong to one place. Once it turns, it only brings them back to half of that.
+     */
+    var freedom = 0f
+
+    /** Whether somebody who moves freely went too far, and is brought back. */
+    var isFetching = false
+        private set
     private var isResting = false
 
     /** Where the subject is on average. Swaying evens out, but standing beside the middle does not. */
@@ -181,6 +200,10 @@ internal class DelayedAxis {
         // Swaying looks like the beginning of a walk, so what it would lead to does not count here.
         usual += (still - usual) * min(1f, passed / USUAL_SECONDS)
         if (isDirect) return towards(directly(still), time, SPEEDING_UP * 0.75f)
+        if (still > -FALLEN) lowSince = -1f
+        // Whoever is followed down already goes on, without stopping again and again.
+        else if (lowSince < 0f) lowSince = if (speed < -0.01f) time - fallPatience else time
+        if (lowSince >= 0f && time - lowSince < fallPatience) return towards(0f, time, SPEEDING_UP)
         if (abs(still) < room) outsideSince = -1f else if (outsideSince < 0f) outsideSince = time
         // Close to the edge there is no time to wait.
         val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < URGENT
@@ -189,12 +212,16 @@ internal class DelayedAxis {
             isResting = true
             usual = still
         }
-        val error = if (isResting) 0f else max(0f, abs(now) - CENTRED) * sign(now)
+        if (freedom > 0f) {
+            if (max(abs(now), abs(still)) > freedom) isFetching = true else if (abs(now) < freedom / 2) isFetching = false
+            if (!isFetching) return towards(0f, time, SPEEDING_UP)
+        }
+        val error = if (freedom > 0f) max(0f, abs(now) - freedom * 0.4f) * sign(now) else if (isResting) 0f else max(0f, abs(now) - CENTRED) * sign(now)
         // Whoever was just found again is approached softly, in case it was somebody else.
         val calm = hurried(limit, now) * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
         // By its force alone it would creep over the last bit.
         val finish = min(FINISH, abs(error) * 2.5f) * sign(error)
-        val wanted = ((error * (FORCE + trust * MORE_FORCE) * vigour + finish + (if (isResting) 0f else walk) * WALK_SHARE) / reach).coerceIn(-calm, calm)
+        val wanted = ((error * (FORCE + trust * MORE_FORCE) * vigour + finish + (if (isResting && freedom == 0f) 0f else walk) * WALK_SHARE) / reach).coerceIn(-calm, calm)
         return towards(wanted, time, SPEEDING_UP * vigour * vigour)
     }
 
@@ -300,6 +327,7 @@ internal class DelayedAxis {
         const val MORE_FORCE = 0.6f
         const val DEAD_ZONE = 0.05f
         const val CENTRED = 0.03f
+        const val FALLEN = 0.12f
         const val URGENT = 0.36f
         const val FAR_OUT = 0.24f
         const val DIRECT_ZONE = 0.06f

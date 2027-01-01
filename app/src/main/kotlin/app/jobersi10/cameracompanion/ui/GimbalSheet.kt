@@ -359,6 +359,8 @@ private fun FollowingPage(viewModel: CameraViewModel, tracking: TrackingState) {
         Chips(R.string.tracking_source, TrackingSource.entries.reversed(), tracking.source, viewModel::setTrackingSource) { stringResource(if (it == TrackingSource.Camera) R.string.tracking_camera else R.string.tracking_phone) }
         Quiet(stringResource(if (tracking.source == TrackingSource.Camera) R.string.tracking_camera_body else R.string.tracking_phone_body))
     }
+    Toggle(R.string.following_free, R.string.following_free_body, tracking.isFree, viewModel::setFollowingFree)
+    if (tracking.isFree) return
     Text(stringResource(R.string.gimbal_framing), style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         FramingPicker(tracking.framing, viewModel::setFraming)

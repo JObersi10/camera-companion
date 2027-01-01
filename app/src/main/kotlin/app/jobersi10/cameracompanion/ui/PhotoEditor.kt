@@ -292,7 +292,7 @@ private fun Stage(
                 val context = LocalContext.current
                 Zoomable(
                     if (isComparing) before else shown, zoom, Modifier.fillMaxSize(), if (isComparing) null else overlay, stringResource(R.string.edit_preview),
-                    drag = drag, onHold = if (drag == null) ({ isComparing = it }) else null,
+                    drag = drag, onHold = if (drag == null) ({ isComparing = it }) else null, zoomsByTap = page != EditPage.Parts,
                 ) { point ->
                     if (page == EditPage.Color && tools.picksWhite) tools.pickWhite(point, state, zoom, photo.picture)
                     if (page == EditPage.Parts) scope.launch { tools.tap(context, point, state, zoom, photo.picture, finder) }

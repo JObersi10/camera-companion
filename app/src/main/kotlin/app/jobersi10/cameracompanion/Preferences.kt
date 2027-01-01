@@ -35,6 +35,9 @@ enum class ShutterMode { Click, Focus, Burst }
 /** Whole files, or only the small JPEG that the camera makes for viewing. */
 enum class ImportSize { Full, Preview }
 
+/** What the phone's gallery shows of imported files. This app shows all of them in any case. */
+enum class GalleryMode { Nothing, Jpeg, Originals }
+
 val SQUEEZES = listOf(1f, 1.33f, 1.5f, 1.6f, 1.8f, 2f)
 
 data class MonitorOptions(
@@ -207,6 +210,19 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[RECORDS_SOUND] = isOn }
     }
 
+    val galleryMode: Flow<GalleryMode> = store.data.map { saved -> GalleryMode.entries.firstOrNull { it.name == saved[GALLERY_MODE] } ?: GalleryMode.Nothing }
+    suspend fun setGalleryMode(mode: GalleryMode) {
+        store.edit { it[GALLERY_MODE] = mode.name }
+    }
+
+    /** Photos that were moved have a new address. What was said about them goes along. */
+    suspend fun moveRatings(moved: Map<Uri, Uri>) {
+        val names = moved.entries.associate { it.key.toString() to it.value.toString() }
+        store.edit { saved ->
+            for (key in listOf(FAVOURITES, REJECTED)) saved[key]?.let { old -> saved[key] = old.mapTo(HashSet()) { names[it] ?: it } }
+        }
+    }
+
     /** Whether imported files are read once more and compared with what the camera sent. */
     val verifiesImports: Flow<Boolean> = store.data.map { it[VERIFIES_IMPORTS] == true }
     suspend fun setVerifiesImports(isOn: Boolean) {
@@ -335,6 +351,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[FRAMING] = "${framing.x} ${framing.y}" }
     }
 
+    /** Whether whoever is followed may be anywhere in the picture. */
+    val isFollowingFree: Flow<Boolean> = store.data.map { it[FOLLOWS_FREE] == true }
+    suspend fun setFollowingFree(isOn: Boolean) {
+        store.edit { it[FOLLOWS_FREE] = isOn }
+    }
+
     val keepsStartPlace: Flow<Boolean> = store.data.map { it[KEEPS_START_PLACE] == true }
     suspend fun setKeepsStartPlace(isOn: Boolean) {
         store.edit { it[KEEPS_START_PLACE] = isOn }
@@ -440,6 +462,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val VOLUME_KEYS = stringPreferencesKey("volume_keys")
         val LUT = stringPreferencesKey("monitor_lut")
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")
+        val FOLLOWS_FREE = booleanPreferencesKey("follows_free")
+        val GALLERY_MODE = stringPreferencesKey("gallery_mode")
         val IMPORT_SIZE = stringPreferencesKey("import_size")
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
         val FALSE_SENDER = stringPreferencesKey("false_sender")

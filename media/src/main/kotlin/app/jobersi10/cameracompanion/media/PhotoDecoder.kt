@@ -23,12 +23,13 @@ object PhotoDecoder {
 
     /**
      * [maxSize] is the wanted length of the longer side. Returns null if the photo cannot be read. Android cannot draw
-     * photos of 27 megapixels and more, so they are made smaller, unless this one is only [forFile].
+     * photos of 27 megapixels and more, so they are made smaller, unless this one is only [forFile]. Then a RAW file whose own JPEG
+     * is much smaller than the photo is developed, so that nobody keeps a tiny copy.
      */
     suspend fun decode(context: Context, uri: Uri, maxSize: Int, forFile: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         guarded(forFile) {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                FileInputStream(descriptor.fileDescriptor).channel.use { decode(descriptor.fd, it, maxSize) }
+                FileInputStream(descriptor.fileDescriptor).channel.use { decode(descriptor.fd, it, maxSize, forFile) }
             }
         }
     }
@@ -48,13 +49,18 @@ object PhotoDecoder {
         null
     }
 
-    private fun decode(descriptor: Int, channel: FileChannel, maxSize: Int): Bitmap? {
+    private fun decode(descriptor: Int, channel: FileChannel, maxSize: Int, forFile: Boolean): Bitmap? {
         val size = channel.size()
         openRaw(descriptor, channel)?.let { raw ->
             val preview = decodePreview(channel, raw, maxSize)
-            if (preview != null && maxOf(preview.width, preview.height) >= minOf(maxSize, SMALLEST_PREVIEW)) return preview
-            val photo = DeepDecoder.develop(descriptor, channel, raw, maxSize) ?: return preview
-            return try { photo.toBitmap() } finally { photo.release() }
+            val wanted = if (forFile) DeepNative.previews(descriptor)?.getOrNull(1)?.let { (it * ENOUGH_OF_IT).toInt() } ?: 0 else 0
+            if (preview != null && maxOf(preview.width, preview.height) >= minOf(maxSize, maxOf(wanted, SMALLEST_PREVIEW))) return preview
+            return try {
+                val photo = DeepDecoder.develop(descriptor, channel, raw, maxSize) ?: return preview
+                try { photo.toBitmap() } finally { photo.release() }
+            } catch (error: OutOfMemoryError) {
+                preview ?: throw error
+            }
         }
         if (size > MAX_FILE_BYTES) return null
         return decodeEncoded(channel.readRange(0, size.toInt()), maxSize)
@@ -118,6 +124,9 @@ object PhotoDecoder {
 
     /** Smaller ones are only meant for the lists on a camera. */
     private const val SMALLEST_PREVIEW = 1000
+
+    /** A JPEG with this part of the length has half of the pixels, and the look that the camera gave it. */
+    private const val ENOUGH_OF_IT = 0.7f
     private const val MAX_FILE_BYTES = 256L * 1024 * 1024
     private const val MAX_DRAWABLE_BYTES = 100 * 1024 * 1024
 }

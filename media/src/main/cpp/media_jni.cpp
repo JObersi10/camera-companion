@@ -341,7 +341,7 @@ Java_app_jobersi10_cameracompanion_media_DeepNative_previews(JNIEnv* env, jobjec
         const MappedFile file(descriptor);
         RawPreviews previews;
         if (file.data == nullptr || !findPreviews(file.data, file.size, previews)) return nullptr;
-        std::vector<jlong> numbers{previews.turn};
+        std::vector<jlong> numbers{previews.turn, previews.longest};
         for (const auto& jpeg : previews.jpegs) numbers.insert(numbers.end(), {jpeg.offset, jpeg.length});
         jlongArray result = env->NewLongArray(static_cast<jsize>(numbers.size()));
         if (result != nullptr) env->SetLongArrayRegion(result, 0, static_cast<jsize>(numbers.size()), numbers.data());

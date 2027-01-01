@@ -71,7 +71,8 @@ setting 4.
 ## Wi-Fi band ✅
 
 Read `CCAB`, write `CCAC`, and wait for setting 16 on `CC0E`. The camera refuses while its
-Wi-Fi is on or starting.
+Wi-Fi is on or starting, and for a moment after it was used, although it then says that its Wi-Fi is off already.
+The app asks again every two seconds, up to six times. 🔄
 
 ## Location ✅
 

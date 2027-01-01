@@ -25,11 +25,11 @@ class RawFileTest {
 
     @Test
     fun `previews are sorted, and those outside the file are left out`() {
-        val found = previewsOf(longArrayOf(5, 500, 300, 100, 50, 900, 200, 0, 10), fileSize = 1000)
+        val found = previewsOf(longArrayOf(5, 6000, 500, 300, 100, 50, 900, 200, 0, 10), fileSize = 1000)
         assertEquals(listOf(EmbeddedJpeg(100, 50), EmbeddedJpeg(500, 300)), found.jpegs)
         assertEquals(8, found.orientation)
         assertFalse(found.isSony)
-        assertEquals(1, previewsOf(longArrayOf(0), 1000).orientation)
+        assertEquals(1, previewsOf(longArrayOf(0, 6000), 1000).orientation)
     }
 
     @Test

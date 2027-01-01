@@ -50,8 +50,10 @@ class ZoomState {
     /** How far the photo is moved, in parts of the space it is shown in. */
     var offset by mutableStateOf(Offset.Zero)
         private set
-    private var space = Size.Zero
-    private var fitted = Size.Zero
+    private var space by mutableStateOf(Size.Zero)
+
+    /** What is drawn over the photo, such as the frame for cropping, has to hear of it when the photo is turned. */
+    private var fitted by mutableStateOf(Size.Zero)
 
     /** How much of the original is behind the picture that is drawn. Set once the size of the file is known. */
     var pixelsAcross by mutableFloatStateOf(0f)
@@ -136,7 +138,7 @@ class DragHandler(
 @Composable
 fun Zoomable(
     picture: Bitmap, zoom: ZoomState, modifier: Modifier = Modifier, marks: Bitmap? = null, description: String? = null,
-    drag: DragHandler? = null, onHold: ((Boolean) -> Unit)? = null,
+    drag: DragHandler? = null, onHold: ((Boolean) -> Unit)? = null, /** Off where several quick taps mean something else. */ zoomsByTap: Boolean = true,
     onTap: (Offset) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -153,7 +155,7 @@ fun Zoomable(
                 space = it.toSize()
                 zoom.measure(it.toSize(), latestSize)
             }
-            .pointerInput(zoom) {
+            .pointerInput(zoom, zoomsByTap) {
                 detectTapGestures(
                     onTap = { latestTap(it) },
                     onPress = {
@@ -165,7 +167,7 @@ fun Zoomable(
                             hold(false)
                         }
                     },
-                    onDoubleTap = { point -> scope.launch { zoom.animateTo(if (zoom.isZoomed) 1f else zoom.actualScale.coerceAtLeast(2f), point) } },
+                    onDoubleTap = if (!zoomsByTap) null else { point -> scope.launch { zoom.animateTo(if (zoom.isZoomed) 1f else zoom.actualScale.coerceAtLeast(2f), point) } },
                 )
             }
             .pointerInput(zoom) {

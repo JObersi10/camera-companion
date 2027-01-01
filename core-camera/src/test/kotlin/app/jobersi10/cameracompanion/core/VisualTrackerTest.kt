@@ -163,6 +163,17 @@ class VisualTrackerTest {
         assertNear(60f, 100f, back, tolerance = 8f)
     }
 
+    @Test
+    fun `things on a table that look like somebody are not taken for the lost subject, but somebody seen from behind is once they move`() {
+        fun faceless(x: Float) = body(x, 100f).head.let { People(listOf(it), isNew = true, withFace = emptySet()) }
+        val tracker = startedOnSomebody(80f)
+        repeat(10) { tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f))) }
+        repeat(20) { assertNull(tracker.update(Scene().picture(), people = people())) }
+        repeat(60) { assertNull("a thing", tracker.update(Scene().put(subject, 110f, 100f).picture(), people = faceless(110f))) }
+        val back = (1..40).firstNotNullOfOrNull { step -> (110f - step).let { x -> tracker.update(Scene().put(subject, x, 100f).picture(), people = faceless(x)) } }
+        assertNotNull("somebody who walks", back)
+    }
+
     /** Head and shoulders, with the head [size] pixels high. */
     private fun Scene.putSomebody(x: Float, y: Float, size: Float) = put(subject, x, y + size * 1.5f, size * 2).put(other, x, y, size)
     private fun head(x: Float, y: Float, size: Float) = FocusBox(BoxKind.Face, false, x / WIDTH, y / HEIGHT, size * 0.8f / WIDTH, size / HEIGHT)

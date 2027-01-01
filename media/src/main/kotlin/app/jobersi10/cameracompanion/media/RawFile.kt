@@ -18,9 +18,9 @@ internal fun openRaw(descriptor: Int, channel: FileChannel): RawFile? {
     return (found ?: listed?.takeIf { it.jpegs.isNotEmpty() })?.let { RawFile(it, isSony = false) }
 }
 
-/** [numbers] are the turn of the picture as LibRaw counts it, then the place and length of every JPEG. */
+/** [numbers] are the turn of the picture as LibRaw counts it, the length of its longer side, then the place and length of every JPEG. */
 internal fun previewsOf(numbers: LongArray, fileSize: Long): ArwPreviews {
-    val jpegs = (1 until numbers.size - 1 step 2)
+    val jpegs = (2 until numbers.size - 1 step 2)
         .filter { numbers[it] > 0 && numbers[it + 1] in 4..MAX_JPEG_BYTES && numbers[it] + numbers[it + 1] <= fileSize }
         .map { EmbeddedJpeg(numbers[it], numbers[it + 1].toInt()) }
     val orientation = when (numbers.firstOrNull()) { 3L -> 3; 5L -> 8; 6L -> 6; else -> 1 }

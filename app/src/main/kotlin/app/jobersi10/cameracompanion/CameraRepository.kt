@@ -1,5 +1,6 @@
 package app.jobersi10.cameracompanion
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 import app.jobersi10.cameracompanion.core.WifiBand
 import app.jobersi10.cameracompanion.core.SetupResult
@@ -11,6 +12,7 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.os.Environment
 import android.util.Base64
+import android.net.Uri
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
@@ -122,10 +124,11 @@ class CameraRepository(
     fun createPartFinder(): PartFinder = MaskFinder(context)
     val overlay = OverlayStore(context)
     val recorder = LiveRecorder(context)
-    val photos = PhotoStore(context) { preferences.verifiesImports.first() }
+    val photos = PhotoStore(context, { preferences.verifiesImports.first() }) { preferences.galleryMode.first() }
+    private val arrived = ConcurrentHashMap<Long, Uri>()
     val unfinished = UnfinishedImport(context)
     val importer = Importer(
-        scope, photos::save, preferences.importSize, { bytes, size -> PhotoDecoder.decode(bytes, size) },
+        scope, { file, download -> arrived[file.id] = photos.save(file, download) }, preferences.importSize, { bytes, size -> PhotoDecoder.decode(bytes, size) },
         makePreview = { bytes ->
             PhotoDecoder.decode(bytes, PREVIEW_SIZE)?.let { bitmap ->
                 withContext(Dispatchers.Default) {
@@ -135,7 +138,21 @@ class CameraRepository(
         },
         freeBytes = { Environment.getExternalStorageDirectory().usableSpace.takeIf { it > 0 } ?: Long.MAX_VALUE },
         onLeft = ::rememberLeft,
+        finish = { file, all ->
+            val photo = arrived.remove(file.id)
+            if (photo != null && preferences.galleryMode.first() == GalleryMode.Jpeg && needsGalleryCopy(file, all) && !saveGalleryCopy(context, photo, file.name)) {
+                Log.w("CameraRepository", "No copy for the gallery")
+            }
+        },
     )
+
+    /** Moves imported files out of the phone's gallery. Ratings and edits stay with them. Returns how many could not be moved. */
+    suspend fun hideFromGallery(files: List<SavedPhoto>): Int {
+        val moved = photos.hide(files)
+        preferences.moveRatings(moved)
+        moved.forEach { (old, new) -> edits.move(old, new) }
+        return files.size - moved.size
+    }
 
     /** A connection that drops meanwhile is worth more patience. */
     private fun areFilesComing() = importer.state.value.isRunning

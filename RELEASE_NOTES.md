@@ -17,7 +17,7 @@ location. When the camera is gone, location stops after 15 minutes and the rest 
 small and in the corner, zoom is a button like aperture, and tapping an on-or-off setting again switches it.
 
 **Following that keeps your eyes in the middle.** Choose smooth, normal or responsive. It follows you when you come so close that only
-your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, or turn
+your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, *move freely* anywhere in the picture, or turn
 the gimbal while it follows. One button starts, pauses or stops it.
 
 **Shortcuts for your camera.** Put steps in a list, and camera and gimbal do them by themselves: record, turn, pull the focus, stop. One after the other,
@@ -44,6 +44,8 @@ what each button does.
 
 **RAW, whoever made your camera.** CR3 and CR2 from Canon, NEF from Nikon, RAF from Fujifilm, RW2 from Panasonic, DNG and more open in the editor with all their
 shades. With a USB cable, they come straight from the camera. [Which ones, and what is missing](https://github.com/JObersi10/camera-companion/blob/main/docs/camera-compatibility.md#raw-files-of-other-makers).
+
+**Your gallery stays yours.** Imports only show in this app, unless you want them in the gallery: as they are, or with a JPEG copy of every RAW and HIF.
 
 **Faster imports.** If the camera is on the slow 2.4 GHz band, the app asks whether to switch to 5 GHz first, and then goes on by itself.
 
@@ -77,7 +79,7 @@ Automatic changes are much better, and you choose how strong they are.
 **Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
 [Help us to make it work](https://github.com/JObersi10/camera-companion#help-wanted). You do not have to program.
 
-**Good to know:** the gimbal by phone, pulling focus and the watch app work on the devices above, but are new. RAW files of other makers were only tested with drawn files. Tasker, MacroDroid, the monitor output and many steps of shortcuts have not been tried for real. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
+**Good to know:** the gimbal by phone, pulling focus and the watch app work on the devices above, but are new. RAW files of other makers were tried with one public photo of each kind, and not copied from their cameras. Tasker, MacroDroid, the monitor output and many steps of shortcuts have not been tried for real. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
 Tap yourself, and it comes back.
 
 ## 0.19.0

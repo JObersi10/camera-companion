@@ -134,7 +134,7 @@ internal object DeepNative {
 
     external fun heif(data: ByteArray, maxSize: Int): DeepPhoto?
 
-    /** What [previewsOf] reads, or null if LibRaw does not know the file. */
+    /** What [previewsOf] reads, with the longer side of the developed photo as the second number, or null if LibRaw does not know the file. */
     external fun previews(file: Int): LongArray?
 
     /** [look] is the camera's own picture, whose brightness and colours the RAW file takes on. */

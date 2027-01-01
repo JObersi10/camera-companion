@@ -229,6 +229,7 @@ class ReadmePicturesTest {
         settle()
         compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.Back) }
         compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Buttons and automation").performScrollTo().performClick()
         compose.onNodeWithText("Choose what each button does").performScrollTo().performClick()
         waitFor("Add button")
         settle()

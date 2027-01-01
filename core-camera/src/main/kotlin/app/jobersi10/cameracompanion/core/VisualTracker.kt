@@ -302,6 +302,9 @@ class VisualTracker {
         it.isAlive && hypot(it.x - head.centerX * picture.width, it.y - head.centerY * picture.height) < head.height * picture.height * 0.7f
     }
 
+    /** Things on a table can look like somebody to the network, but they show no face, and never move. Only for finding the subject again. */
+    private fun isReal(head: FocusBox, people: People, picture: TrackingPicture) = people.hasFace(head) || isAlive(head, picture)
+
     /** 1 for the same mix of colours, 0 for nothing in common. */
     private fun alike(a: FloatArray, b: FloatArray): Float {
         var match = 0f
@@ -488,7 +491,7 @@ class VisualTracker {
             }
         }
         if (isPerson && people != null && people.isNew) nearest(people, picture)?.let { return adopt(picture, current, it, room) }
-        return updateWith(current, picture, faces, room, if (isPerson) people?.let { all -> People(all.heads.filter { hasPossibleSize(it, picture) }, all.isNew) } else people)
+        return updateWith(current, picture, faces, room, if (isPerson) people?.filter { hasPossibleSize(it, picture) && (!isLost || isReal(it, people, picture)) } else people)
     }
 
     private var nearHead: FocusBox? = null

@@ -36,8 +36,34 @@ import kotlinx.coroutines.withContext
 data class SavedPhoto(val uri: Uri, val name: String, val mimeType: String, val size: Long, val addedAtSeconds: Long, /** Null if Android does not know it. */ val takenAtMillis: Long? = null) {
     val isVideo get() = mimeType.startsWith("video/")
 
-    /** Saved where galleries show it, although they cannot draw it. */
-    val isBrokenInGalleries get() = name.isHeif && MediaStore.Images.Media.EXTERNAL_CONTENT_URI.path!! in uri.path!!
+    val isInGallery get() = "/file/" !in uri.path.orEmpty()
+
+    /** Cameras write their names in capitals, and this app the endings of its own copies in small letters. */
+    val isFromCamera get() = name.substringAfterLast('.', "").let { it.isNotEmpty() && it == it.uppercase() }
+
+    /** The gallery shows it, although it was not meant to, or cannot draw it. */
+    fun isWronglyInGallery(mode: GalleryMode) = isInGallery && (name.isHeif || isFromCamera && when (mode) {
+        GalleryMode.Nothing -> true
+        GalleryMode.Jpeg -> !isVideo && mimeType != MediaKind.Jpeg.mimeType
+        GalleryMode.Originals -> false
+    })
+}
+
+/** Whether the file itself is saved where galleries find it. Android cannot draw HIF, and loses sight of kinds of RAW that it does not know. */
+internal fun isForGallery(file: CameraFile, mode: GalleryMode): Boolean = when (mode) {
+    GalleryMode.Nothing -> false
+    GalleryMode.Jpeg -> file.kind == MediaKind.Jpeg || file.kind == MediaKind.Video
+    GalleryMode.Originals -> file.kind != MediaKind.Heif && galleryType(file) != null
+}
+
+/** Whether the gallery needs a JPEG made from this file. Not if the camera took one too, which comes with the same import. */
+internal fun needsGalleryCopy(file: CameraFile, all: List<CameraFile>): Boolean {
+    val better = when (file.kind) {
+        MediaKind.Raw -> setOf(MediaKind.Jpeg, MediaKind.Heif)
+        MediaKind.Heif -> setOf(MediaKind.Jpeg)
+        else -> return false
+    }
+    return all.none { it.kind in better && it.name.substringBeforeLast('.') == file.name.substringBeforeLast('.') }
 }
 
 private val String.isHeif get() = endsWith(".HIF", ignoreCase = true) || endsWith(".HEIF", ignoreCase = true)
@@ -51,24 +77,35 @@ internal fun galleryType(file: CameraFile): String? {
 
 private const val OTHER_RAW = "image/x-dcraw"
 
+/** Android does not keep the type of files in hidden folders. Null if it is no photo or video. */
+internal fun hiddenType(name: String): String? = when (name.substringAfterLast('.', "").lowercase()) {
+    "jpg", "jpeg" -> MediaKind.Jpeg.mimeType
+    "mp4", "mov", "m4v", "mts", "lrv" -> MediaKind.Video.mimeType
+    "hif", "heif", "heic" -> MediaKind.Heif.mimeType
+    "arw" -> MediaKind.Raw.mimeType
+    else -> OTHER_RAW.takeIf { isRawName(name) }
+}
+
 /** Imported photos live in the phone's shared storage, so they stay if the app is removed. */
-class PhotoStore(private val context: Context, private val verifies: suspend () -> Boolean = { false }) {
+class PhotoStore(
+    private val context: Context, private val verifies: suspend () -> Boolean = { false }, private val galleryMode: suspend () -> GalleryMode = { GalleryMode.Nothing },
+) {
     private val resolver = context.contentResolver
 
     /** Saves a file that only becomes visible to other apps once [download] has finished. */
     suspend fun save(file: CameraFile, download: suspend (write: suspend (ByteArray) -> Unit) -> Unit): Uri =
         withContext(Dispatchers.IO) {
-            val collection = when (file.kind) {
-                MediaKind.Video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                MediaKind.Heif -> HIDDEN.also { hideFolder() }
-                else -> if (galleryType(file) != null) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else HIDDEN.also { hideFolder() }
+            val collection = when {
+                !isForGallery(file, galleryMode()) -> HIDDEN.also { hideFolder() }
+                file.kind == MediaKind.Video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
-            create(collection, file.name, galleryType(file) ?: OTHER_RAW, file.size, download)
+            create(collection, file.name, galleryType(file) ?: OTHER_RAW, file.size, download = download)
         }
 
-    /** Puts a finished copy next to the imported photos. */
-    suspend fun add(copy: File, mimeType: String): Uri = withContext(Dispatchers.IO) {
-        create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, copy.name, mimeType, copy.length()) { write ->
+    /** Puts a finished copy into the gallery. One that was made [automatically] has a folder of its own, because the library shows its original already. */
+    suspend fun add(copy: File, mimeType: String, automatically: Boolean = false): Uri = withContext(Dispatchers.IO) {
+        create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, copy.name, mimeType, copy.length(), if (automatically) COPIES_FOLDER else FOLDER) { write ->
             copy.inputStream().use { input ->
                 val buffer = ByteArray(256 * 1024)
                 while (true) {
@@ -81,11 +118,11 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
     }
 
     /** [size] is how many bytes have to arrive. A file with fewer or more of them is never shown. */
-    private suspend fun create(collection: Uri, name: String, mimeType: String, size: Long, download: suspend (write: suspend (ByteArray) -> Unit) -> Unit): Uri {
+    private suspend fun create(collection: Uri, name: String, mimeType: String, size: Long, folder: String = if (collection == HIDDEN) HIDDEN_FOLDER else FOLDER, download: suspend (write: suspend (ByteArray) -> Unit) -> Unit): Uri {
         val uri = resolver.insert(collection, ContentValues().apply {
             put(MediaColumns.DISPLAY_NAME, name)
             put(MediaColumns.MIME_TYPE, mimeType)
-            put(MediaColumns.RELATIVE_PATH, if (collection == HIDDEN) HIDDEN_FOLDER else FOLDER)
+            put(MediaColumns.RELATIVE_PATH, folder)
             put(MediaColumns.IS_PENDING, 1)
         }) ?: throw IOException("Android refused to create the file")
         var isSaved = false
@@ -125,7 +162,7 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
      * take up space for a week. Call it before anything new is saved.
      */
     suspend fun removeHalves(): Int = withContext(Dispatchers.IO) {
-        listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to FOLDER, MediaStore.Video.Media.EXTERNAL_CONTENT_URI to FOLDER, HIDDEN to HIDDEN_FOLDER).sumOf { (collection, folder) ->
+        listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to FOLDER, MediaStore.Images.Media.EXTERNAL_CONTENT_URI to COPIES_FOLDER, MediaStore.Video.Media.EXTERNAL_CONTENT_URI to FOLDER, HIDDEN to HIDDEN_FOLDER).sumOf { (collection, folder) ->
             try {
                 val which = Bundle().apply {
                     putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaColumns.IS_PENDING} = 1 AND ${MediaColumns.RELATIVE_PATH} = ? AND ${MediaColumns.OWNER_PACKAGE_NAME} = ?")
@@ -188,8 +225,7 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
     }
 
     /**
-     * Android cannot draw Sony's HIF files, so galleries would show each as a grey error tile. This file
-     * tells them to skip the folder. Without it the photos are still saved, just not hidden.
+     * This file tells galleries to skip the folder. Without it the photos are still saved, just not hidden.
      */
     private fun hideFolder() {
         val marker = File(Environment.getExternalStorageDirectory(), "$HIDDEN_FOLDER.nomedia")
@@ -201,16 +237,16 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
         }
     }
 
-    /** Moves HIF files that earlier versions saved among the visible photos. Returns how many could not be moved. */
-    suspend fun hideOlder(photos: List<SavedPhoto>): Int = withContext(Dispatchers.IO) {
+    /** Moves files out of the gallery. Returns the old and new addresses of those that could be moved. */
+    suspend fun hide(photos: List<SavedPhoto>): Map<Uri, Uri> = withContext(Dispatchers.IO) {
         hideFolder()
-        photos.count { photo ->
-            val change = ContentValues().apply { put(MediaColumns.RELATIVE_PATH, HIDDEN_FOLDER) }
+        val change = ContentValues().apply { put(MediaColumns.RELATIVE_PATH, HIDDEN_FOLDER) }
+        photos.associate { it.uri to ContentUris.withAppendedId(HIDDEN, ContentUris.parseId(it.uri)) }.filterValues { new ->
             try {
-                resolver.update(ContentUris.withAppendedId(HIDDEN, ContentUris.parseId(photo.uri)), change, null, null) != 1
+                resolver.update(new, change, null, null) == 1
             } catch (error: RuntimeException) {
                 Log.w("PhotoStore", "Could not move a photo", error)
-                true
+                false
             }
         }
     }
@@ -230,15 +266,12 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val name = cursor.getString(1).orEmpty()
+                // Notes lie in the hidden folder too.
+                val type = (if (collection == HIDDEN) hiddenType(name) else if (name.isHeif) MediaKind.Heif.mimeType else cursor.getString(2).orEmpty()) ?: continue
                 add(SavedPhoto(
                     uri = ContentUris.withAppendedId(collection, cursor.getLong(0)),
                     name = name,
-                    // Android does not keep the type of files in hidden folders.
-                    mimeType = when {
-                        name.isHeif -> MediaKind.Heif.mimeType
-                        collection == HIDDEN && isRawName(name) -> OTHER_RAW
-                        else -> cursor.getString(2).orEmpty()
-                    },
+                    mimeType = type,
                     size = cursor.getLong(3),
                     addedAtSeconds = cursor.getLong(4),
                     takenAtMillis = cursor.getLong(5).takeIf { it > 0 },
@@ -249,6 +282,7 @@ class PhotoStore(private val context: Context, private val verifies: suspend () 
 
     companion object {
         const val FOLDER = "DCIM/Camera Companion/"
+        private const val COPIES_FOLDER = "Pictures/Camera Companion/"
         private const val HIDDEN_FOLDER = "Documents/Camera Companion/"
         private val HIDDEN: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }

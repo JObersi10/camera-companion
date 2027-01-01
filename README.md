@@ -101,7 +101,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | Files | Open and edit |
 |---|---|
 | **JPEG, HIF, ARW** from Sony | ✅ Tested, with all shades |
-| **CR3, CR2, NEF, RAF, RW2, ORF, PEF, DNG** and others | 🔄 Built on LibRaw, not tried with photos of real cameras yet. [The whole list, and what is missing](docs/camera-compatibility.md#raw-files-of-other-makers) |
+| **CR3, CR2, NEF, RAF, RW2, ORF, DNG** and others | ✅ Opened, edited and exported with a public photo of each. [The whole list, and what is missing](docs/camera-compatibility.md#raw-files-of-other-makers) |
 
 Cameras of other brands cannot be controlled yet, but their photos can be copied over a USB cable (🔄).
 

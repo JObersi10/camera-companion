@@ -61,6 +61,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
 - ✅ Following somebody who is so close that only the face is left
 - 🔄 A place in the picture of one's own, while the gimbal follows
+- 🔄 Following somebody who moves freely in the picture
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
 - ⬜ Other DJI gimbals
@@ -76,17 +77,65 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Photos and videos
 
 - ✅ Import of JPEG, HIF, RAW and video
-- 🔄 RAW of other makers, such as CR3, CR2, NEF, RAF, RW2, ORF and DNG. Not tried with real photos yet. [The list](docs/camera-compatibility.md#raw-files-of-other-makers)
+- ✅ RAW of other makers, such as CR3, CR2, NEF, RAF, RW2, ORF and DNG. 🔄 Copied from their cameras. [The list](docs/camera-compatibility.md#raw-files-of-other-makers)
 - ⬜ TIFF, JPEG XL and Sigma's X3F, and Nikon's *High Efficiency* RAW with all its shades
 - ✅ Watching a video on a Sony camera before importing it. 🔄 With a GoPro
 - 🔄 Viewer with inspection, comparison, ratings and all metadata
 - 🔄 Editor: light, colour, curves, mixer, grading, detail, perspective, presets, history, versions, several photos at once
-- 🔄 Selecting the subject, the sky, or whatever is tapped
+- ✅ Selecting the subject, the sky, or whatever is tapped, also several things together. 🔄 People first
 - 🔄 Video player with jog wheel, shuttle, LUT, loop, levels and two takes side by side
 - 🔄 Stacks of what belongs together, stars for the sharpest photos, looks taken from other photos, details to edit
 - 🔄 Two videos in step by timecode or sound
-- ⬜ Removing small things from a photo
-- ⬜ Export with 16 bits per colour
+
+### Later, for a better photo editor
+
+Nobody works on these yet. Everything stays on the phone, so there will be no accounts, no cloud and no links to shared albums.
+
+Two free projects show how much is possible: [LightCraft](https://github.com/storytold/lightcraft) (Apache 2.0) and
+[CalibRaw](https://github.com/Duecki1/CalibRaw) (GPL 3.0). Both licences allow to build on their ideas and, with their names kept, on their code.
+
+**More pleasant, and quicker to a good photo**
+
+- ⬜ *Auto* that learns, if it is turned on: it remembers what somebody changes after it, and which photos were edited how, and comes closer to that the next
+  time. A small model of a few numbers, trained and kept on the phone, which can be looked at, paused and forgotten
+- ⬜ The same for a look: learned from photos that somebody likes, and offered as a preset
+- ⬜ Copying only some of the edits, and for several photos starting from what each of them has already
+- ⬜ An editor with less on the screen: the most used sliders first, and the amount of a preset or of *Auto* with one finger on the photo
+- ⬜ Short films that show an edit step by step
+
+**Tools**
+
+- ⬜ More ways to select: a line drawn by hand (lasso), corners that are tapped (polygon), and a brush that finds the edges by itself
+- ⬜ Removing dust and small things from a photo, and later larger ones with a neural network on the phone
+- ⬜ Blur that grows with the distance, like that of a lens. Now the whole background is blurred alike
+- ⬜ Less noise and more detail with a neural network, and enlarging
+- ⬜ Changing one colour that was picked in the photo, everywhere in it
+- ⬜ A glow around bright places, and presets that look for the subject or the sky by themselves
+- ⬜ Selecting by distance
+- ⬜ Light, colour and presets for videos, saved as a new video. Until now, a LUT is only shown while playing
+- ⬜ Photos with a wider range of brightness (HDR), from RAW, for screens that can show it
+- ⬜ Suggestions that fit the photo, each applied with one tap
+- ⬜ Export with 16 bits per colour, in other colour spaces such as Display P3, and sharpened for its size
+- ⬜ Presets of Lightroom, to open (XMP, DNG and the older lrtemplate) and to share (XMP). Ours are files of our own
+- ⬜ LUTs in more formats than .cube, such as .3dl and pictures (Hald CLUT), and several at once
+- ⬜ Edits that go along with a RAW file, in an XMP file beside it or as DNG, so that other editors can go on with them
+- ⬜ Faults of the lens corrected for other makers than Sony
+- ⬜ RAW photos with the phone's own camera
+- ⬜ Curves by regions (shadows, darks, lights, highlights) beside the points, and a main curve that keeps the colours as they are
+- ⬜ A mix for black and white, where each colour gets its own brightness
+- ⬜ Highlights that roll off softly like on film, and local contrast without halos
+- ⬜ Parts that are put together from others by adding, taking away or overlapping, and parts of a person such as face, skin, hair and clothes
+- ⬜ Cloning and healing with a brush
+- ⬜ Effects: light rays, halation, fog, tilt-shift, motion blur, and light that is added afterwards
+- ⬜ Several photos into one: brackets to one with all shades, focus stacks, star trails, long exposures, and bursts with less noise
+- ⬜ Colour edges removed with any lens, by measuring them in the photo
+
+**Library**
+
+- ⬜ Showing where the camera focused, at full size, one photo after the other
+- ⬜ Albums, with a cover that is chosen
+- ⬜ Searching and sorting the library by date, name, camera, lens, rating and whether a photo was edited
+- ⬜ Keywords, and finding photos by what is in them, with a neural network on the phone
 
 ## The app
 

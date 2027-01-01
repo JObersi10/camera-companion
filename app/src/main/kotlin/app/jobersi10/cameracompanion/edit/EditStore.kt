@@ -78,6 +78,12 @@ class EditStore(private val context: Context) {
         })))
     }
 
+    /** For a photo that has a new address. */
+    suspend fun move(from: Uri, to: Uri) = withContext(saving) {
+        val file = fileOf(from)
+        if (file.exists()) file.renameTo(fileOf(to))
+    }
+
     suspend fun addPreset(name: String, edits: PhotoEdits) = changePresets { list -> list.filterNot { it.name == name } + Preset(name, edits.lookOnly) }
     suspend fun deletePreset(name: String) = changePresets { list -> list.filterNot { it.name == name } }
 

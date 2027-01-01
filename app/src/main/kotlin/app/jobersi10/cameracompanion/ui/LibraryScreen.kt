@@ -113,6 +113,7 @@ fun LibraryScreen(viewModel: LibraryViewModel) {
             )
         },
     ) { insets ->
+        val galleryMode by viewModel.galleryMode.collectAsStateWithLifecycle()
         val saved = photos ?: return@Scaffold
         if (saved.isEmpty()) {
             Box(Modifier.padding(insets)) {
@@ -132,9 +133,9 @@ fun LibraryScreen(viewModel: LibraryViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                val broken = saved.filter { it.isBrokenInGalleries }
-                if (broken.isNotEmpty()) item(key = "broken", span = { GridItemSpan(maxLineSpan) }) {
-                    MoveCard(broken.size, viewModel) { viewModel.hideOlder(broken) }
+                val wrong = galleryMode?.let { mode -> saved.filter { it.isWronglyInGallery(mode) } }.orEmpty()
+                if (wrong.isNotEmpty()) item(key = "broken", span = { GridItemSpan(maxLineSpan) }) {
+                    MoveCard(wrong.size, viewModel) { viewModel.hideFromGallery(wrong) }
                 }
                 if (ratings.isNotEmpty() || filter != RatingFilter.All) item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
@@ -183,9 +184,9 @@ private fun MoveCard(count: Int, viewModel: LibraryViewModel, onMove: () -> Unit
     val hasFailed by viewModel.hasMoveFailed.collectAsStateWithLifecycle()
     Card(Modifier.padding(12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(pluralStringResource(R.plurals.heif_move_title, count, count), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(if (hasFailed) R.string.heif_move_failed else R.string.heif_move_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onMove, Modifier.align(Alignment.End)) { Text(stringResource(R.string.heif_move)) }
+            Text(pluralStringResource(R.plurals.gallery_move_title, count, count), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (hasFailed) R.string.gallery_move_failed else R.string.gallery_move_body), style = MaterialTheme.typography.bodyMedium)
+            Button(onMove, Modifier.align(Alignment.End)) { Text(stringResource(R.string.gallery_move)) }
         }
     }
 }

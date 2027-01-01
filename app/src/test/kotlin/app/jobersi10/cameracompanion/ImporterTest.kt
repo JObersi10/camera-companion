@@ -68,6 +68,29 @@ class ImporterTest {
     }
 
     @Test
+    fun `what is left to do with a file happens while the next one arrives, and nothing is forgotten at the end`() = runTest {
+        val copy = CompletableDeferred<Unit>()
+        val done = mutableListOf<String>()
+        lateinit var importer: Importer
+        importer = Importer(backgroundScope, { file, _ -> saved.add(file.name) }, flowOf(ImportSize.Full), finish = { file, _ ->
+            if (file.id == 2L) copy.await()
+            if (file.id == 3L) throw IllegalStateException("cannot be drawn")
+            done += file.name
+        })
+        importer.add(ScriptedClient(), files.take(2))
+        runCurrent()
+        assertEquals(listOf("1.ARW", "2.ARW"), saved)
+        // The last copy is still being made, so the import goes on, and takes more files.
+        assertTrue(importer.state.value.isRunning)
+        importer.add(ScriptedClient(), files.drop(2))
+        copy.complete(Unit)
+        runCurrent()
+        assertEquals(files.map { it.name }, saved)
+        assertEquals(listOf("1.ARW", "2.ARW", "4.ARW"), done)
+        assertTrue(importer.state.value.isComplete)
+    }
+
+    @Test
     fun `a full phone says so, instead of filling up to the last byte`() = runTest {
         val importer = Importer(backgroundScope, { file, _ -> saved.add(file.name) }, flowOf(ImportSize.Full), freeBytes = { 120_000_000 })
         importer.add(ScriptedClient(), files.take(1))

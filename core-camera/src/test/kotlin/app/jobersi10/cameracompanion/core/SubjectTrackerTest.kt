@@ -381,6 +381,44 @@ class SubjectTrackerTest {
     }
 
     @Test
+    fun `whoever seems to drop to the floor right before they are lost is not followed down`() {
+        for (speed in listOf(0.3f, 0.44f, 1f)) {
+            val tracker = SubjectTracker().apply { vigour = speed }
+            val told = (0 until 150).map { frame ->
+                // As it was when things on a table were taken for somebody.
+                val y = if (frame < 60) 0.48f else 0.86f
+                tracker.follow(box(0.6f, y).takeIf { frame < 78 }, 1_000L + frame * 33).tilt
+            }
+            assertTrue("$speed: ${told.drop(58).min()}", told.drop(58).min() > -0.01f)
+        }
+    }
+
+    /** Somebody at [placeOf] the second in a room, and a gimbal that turns 2.5 pictures a second. Returns where they are in the picture, and how the gimbal turned. */
+    private fun freely(placeOf: (Float) -> Float): List<Pair<Float, Float>> {
+        val tracker = SubjectTracker().apply { isFree = true; vigour = 0.44f; maxSpeed = 0.5f }
+        val seen = ArrayDeque(List(18) { placeOf(0f) })
+        var aim = 0f
+        return (0 until 300).map { frame ->
+            val place = placeOf(frame / 30f) - aim
+            seen.addLast(place)
+            val x = seen.removeFirst()
+            val speed = tracker.follow(box(x, 0.45f).takeIf { x in 0f..1f }, 1_000L + frame * 33).pan
+            aim += speed * 2.5f / 30
+            place to speed
+        }
+    }
+
+    @Test
+    fun `whoever moves freely is left alone anywhere in the picture, and brought back before they leave it`() {
+        val pacing = freely { 0.5f + 0.2f * kotlin.math.sin(it) }
+        assertTrue("${pacing.maxOf { kotlin.math.abs(it.second) }}", pacing.all { it.second == 0f })
+        val leaving = freely { if (it < 2) 0.5f else minOf(0.5f + (it - 2) * 0.3f, 1.4f) }
+        assertTrue("${leaving.map { it.first }}", leaving.all { it.first in 0.05f..0.95f })
+        // Not to the middle, only back into it.
+        assertTrue("ends at ${leaving.last()}", leaving.last().first in 0.53f..0.8f && leaving.last().second == 0f)
+    }
+
+    @Test
     fun `knows that the gimbal stopped while no pictures came`() {
         val axis = DelayedAxis()
         axis.order(0.5f, 1_000)

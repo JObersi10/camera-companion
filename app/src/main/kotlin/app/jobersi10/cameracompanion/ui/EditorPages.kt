@@ -167,13 +167,17 @@ private fun PresetPicker(photo: Bitmap, state: EditorState, store: EditStore) {
         all.forEachIndexed { index, (name, look) ->
             val picture by produceState<Bitmap?>(null, small, look) { value = withContext(Dispatchers.Default) { look.copy(lut = null).applyTo(small) } }
             val isOwn = index in 1..own.size
-            Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                // The name belongs to it too, because fingers land there as well.
+                Modifier.width(84.dp).clip(RoundedCornerShape(16.dp))
+                    .combinedClickable(
+                    onLongClickLabel = if (isOwn) stringResource(R.string.delete) else null, onLongClick = if (isOwn) ({ asksToDelete = name }) else null, onClickLabel = name,
+                ) { state.offer(R.string.edit_preset, (state.offered?.takeIf { state.isOfferCurrent && it.title == R.string.edit_preset }?.from ?: state.edits).withLookOf(look)) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Box(
                     Modifier.size(84.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(if (current == look) 3.dp else 0.dp, if (current == look) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
-                        .combinedClickable(
-                            onLongClickLabel = if (isOwn) stringResource(R.string.delete) else null, onLongClick = if (isOwn) ({ asksToDelete = name }) else null, onClickLabel = name,
-                        ) { state.offer(R.string.edit_preset, (state.offered?.takeIf { state.isOfferCurrent && it.title == R.string.edit_preset }?.from ?: state.edits).withLookOf(look)) },
+                        .border(if (current == look) 3.dp else 0.dp, if (current == look) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp)),
                 ) { picture?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) } }
                 Text(name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

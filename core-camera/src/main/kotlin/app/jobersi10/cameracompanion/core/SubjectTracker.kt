@@ -46,6 +46,9 @@ class SubjectTracker {
     /** Keeps an eye on the subject, but lets the gimbal stand still. */
     var isPaused = false
 
+    /** Whoever is followed may be anywhere in the picture. The gimbal only turns when they are about to leave it. */
+    var isFree = false
+
     /** A hand steers the gimbal. It means every movement, so it is followed at full speed, up and down as well, and without waiting. */
     var isSteered = false
         set(value) {
@@ -78,7 +81,7 @@ class SubjectTracker {
     }
 
     private val panAxis = DelayedAxis()
-    private val tiltAxis = DelayedAxis()
+    private val tiltAxis = DelayedAxis().apply { fallPatience = FALL_SECONDS }
 
     private var lens = 0f
 
@@ -102,7 +105,12 @@ class SubjectTracker {
     val headWidth get() = aim.faceWidth
 
     /** How far the subject may sway without the gimbal, depending on how large the head is, and with it on the lens and the distance. */
-    private fun giveRoom() {
+    private fun giveRoom(found: FocusBox) {
+        // Somebody large reaches the edge sooner.
+        val width = if (aim.faceWidth > 0f) aim.faceWidth * 2 else found.width
+        val height = if (aim.faceHeight > 0f) aim.faceHeight * 1.5f else found.height
+        panAxis.freedom = if (isFree && !isSteered) (0.5f - MARGIN - width / 2).coerceIn(LEAST_FREEDOM, MOST_FREEDOM) else 0f
+        tiltAxis.freedom = if (isFree && !isSteered) (0.5f - MARGIN - height / 2).coerceIn(LEAST_FREEDOM, MOST_FREEDOM) else 0f
         val share = 1.3f - 0.7f * vigour
         panAxis.room = (if (aim.faceWidth == 0f) ROOM else aim.faceWidth * 0.45f).coerceIn(ROOM, MOST_ROOM) * share
         tiltAxis.room = (if (aim.faceHeight == 0f) ROOM_ABOVE else aim.faceHeight * 0.5f).coerceIn(ROOM_ABOVE, MOST_ROOM_ABOVE) * share
@@ -120,7 +128,7 @@ class SubjectTracker {
     }
 
     /** Whether the subject stands about where it should be, and the gimbal hardly turns. */
-    val isCalm get() = max(abs(speed.pan), abs(speed.tilt)) < 0.05f && max(abs(panAxis.distanceNow), abs(tiltAxis.distanceNow)) < 0.12f
+    val isCalm get() = max(abs(speed.pan), abs(speed.tilt)) < 0.05f && if (isFree) !panAxis.isFetching && !tiltAxis.isFetching else max(abs(panAxis.distanceNow), abs(tiltAxis.distanceNow)) < 0.12f
 
     private var movedMillis = 0L
 
@@ -227,7 +235,7 @@ class SubjectTracker {
         if (isSteered && panAxis.trust > 0.3f) tiltAxis.keepReach(panAxis.reach * LEAST_TILT..panAxis.reach * MOST_TILT)
         val point = if (isSteered) Framing(found.centerX, found.centerY) else aim.of(found, nowMillis)
         aimedAt = point
-        giveRoom()
+        giveRoom(found)
         speed = GimbalSpeed(
             pan = panAxis.speedFor(point.x - framing.x, maxSpeed, nowMillis),
             tilt = tiltAxis.speedFor(framing.y - point.y, maxSpeed, nowMillis),
@@ -275,8 +283,8 @@ class SubjectTracker {
         if (missingMillis >= GLIDE_MILLIS) return null
         val limit = min(maxSpeed, PURSUIT_SPEED) * (1 - missingMillis / GLIDE_MILLIS.toFloat())
         val pan = panAxis.walkSpeed.coerceIn(-limit, limit)
-        val tilt = (tiltAxis.walkSpeed * 0.5f).coerceIn(-limit * 0.4f, limit * 0.4f)
-        return GimbalSpeed(pan, tilt).takeIf { pan != 0f || tilt != 0f }
+        // Up or down, they mostly only seemed to go, and the gimbal would end at the floor.
+        return GimbalSpeed(pan, 0f).takeIf { pan != 0f }
     }
 
     /** A subject that left over the edge is probably just outside, so keep turning that way for a moment. */
@@ -365,6 +373,13 @@ class SubjectTracker {
         /** On a wide and on a long lens it was 3.3 times as far, measured in heights and widths of the picture. */
         const val LEAST_TILT = 2.6f
         const val MOST_TILT = 4.2f
+        /** Longer than it takes to lose somebody who was confused with a thing. */
+        const val FALL_SECONDS = 0.7f
+
+        /** As parts of the picture. The picture is late, so there has to be some way left to the edge. */
+        const val MARGIN = 0.12f
+        const val LEAST_FREEDOM = 0.12f
+        const val MOST_FREEDOM = 0.3f
         const val ROOM = 0.06f
         const val MOST_ROOM = 0.1f
         const val ROOM_ABOVE = 0.06f

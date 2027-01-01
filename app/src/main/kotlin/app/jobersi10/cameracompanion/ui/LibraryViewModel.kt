@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
@@ -10,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import app.jobersi10.cameracompanion.BackgroundMode
 import app.jobersi10.cameracompanion.CompanionApplication
 import app.jobersi10.cameracompanion.ImportChoice
+import app.jobersi10.cameracompanion.GalleryMode
 import app.jobersi10.cameracompanion.ImportSize
 import app.jobersi10.cameracompanion.Rating
 import app.jobersi10.cameracompanion.SavedPhoto
@@ -152,8 +154,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     val hasMoveFailed = mutableHasMoveFailed.asStateFlow()
 
-    fun hideOlder(photos: List<SavedPhoto>) {
-        viewModelScope.launch { mutableHasMoveFailed.value = repository.photos.hideOlder(photos) > 0 }
+    val galleryMode = repository.preferences.galleryMode.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    fun setGalleryMode(mode: GalleryMode) {
+        viewModelScope.launch { repository.preferences.setGalleryMode(mode) }
+    }
+
+    fun hideFromGallery(photos: List<SavedPhoto>) {
+        viewModelScope.launch { mutableHasMoveFailed.value = repository.hideFromGallery(photos) > 0 }
     }
 
     val edits = repository.edits
@@ -186,7 +193,20 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         try {
             getApplication<Application>().contentResolver.loadThumbnail(uri, Size(512, 512), null)
         } catch (_: IOException) {
+            // Android makes none for some files in hidden folders.
+            firstPicture(uri)
+        }
+    }
+
+    private fun firstPicture(uri: Uri): Bitmap? {
+        val reader = MediaMetadataRetriever()
+        return try {
+            reader.setDataSource(getApplication(), uri)
+            reader.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
+        } catch (_: RuntimeException) {
             null
+        } finally {
+            reader.release()
         }
     }
 

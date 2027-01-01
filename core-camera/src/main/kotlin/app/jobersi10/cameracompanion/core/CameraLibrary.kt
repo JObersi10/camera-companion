@@ -14,7 +14,7 @@ enum class MediaKind(val mimeType: String) {
 fun isRawName(name: String): Boolean = name.substringAfterLast('.', "").uppercase() in RAW_ENDINGS
 
 private val RAW_ENDINGS = setOf(
-    "ARW", "SR2", "SRF", "CR3", "CR2", "CRW", "NEF", "NRW", "RAF", "RW2", "RWL", "ORF", "ORI", "PEF", "DNG", "SRW", "3FR", "FFF", "IIQ", "ERF", "MEF", "MOS", "MRW", "GPR",
+    "ARW", "SR2", "SRF", "CR3", "CR2", "CRW", "NEF", "NRW", "RAF", "RW2", "RWL", "ORF", "ORI", "PEF", "DNG", "SRW", "3FR", "FFF", "IIQ", "ERF", "MEF", "MOS", "MRW", "GPR", "DCR", "KDC",
 )
 
 /** [clip] is only known for videos of cameras that write a timecode. */

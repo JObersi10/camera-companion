@@ -201,6 +201,15 @@ class ScreensTest {
         throw AssertionError("“$text” did not appear. On the screen: ${shown.joinToString(" | ")}", error)
     }
 
+    /** Opens one page of the settings, also from another one. */
+    private fun openSettings(page: String) {
+        compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().firstOrNull()?.let { compose.onNodeWithContentDescription("Back").performClick() }
+        openTab("Settings")
+        waitFor(page)
+        compose.onNodeWithText(page).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
     private fun openTab(name: String) = compose.onAllNodes(hasText(name) and isSelectable()).onFirst().performClick()
 
     /** Draws every window, so that open sheets appear on top of the screen behind them. */
@@ -222,7 +231,7 @@ class ScreensTest {
     @Test
     fun `buttons of a controller can be given another meaning`() {
         val repository = show()
-        openTab("Settings")
+        openSettings("Buttons and automation")
         compose.onNodeWithText("Choose what each button does").performScrollTo().performClick()
         waitFor("Add button")
         save("keys")
@@ -267,7 +276,7 @@ class ScreensTest {
     @Test
     fun `guides explain how to connect`() {
         show()
-        openTab("Settings")
+        openSettings("Help")
         compose.onNodeWithText("Step-by-step guides").performScrollTo().performClick()
         waitFor("Sony cameras")
         compose.onNodeWithText("Sony cameras").performClick()
@@ -1761,7 +1770,7 @@ class ScreensTest {
     fun `checklist shows what the camera offers`() {
         connect()
         show()
-        openTab("Settings")
+        openSettings("Help")
         compose.onNodeWithText("What this camera supports").performScrollTo().performClick()
         waitFor("Taking photos")
         save("support")
@@ -1807,16 +1816,22 @@ class ScreensTest {
         waitFor("Open photos")
         save("library")
         openTab("Settings")
-        waitFor("Import page")
+        waitFor("Import and gallery")
         save("settings")
+        openSettings("While the app is closed")
+        save("settings-background")
         compose.onNodeWithText("Import by itself").assertExists()
         compose.onNodeWithText("Not in the background").performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Not in the background") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Import by itself").assertDoesNotExist()
+        openSettings("Import and gallery")
+        save("settings-import")
         compose.onNodeWithText("Photos only").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText("Photos only") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
+        openSettings("Look, sound and vibration")
+        save("settings-looks")
         compose.onNodeWithText("Dark").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("System").performScrollTo().performClick()

@@ -23,17 +23,26 @@ class ThingFinder(private val context: Context) : AutoCloseable {
     fun at(picture: Bitmap, x: Float, y: Float): ThingMask? {
         if (hasFailed) return null
         return try {
-            val result = (segmenter ?: create().also { segmenter = it })
-                .segment(BitmapImageBuilder(picture).build(), RegionOfInterest.create(NormalizedKeypoint.create(x, y)))
-            val mask = result.confidenceMasks().get().last()
-            val numbers = ByteBufferExtractor.extract(mask).order(ByteOrder.nativeOrder()).asFloatBuffer()
-            ThingMask(mask.width, mask.height, FloatArray(mask.width * mask.height) { numbers.get(it) })
+            // MediaPipe 0.10.35 takes this point for pixels, whatever its name says. Given parts of the picture, it always selected
+            // the corner at the top left. In case a later version keeps its word, the answer has to hold the point.
+            val found = segment(picture, x * picture.width, y * picture.height)
+            if (found.at(x, y) > HOLDS) found else segment(picture, x, y).takeIf { it.at(x, y) > HOLDS } ?: found
         } catch (error: RuntimeException) {
             fail(error)
         } catch (error: LinkageError) {
             fail(error)
         }
     }
+
+    private fun segment(picture: Bitmap, x: Float, y: Float): ThingMask {
+        val result = (segmenter ?: create().also { segmenter = it })
+            .segment(BitmapImageBuilder(picture).build(), RegionOfInterest.create(NormalizedKeypoint.create(x, y)))
+        val mask = result.confidenceMasks().get().last()
+        val numbers = ByteBufferExtractor.extract(mask).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        return ThingMask(mask.width, mask.height, FloatArray(mask.width * mask.height) { numbers.get(it) })
+    }
+
+    private fun ThingMask.at(x: Float, y: Float) = values[(y * height).toInt().coerceIn(0, height - 1) * width + (x * width).toInt().coerceIn(0, width - 1)]
 
     private fun fail(error: Throwable): ThingMask? {
         Log.w("ThingFinder", "Things cannot be selected", error)
@@ -51,5 +60,9 @@ class ThingFinder(private val context: Context) : AutoCloseable {
     override fun close() {
         segmenter?.close()
         segmenter = null
+    }
+
+    private companion object {
+        const val HOLDS = 0.3f
     }
 }

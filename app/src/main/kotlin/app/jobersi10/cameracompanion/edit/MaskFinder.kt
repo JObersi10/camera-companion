@@ -2,9 +2,13 @@ package app.jobersi10.cameracompanion.edit
 
 import android.content.Context
 import android.graphics.Bitmap
+import app.jobersi10.cameracompanion.core.Body
+import app.jobersi10.cameracompanion.gestures.BodyFinder
+import app.jobersi10.cameracompanion.gestures.CloseFaceFinder
 import app.jobersi10.cameracompanion.gestures.ThingFinder
 import app.jobersi10.cameracompanion.tracking.CutKind
 import app.jobersi10.cameracompanion.tracking.SubjectMasker
+import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -28,19 +32,63 @@ interface PartFinder : AutoCloseable {
 
 class MaskFinder(context: Context) : PartFinder {
     private val things = ThingFinder(context)
+    private val bodies = BodyFinder(context)
+    private val faces = CloseFaceFinder(context)
     private val subjects = SubjectMasker(context, CutKind.Subject)
     private val skies = SubjectMasker(context, CutKind.Sky)
     private val oneAtATime = Mutex()
 
-    override suspend fun subject(photo: Bitmap): MaskGrid? = find(photo, CutKind.Subject, subjects)
+    /** People first, because photos with people are about them. Else what stands out, or what is in focus. */
+    override suspend fun subject(photo: Bitmap): MaskGrid? {
+        val people = work { people(photo) }
+        if (people != null && people.grid != null) return people.grid
+        val found = find(photo, CutKind.Subject, subjects)
+        return work {
+            val focus = Focus.of(photo)
+            focus.insteadOf(found)?.let { refine(photo, it, focus.width, focus.height) }?.takeIf { it.coverage > LEAST }
+        } ?: found
+    }
+
+    /**
+     * The network for subjects cuts people out best, with their hair and what they hold. So it is asked first, and only if it left out
+     * somebody, each of them is selected like with a tap on the head and the chest.
+     */
+    private fun people(photo: Bitmap): Found? {
+        val small = photo.forNetwork()
+        val seen = bodies.find(small).orEmpty()
+        val near = faces.find(small).filter { face -> seen.none { it.isAt(face.centerX, face.centerY) } }.map(Body::ofFace)
+        val all = (seen + near).filter { it.head.height > SMALLEST_HEAD }.sortedByDescending { it.head.height }.take(MOST_PEOPLE)
+        if (all.isEmpty()) return null
+        fun MaskGrid.holds(body: Body) = at(body.head.centerX, body.head.centerY) > 0.5f
+        val usual = subjects.cut(photo.pixels(CutKind.Subject.side, CutKind.Subject.side))?.takeIf(::isSure)?.let { refine(photo, it, CutKind.Subject.side, CutKind.Subject.side) }
+        if (usual != null && all.all { usual.holds(it) }) return Found(usual)
+        var sum: FloatArray? = null
+        var width = 0
+        var height = 0
+        for (body in all) {
+            val chest = things.at(small, body.chest.centerX.coerceIn(0f, 1f), (body.chest.centerY + body.chest.height / 4).coerceIn(0f, 1f)) ?: return null
+            val head = things.at(small, body.head.centerX.coerceIn(0f, 1f), body.head.centerY.coerceIn(0f, 1f)) ?: return null
+            val both = FloatArray(chest.values.size) { max(chest.values[it], head.values[it]) }
+            // A tree or a coat that was taken for somebody has no outline like this.
+            if (both.count { it > 0.5f } > both.size * MOST_OF_A_PHOTO) continue
+            width = chest.width
+            height = chest.height
+            sum = sum?.let { before -> FloatArray(both.size) { max(before[it], both[it]) } } ?: both
+        }
+        return Found(sum?.let { refine(photo, it, width, height) }?.takeIf { it.coverage > LEAST })
+    }
+
+    private class Found(val grid: MaskGrid?)
+
     override suspend fun sky(photo: Bitmap): MaskGrid? = find(photo, CutKind.Sky, skies)
 
     private suspend fun find(photo: Bitmap, kind: CutKind, masker: SubjectMasker) = work {
-        masker.cut(photo.pixels(kind.side, kind.side))?.let { refine(photo, it, kind.side, kind.side) }?.takeIf { it.coverage > LEAST }
+        masker.cut(photo.pixels(kind.side, kind.side))?.takeIf { kind != CutKind.Subject || isSure(it) }?.let { refine(photo, it, kind.side, kind.side) }?.takeIf { it.coverage > LEAST }
     }
 
     override suspend fun thing(photo: Bitmap, x: Float, y: Float): MaskGrid? = work {
-        things.at(photo.forNetwork(), x, y)?.let { refine(photo, it.values, it.width, it.height) }?.takeIf { it.coverage > LEAST / 20 }
+        val found = things.at(photo.forNetwork(), x, y)?.let { refine(photo, connectedWith(it.values, it.width, x, y), it.width, it.height) }
+        found?.takeIf { it.coverage > LEAST / 20 && it.at(x, y) > 0.3f } ?: zoneAround(photo, x, y)
     }
 
     @Volatile
@@ -54,6 +102,8 @@ class MaskFinder(context: Context) : PartFinder {
         CoroutineScope(Dispatchers.Default).launch {
             oneAtATime.withLock {
                 things.close()
+                bodies.close()
+                faces.close()
                 subjects.close()
                 skies.close()
             }
@@ -63,12 +113,91 @@ class MaskFinder(context: Context) : PartFinder {
     private companion object {
         /** Less than this part of a photo is no subject and no sky. */
         const val LEAST = 0.004f
+
+        /** Smaller people, as parts of the height of the photo, only walk through it. */
+        const val SMALLEST_HEAD = 0.035f
+        const val MOST_PEOPLE = 3
+        const val MOST_OF_A_PHOTO = 0.85f
     }
 }
 
-private fun Bitmap.pixels(width: Int, height: Int): IntArray {
+internal fun Bitmap.pixels(width: Int, height: Int): IntArray {
     val small = Bitmap.createScaledBitmap(this, width, height, true)
     return IntArray(width * height).also { small.getPixels(it, 0, width, 0, 0, width, height) }
+}
+
+/**
+ * A zone around this place, for walls, trees, sky and everything else that is no single thing. It spreads evenly, and every edge
+ * on its way makes it end earlier, so that it does not run over the outline of what was tapped.
+ */
+internal fun zoneAround(photo: Bitmap, x: Float, y: Float): MaskGrid {
+    val scale = min(1f, ZONE_GRID / max(photo.width, photo.height))
+    val width = max(2, (photo.width * scale).roundToInt())
+    val height = max(2, (photo.height * scale).roundToInt())
+    val colors = photo.pixels(width, height)
+    val planes = List(3) { plane -> FloatArray(colors.size) { (colors[it] shr (16 - 8 * plane) and 0xff) / 255f }.averaged(width, height, 2) }
+    val step = 1f / max(width, height)
+    val ways = FloatArray(colors.size) { Float.MAX_VALUE }
+    val start = (y * height).toInt().coerceIn(0, height - 1) * width + (x * width).toInt().coerceIn(0, width - 1)
+    ways[start] = 0f
+    val waiting = PriorityQueue<Pair<Float, Int>>(64, compareBy { it.first })
+    waiting.add(0f to start)
+    while (true) {
+        val (way, at) = waiting.poll() ?: break
+        if (way > ways[at]) continue
+        for (down in -1..1) for (right in -1..1) {
+            val column = at % width + right
+            val row = at / width + down
+            if (right == 0 && down == 0 || column !in 0 until width || row !in 0 until height) continue
+            val next = row * width + column
+            val length = if (right != 0 && down != 0) 1.414f else 1f
+            val change = planes.maxOf { abs(it[next] - it[at]) }
+            val longer = way + length * step + EDGES_COUNT * max(0f, change - CALM * length)
+            if (longer < ways[next] && longer < ZONE) {
+                ways[next] = longer
+                waiting.add(longer to next)
+            }
+        }
+    }
+    return refine(photo, FloatArray(ways.size) { ((ZONE - ways[it]) / (ZONE * 0.2f)).coerceIn(0f, 1f) }, width, height)
+}
+
+private const val ZONE_GRID = 256f
+
+/** How far a zone reaches where there are no edges, as a part of the longer side of the photo. */
+private const val ZONE = 0.17f
+private const val EDGES_COUNT = 0.55f
+private const val CALM = 0.012f
+
+/** Only what is connected with this place. A network also picks up things elsewhere that look alike. */
+internal fun connectedWith(answer: FloatArray, width: Int, x: Float, y: Float): FloatArray {
+    val height = answer.size / width
+    val start = (y * height).toInt().coerceIn(0, height - 1) * width + (x * width).toInt().coerceIn(0, width - 1)
+    val kept = FloatArray(answer.size)
+    if (answer[start] < CONNECTS) return kept
+    val waiting = ArrayDeque(listOf(start))
+    kept[start] = answer[start]
+    while (waiting.isNotEmpty()) {
+        val at = waiting.removeFirst()
+        val column = at % width
+        for (next in intArrayOf(if (column > 0) at - 1 else -1, if (column < width - 1) at + 1 else -1, at - width, at + width)) {
+            if (next !in answer.indices || kept[next] > 0f || answer[next] < CONNECTS) continue
+            kept[next] = answer[next]
+            waiting.addLast(next)
+        }
+    }
+    return kept
+}
+
+private const val CONNECTS = 0.2f
+
+/**
+ * Whether the network for subjects means it. Of a real subject, it is certain about most places. In a landscape it is half certain of
+ * many things. With public photos, the former gave 0.4 and more, and the latter less than 0.1.
+ */
+internal fun isSure(answer: FloatArray): Boolean {
+    val touched = answer.count { it > 0.1f }
+    return touched > 0 && answer.count { it > 0.8f } > touched * 0.25f
 }
 
 private fun Bitmap.forNetwork(): Bitmap {
@@ -127,15 +256,15 @@ private const val SMOOTHNESS = 0.0008f
 private const val WINDOW = 6
 
 /** The average of the square around each place, in the same time for any size of it. */
-private fun FloatArray.averaged(width: Int, height: Int): FloatArray {
+internal fun FloatArray.averaged(width: Int, height: Int, window: Int = WINDOW): FloatArray {
     val across = FloatArray(size)
     val result = FloatArray(size)
     fun run(from: FloatArray, into: FloatArray, start: Int, step: Int, count: Int) {
         var sum = 0f
-        for (index in -WINDOW..WINDOW) sum += from[start + index.coerceIn(0, count - 1) * step]
+        for (index in -window..window) sum += from[start + index.coerceIn(0, count - 1) * step]
         for (index in 0 until count) {
-            into[start + index * step] = sum / (2 * WINDOW + 1)
-            sum += from[start + min(index + WINDOW + 1, count - 1) * step] - from[start + max(index - WINDOW, 0) * step]
+            into[start + index * step] = sum / (2 * window + 1)
+            sum += from[start + min(index + window + 1, count - 1) * step] - from[start + max(index - window, 0) * step]
         }
     }
     for (row in 0 until height) run(this, across, row * width, 1, width)

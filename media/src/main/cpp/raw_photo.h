@@ -25,6 +25,8 @@ void inParallel(int count, const std::function<void(int from, int until)>& work)
 struct RawPreviews {
     /** 0 is upright, 3 upside down, 5 a quarter turn anticlockwise and 6 clockwise. */
     int turn = 0;
+    /** How many pixels the longer side of the whole photo has. */
+    int longest = 0;
     struct Jpeg { int64_t offset, length; };
     std::vector<Jpeg> jpegs;
 };
