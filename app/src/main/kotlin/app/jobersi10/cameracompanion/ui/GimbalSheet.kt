@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -76,6 +78,7 @@ import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.Framing
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Movement
+import app.jobersi10.cameracompanion.core.StickFeel
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -237,7 +240,7 @@ private fun Toggle(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> 
 }
 
 /** How fast the stick turns the gimbal at its edge. */
-private enum class StickSpeed(val title: Int, val factor: Float) { Slow(R.string.stick_slow, 0.25f), Medium(R.string.stick_medium, 0.55f), Fast(R.string.stick_fast, 1f) }
+private enum class StickSpeed(val title: Int, val percent: Int) { Slow(R.string.stick_slow, 25), Medium(R.string.stick_medium, 55), Fast(R.string.stick_fast, 100) }
 
 @Composable
 private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen: (GimbalPage) -> Unit, onClose: () -> Unit) = BoxWithConstraints {
@@ -245,13 +248,23 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val steering by viewModel.phoneSteering.collectAsStateWithLifecycle()
     val movements by viewModel.movements.collectAsStateWithLifecycle()
-    var speed by rememberSaveable { mutableStateOf(StickSpeed.Fast) }
+    val feel by viewModel.stickFeel.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    var isFeelOpen by rememberSaveable { mutableStateOf(false) }
     val stick = @Composable {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            GimbalPad(report.angles, isEnabled = !tracking.followsHand, { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor) }, { viewModel.leanGimbal(it * speed.factor) }, viewModel::centerGimbal)
+            GimbalPad(report.angles, isEnabled = !tracking.followsHand, { pan, tilt -> viewModel.holdStick(pan = pan, tilt = tilt) }, { viewModel.holdStick(roll = it) }, viewModel::centerGimbal)
             if (tracking.isOn) Text(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val names = StickSpeed.entries.map { stringResource(it.title) }
-            Segments(names, speed.ordinal, Modifier, describe = { stringResource(R.string.stick_speed_of, names[it]) }) { speed = StickSpeed.entries[it] }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                // This page lies over the button for it.
+                if ((connection as? ConnectionState.Connected)?.capabilities?.canRecord == true) RecordButton(status.isRecording) { viewModel.setRecording(!status.isRecording) } else Spacer(Modifier.width(48.dp))
+                Segments(names, StickSpeed.entries.indexOfFirst { it.percent == feel.common }, Modifier, describe = { stringResource(R.string.stick_speed_of, names[it]) }) { chosen -> viewModel.changeStickFeel { it.withSpeed(StickSpeed.entries[chosen].percent) } }
+                IconButton({ isFeelOpen = !isFeelOpen }, Modifier.background(if (isFeelOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)) {
+                    Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.stick_feel), tint = if (isFeelOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            if (isFeelOpen) FeelCard(feel, viewModel::changeStickFeel)
         }
     }
     val rest = @Composable {
@@ -301,6 +314,28 @@ internal fun Segments(names: List<String>, chosen: Int, modifier: Modifier = Mod
             )
         }
     }
+
+/** Every direction with its own speed, and how softly the gimbal starts and stops. */
+@Composable
+private fun FeelCard(feel: StickFeel, onChange: ((StickFeel) -> StickFeel) -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Percent(R.string.gimbal_pan, feel.pan, 5) { value -> onChange { it.copy(pan = value) } }
+        Percent(R.string.gimbal_tilt, feel.tilt, 5) { value -> onChange { it.copy(tilt = value) } }
+        Percent(R.string.gimbal_lean, feel.roll, 5) { value -> onChange { it.copy(roll = value) } }
+        Percent(R.string.stick_smoothing, feel.smoothing, 0) { value -> onChange { it.copy(smoothing = value) } }
+        Text(stringResource(R.string.stick_feel_body), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Percent(title: Int, value: Int, least: Int, onChange: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val name = stringResource(title)
+    Text(name, Modifier.width(88.dp), style = MaterialTheme.typography.bodyMedium)
+    // Kept here while it moves, because saving takes a moment.
+    var moved by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    Slider(moved, { moved = it }, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = least.toFloat()..100f, onValueChangeFinished = { onChange(moved.roundToInt()) })
+    Text(moved.roundToInt().toString(), Modifier.width(40.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+}
 
 @Composable
 private fun RowScope.Tile(icon: Int, title: String, isOn: Boolean, onClick: () -> Unit) {

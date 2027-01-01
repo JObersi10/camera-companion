@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
         (held - before).forEach { press(it, isDown = true) }
     }
 
-    /** The left stick of a game controller turns the gimbal. */
+    /** The left stick of a game controller turns the gimbal, and the right one rotates the picture. */
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!camera.isLiveViewShown || !event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) {
             return super.onGenericMotionEvent(event)
@@ -175,13 +175,13 @@ class MainActivity : ComponentActivity() {
         crossKeys(event)
         fun stick(axis: Int) = event.getAxisValue(axis).let { if (abs(it) < DEAD_ZONE) 0f else it }
         // The cross reports its place together with the stick, and must not be stopped by it.
-        val stick = stick(MotionEvent.AXIS_X) to -stick(MotionEvent.AXIS_Y)
-        if (stick != lastStick) camera.steerGimbal(stick.first, stick.second)
+        val stick = Triple(stick(MotionEvent.AXIS_X), -stick(MotionEvent.AXIS_Y), stick(MotionEvent.AXIS_Z))
+        if (stick != lastStick) camera.onController(stick.first, stick.second, stick.third)
         lastStick = stick
         return true
     }
 
-    private var lastStick = 0f to 0f
+    private var lastStick = Triple(0f, 0f, 0f)
 
     private fun connectFrom(intent: Intent) {
         val cameras = (application as CompanionApplication).cameras

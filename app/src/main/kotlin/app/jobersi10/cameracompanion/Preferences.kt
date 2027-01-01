@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.jobersi10.cameracompanion.core.CameraFile
 import app.jobersi10.cameracompanion.core.CameraShot
 import app.jobersi10.cameracompanion.core.Framing
+import app.jobersi10.cameracompanion.core.StickFeel
 import app.jobersi10.cameracompanion.core.GimbalDevice
 import app.jobersi10.cameracompanion.core.MediaKind
 import app.jobersi10.cameracompanion.ui.TrackingSpeed
@@ -351,6 +352,15 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[FRAMING] = "${framing.x} ${framing.y}" }
     }
 
+    val stickFeel: Flow<StickFeel> = store.data.map(::stickFeelIn)
+    private fun stickFeelIn(saved: androidx.datastore.preferences.core.Preferences) =
+        saved[STICK_FEEL]?.split(' ')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 4 && it.all { value -> value in 0..100 } }?.let { (pan, tilt, roll, smoothing) -> StickFeel(pan, tilt, roll, smoothing) } ?: StickFeel()
+
+    /** Changes what is saved by then, so that two quick changes do not undo each other. */
+    suspend fun changeStickFeel(change: (StickFeel) -> StickFeel) {
+        store.edit { it[STICK_FEEL] = change(stickFeelIn(it)).run { "$pan $tilt $roll $smoothing" } }
+    }
+
     /** Whether whoever is followed may be anywhere in the picture. */
     val isFollowingFree: Flow<Boolean> = store.data.map { it[FOLLOWS_FREE] == true }
     suspend fun setFollowingFree(isOn: Boolean) {
@@ -462,6 +472,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val VOLUME_KEYS = stringPreferencesKey("volume_keys")
         val LUT = stringPreferencesKey("monitor_lut")
         val SHUTTER_MODE = stringPreferencesKey("shutter_mode")
+        val STICK_FEEL = stringPreferencesKey("stick_feel")
         val FOLLOWS_FREE = booleanPreferencesKey("follows_free")
         val GALLERY_MODE = stringPreferencesKey("gallery_mode")
         val IMPORT_SIZE = stringPreferencesKey("import_size")

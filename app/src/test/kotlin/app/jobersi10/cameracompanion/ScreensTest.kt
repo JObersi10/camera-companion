@@ -867,6 +867,54 @@ class ScreensTest {
     }
 
     @Test
+    fun `the stick has a speed for each direction, and glides on with smoothing`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        openGimbal()
+        compose.onNodeWithContentDescription("Speed and smoothing").performScrollTo().performClick()
+        fun set(name: String, value: Float) = compose.onNodeWithContentDescription(name).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
+        set("Pan", 30f)
+        set("Tilt", 50f)
+        // Neither change undid the other, and none of the three speeds fits any more.
+        fun chosen() = compose.onAllNodes(isSelected()).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        until("no common speed") { chosen().none { it.startsWith("Stick speed") } }
+        save("gimbal-feel")
+        val pad = compose.onNodeWithContentDescription("Move by hand")
+        pad.performScrollTo().performTouchInput { down(center); moveTo(center.copy(x = width * 0.8f)) }
+        until("turns at its own speed") { gimbal.moves.lastOrNull()?.first?.let { it in 0.28f..0.31f } == true }
+        pad.performTouchInput { up() }
+        until("stops") { gimbal.moves.last() == 0f to 0f }
+        set("Smoothing", 60f)
+        pad.performScrollTo().performTouchInput { down(center); moveTo(center.copy(x = width * 0.8f)) }
+        until("gets there softly") { gimbal.moves.last().first > 0.28f }
+        gimbal.moves.clear()
+        pad.performTouchInput { up() }
+        until("comes to rest") { gimbal.moves.lastOrNull() == 0f to 0f }
+        assertTrue("${gimbal.moves}", gimbal.moves.count { it.first > 0f } >= 5)
+        pad.performScrollTo().performTouchInput { down(center); moveTo(center.copy(y = height * 0.8f)) }
+        until("tilts at its own speed") { gimbal.moves.last().second in -0.51f..-0.48f }
+        pad.performTouchInput { up() }
+        until("rests again") { gimbal.moves.last() == 0f to 0f }
+    }
+
+    @Test
+    fun `the right stick of a controller rotates, but nobody takes the gimbal from whoever is followed`() {
+        gimbal.state.value = GimbalState.Ready
+        val camera = CameraViewModel(CameraRepository(ApplicationProvider.getApplicationContext(), client, gimbal, ScriptedSetup()) { emptyList() })
+        camera.onController(0f, 0f, 1f)
+        until("rotates") { gimbal.leans.lastOrNull() == 1f }
+        assertTrue("${gimbal.moves}", gimbal.moves.none { it != 0f to 0f })
+        camera.onController(0f, 0f, 0f)
+        until("stops") { gimbal.leans.last() == 0f }
+        camera.setTracking(true)
+        gimbal.leans.clear()
+        camera.onController(1f, 1f, 1f)
+        repeat(10) { org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        assertTrue("${gimbal.leans}", gimbal.leans.none { it != 0f })
+    }
+
+    @Test
     fun `the gimbal follows a path of places, each with its own time`() {
         connect()
         show()

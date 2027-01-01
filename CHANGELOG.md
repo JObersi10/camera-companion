@@ -18,6 +18,8 @@ imported.
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
 - Movements of the gimbal can be recorded and repeated, slower, faster or backwards. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
+- The stick for the gimbal has a speed of its own for panning, tilting and rotating, and smoothing, with which it starts softly and comes to rest slowly. The recording button is beside it
+- The right stick of a game controller rotates the picture
 - The buttons beside the live view can be moved, removed and added, also those for the gimbal
 - A second peace sign pauses following, and a third goes on
 - While following is paused, the frame stays on whoever is followed and the gimbal can be moved. Going on, they stay where they are in the picture by then

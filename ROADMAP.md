@@ -79,6 +79,12 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Following somebody who moves freely in the picture
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
+- 🔄 A speed of its own for panning, tilting and rotating, smoothing, and the right stick of a controller for rotating
+- ⬜ Limits: how far the gimbal may turn to each side, so that no cable is pulled and nothing bumps into the camera. For the stick, following, the phone and places alike
+- ⬜ A place also remembers the picture: focus, aperture, ISO, white balance and zoom. One tap brings all of it back
+- ⬜ Going round through places again and again, with a rest at each
+- ⬜ A little shake, as if somebody held the camera, for each direction by itself. Gentle, and only after trying how the motors take it
+- ⬜ Turning a direction of the stick around, and locking it to one direction
 - ⬜ Other DJI gimbals
 - 🔄 A path of places with their own times
 

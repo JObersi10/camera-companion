@@ -86,6 +86,8 @@ import app.jobersi10.cameracompanion.core.SeriesProgress
 import app.jobersi10.cameracompanion.core.SeriesRunner
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.SettingOption
+import app.jobersi10.cameracompanion.core.StickFeel
+import app.jobersi10.cameracompanion.core.StickGlide
 import app.jobersi10.cameracompanion.core.SubjectTracker
 import app.jobersi10.cameracompanion.core.TrackingPicture
 import app.jobersi10.cameracompanion.core.VisualTracker
@@ -984,7 +986,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var route: Job? = null
 
     /** Whatever turns the gimbal by a plan ends, because something else takes over. */
-    private fun stopMotion() {
+    private fun stopMotion(keepsStick: Boolean = false) {
+        if (!keepsStick) {
+            stickJob?.cancel()
+            stickTurn = Offset.Zero
+            stickRoll = 0f
+        }
         route?.cancel()
         playing?.cancel()
         steeringByPhone?.cancel()
@@ -1181,9 +1188,42 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
     fun leanGimbal(speed: Float) = gimbal.lean(speed)
 
+    val stickFeel = repository.preferences.stickFeel.stateIn(viewModelScope, SharingStarted.Eagerly, StickFeel())
+    fun changeStickFeel(change: (StickFeel) -> StickFeel) {
+        viewModelScope.launch { repository.preferences.changeStickFeel(change) }
+    }
+
+    private var stickJob: Job? = null
+    private var stickTurn = Offset.Zero
+    private var stickRoll = 0f
+
+    /** Where a stick is held, from -1 to 1, until it is told otherwise. Right, up and a turn to the right are positive. */
+    fun holdStick(pan: Float = stickTurn.x, tilt: Float = stickTurn.y, roll: Float = stickRoll) {
+        stickTurn = Offset(pan, tilt)
+        stickRoll = roll
+        if (stickJob?.isActive == true || stickTurn == Offset.Zero && roll == 0f) return
+        stickJob = viewModelScope.launch {
+            val glide = StickGlide()
+            do {
+                val feel = stickFeel.value
+                val wasTurning = glide.pan != 0f || glide.tilt != 0f
+                val wasRolling = glide.roll != 0f
+                glide.step(stickTurn.x * feel.pan / 100, stickTurn.y * feel.tilt / 100, stickRoll * feel.roll / 100, feel.smoothing, STICK_MILLIS)
+                if (wasTurning || glide.pan != 0f || glide.tilt != 0f) moveGimbal(glide.pan, glide.tilt)
+                if (wasRolling || glide.roll != 0f) leanGimbal(glide.roll)
+                // The gimbal stops unless the speed is repeated.
+                val goesOn = glide.isMoving || stickTurn != Offset.Zero || stickRoll != 0f
+                if (goesOn) delay(STICK_MILLIS)
+            } while (goesOn)
+        }
+    }
+
+    /** The left stick of a controller turns the gimbal, and the right one rotates it. Whoever is followed stays in charge. */
+    fun onController(pan: Float, tilt: Float, roll: Float) = if (mutableTracking.value.run { isOn && !isPaused }) holdStick(0f, 0f, 0f) else holdStick(pan, tilt, roll)
+
     /** While somebody is followed, this chooses a new place for them: where they are once the gimbal is let go. */
     fun moveGimbal(pan: Float, tilt: Float) {
-        if (pan != 0f || tilt != 0f) stopMotion()
+        if (pan != 0f || tilt != 0f) stopMotion(keepsStick = true)
         val state = mutableTracking.value
         if (state.isOn && !state.isPaused && !state.followsHand) {
             if (pan == 0f && tilt == 0f && composingSince == 0L && SystemClock.elapsedRealtime() - turnedByHandMillis > TURNED_BY_HAND_MILLIS) return
@@ -2011,6 +2051,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private var wasFollowing = false
     private companion object {
+        const val STICK_MILLIS = 40L
+
         /** Long enough to see whether it is sharp. */
         const val PREVIEW_LOOK_MILLIS = 700L
 

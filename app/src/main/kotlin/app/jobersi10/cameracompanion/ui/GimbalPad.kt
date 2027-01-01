@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -51,7 +52,6 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.delay
 
 /** How far the curve for rotating reaches to both sides of its middle, in degrees around the pad. */
 private const val CURVE = 48f
@@ -74,21 +74,14 @@ internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: 
     val latestMove by rememberUpdatedState(onMove)
     val latestLean by rememberUpdatedState(onLean)
     val latestLevel by rememberUpdatedState(onLevel)
-    // The gimbal stops unless the speed is repeated, so a held finger has to keep sending it.
-    LaunchedEffect(isEnabled, knob == Offset.Zero) {
-        while (isEnabled && knob != Offset.Zero) {
-            // Small ways of the finger turn it a little less, to aim calmly. More than that feels sluggish.
-            val push = knob.getDistance().pow(0.3f)
-            latestMove(knob.x * push, -knob.y * push)
-            delay(40)
-        }
+    LaunchedEffect(knob) {
+        // Small ways of the finger turn it a little less, to aim calmly. More than that feels sluggish.
+        val push = knob.getDistance().pow(0.3f)
+        latestMove(knob.x * push, -knob.y * push)
     }
-    LaunchedEffect(isEnabled, lean == 0f) {
-        while (isEnabled && lean != 0f) {
-            latestLean(lean * abs(lean))
-            delay(40)
-        }
-    }
+    LaunchedEffect(lean) { latestLean(lean * abs(lean)) }
+    // Whoever leaves this page lets go of it.
+    DisposableEffect(Unit) { onDispose { latestMove(0f, 0f); latestLean(0f) } }
     // It says only once a second where it points.
     val pan by animateFloatAsState(angles?.pan ?: 0f, tween(900, easing = LinearEasing), label = "pan")
     val tilt by animateFloatAsState(angles?.tilt ?: 0f, tween(900, easing = LinearEasing), label = "tilt")

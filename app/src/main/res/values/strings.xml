@@ -862,6 +862,9 @@
     <string name="gimbal_path_place">Place %1$d</string>
     <string name="moves_recorded">Your recorded movements</string>
     <string name="preview_places">Preview</string>
+    <string name="stick_feel">Speed and smoothing</string>
+    <string name="stick_smoothing">Smoothing</string>
+    <string name="stick_feel_body">Also for a game controller. With smoothing, the gimbal starts softly and goes on a little after you let go.</string>
     <string name="gimbal_pan">Pan</string>
     <string name="gimbal_tilt">Tilt</string>
     <string name="gimbal_path_empty">Point the gimbal somewhere and press +. Do the same at the next place. Then it goes from one to the other by itself.</string>
@@ -1068,7 +1071,7 @@
     <string name="keys_nothing">Does nothing yet</string>
     <string name="keys_press_now">Press the button now</string>
     <string name="keys_press_body">On your pedal, remote, key pad or controller. It has to be connected to the phone already.</string>
-    <string name="keys_stick">The left stick turns the gimbal</string>
+    <string name="keys_stick">Left stick: turn the gimbal. Right stick: rotate</string>
     <string name="keys_group_camera">Camera</string>
     <string name="keys_group_focus">Focus and zoom</string>
     <string name="keys_group_exposure">Exposure</string>
