@@ -27,6 +27,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ The same for GoPro and Blackmagic
 - ✅ Sony over a USB cable: connecting and live view. 🔄 Everything after that, and copying photos from any brand at a cable
 - ⬜ A version for F-Droid whose watch app talks over plain Bluetooth, without Google's library
+- ⬜ DJI Osmo Pocket 3 and 4, and Osmo Nano: picture, settings and gimbal. [OpenPocketCine](https://github.com/erik-sutton95/OpenPocketCine) (Apache 2.0) shows
+  how they talk, and that it works on Android. Needs somebody who owns one
 - ⬜ Canon, Nikon, Fujifilm, Panasonic and others. [Owners wanted](README.md#help-wanted)
 
 ## Shooting
@@ -49,6 +51,10 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ The phone records along, and the buttons beside the live view can be arranged
 - 🔄 Onion skin, buttons of controllers, sounds, warnings, a clean picture for monitors
 - ⬜ Several cameras at once: their pictures side by side, and recording started together
+- ⬜ Scopes that can be dragged and resized, one for each colour side by side (RGB parade), and lamps that show which colour is lost (traffic lights)
+- ⬜ How many stops too bright or too dark it is, and which ND filter would help
+- ⬜ A text to read from while filming, over the live picture
+- ⬜ The live picture on a second phone or tablet
 - ⬜ False colour in whole stops, and a map of what lies in front of and behind the focus
 - ⬜ Time lapse from day to night, where the exposure follows the light without flicker
 - ⬜ A timer for exposures longer than 30 seconds, and brackets with as many steps as one likes
@@ -118,7 +124,7 @@ Two free projects show how much is possible: [LightCraft](https://github.com/sto
 - ⬜ Changing one colour that was picked in the photo, everywhere in it
 - ⬜ A glow around bright places, and presets that look for the subject or the sky by themselves
 - ⬜ Selecting by distance
-- ⬜ Light, colour and presets for videos, saved as a new video. Until now, a LUT is only shown while playing
+- ⬜ Light, colour, presets and a LUT for videos, saved as a new video. Until now, a LUT is only shown while playing
 - ⬜ Photos with a wider range of brightness (HDR), from RAW, for screens that can show it
 - ⬜ Suggestions that fit the photo, each applied with one tap
 - ⬜ Export with 16 bits per colour, in other colour spaces such as Display P3, and sharpened for its size
