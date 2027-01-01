@@ -143,6 +143,18 @@ Two free projects show how much is possible: [LightCraft](https://github.com/sto
 - ⬜ Searching and sorting the library by date, name, camera, lens, rating and whether a photo was edited
 - ⬜ Keywords, and finding photos by what is in them, with a neural network on the phone
 
+## A calmer look, with a character of its own
+
+- ⬜ The editor always dark, because a white page around a photo changes how its colours look
+- ⬜ The tools of the editor as icons at the bottom that are all visible, with only one panel open above them
+- ⬜ Nothing on the live picture that could be an icon: the heat belongs to the thermometer, and hints go away once they are known
+- ⬜ The live view without the tabs at the bottom, for a larger picture
+- ⬜ One choice for where somebody is followed (at one place, where they are, anywhere) instead of two switches
+- ⬜ The import page begins with the photos, and its settings are behind a button
+- ⬜ One ring, like that of a lens, that is turned and felt the same way for exposure, focus, zoom and every slider of the editor
+- ⬜ Movement that means something: a photo flies into the library, the drawn gimbal moves like the real one, the blades of the shutter close,
+  a camera is drawn while it connects. Buttons stay still, and all of it is off when the phone is set to less motion
+
 ## The app
 
 - ✅ Android 12 and newer
