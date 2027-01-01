@@ -25,7 +25,7 @@ or at the same time. Start one with a tap, a button of a controller, or from Tas
 
 **Your phone is the camera.** Turn your phone, and the gimbal turns the same way. Record a movement once, and let the gimbal repeat it: slower, faster or backwards.
 
-**A gimbal that moves softly.** It starts and stops without a jerk, and everything for it is on one clear page with a large stick.
+**A gimbal that moves softly.** It starts and stops without a jerk, and everything for it is on one clear page with a large stick. Choose how fast it pans, tilts and rotates, and how softly.
 
 **Focus like on a lens.** In manual focus, the dial is the focus ring. Mark two or more points and let the app pull between them.
 
@@ -57,7 +57,7 @@ shades. With a USB cable, they come straight from the camera. [Which ones, and w
 
 **Made for landscape.** The dial stands upright under your thumb, and the shutter button is never covered.
 
-**A path for the gimbal.** Put places on a map, give each a time and a pause, and let it go.
+**A path for the gimbal.** Line up places, give each a time and a pause, see a quick preview, and let it go.
 
 **Photo details worth reading:** the real lens, the shutter count of newer Sony cameras, and a button that shows the place on a map.
 

@@ -34,6 +34,38 @@ Sony camera is reached there, and whether the phone's hotspot is enough, because
 - Shortcuts that name a camera: *all record, camera 2 zooms, all stop*
 - Marking which camera was the good one while they record, for a first cut
 
+## The network they share
+
+Two modes, chosen once when several cameras are set up. Nothing of this has been tried.
+
+| | **A network that is there** | **The phone's hotspot** |
+|---|---|---|
+| For | At home, in a studio | Outside, and everywhere without a router |
+| Good | The phone keeps its internet and saves battery. Reaches further with a good router | Nothing else to carry. Always the same name, so cameras find it again |
+| Bad | Guest networks often keep devices apart, and hotels want a login page. Neither works | The phone does all the work: heat and battery have to be measured. It allows only a few devices, and may use mobile data |
+| The app can | Use the Wi-Fi that the phone is in already | Only open Android's page for it, because apps may not switch on the normal hotspot. Android lets apps make a network of their own, but its name and password are usually new each time, and would have to be typed into every camera again |
+
+A small travel router is the first mode too, and likely the most reliable one outside.
+
+**All in the network of one camera?** It would be the nicest, with nothing to set up, but probably does not work. A GoPro lets
+[only one device](https://gopro.github.io/OpenGoPro/docs/faq) into its Wi-Fi, and a Sony camera's is made for one phone as well. Trying it with a second camera takes a few
+minutes, so that comes before it is ruled out.
+
+**Cameras that cannot join**, such as a GoPro HERO7, keep their own Wi-Fi. Some phones can be in one Wi-Fi and run a hotspot at the same time, so one such camera could still
+be there. Otherwise it is controlled over Bluetooth, without a picture.
+
+**Setting it up**, once for each camera:
+
+1. *Where are you filming?* At a place with Wi-Fi, or anywhere with the phone's hotspot
+2. The app checks the network: 5 GHz or not, and whether devices can see each other. It says so before anybody types a password into a camera
+3. *Add a camera.* A GoPro HERO12 or 13 is told the network over Bluetooth, by the app. On a Sony camera, its owner chooses the network in the menu and types the password there
+   once, while the app shows each step for that model
+4. The app finds the camera in the network, and it is paired, or asks for its user name and password. Those stay on the phone, encrypted
+5. Next time, everything connects by itself. A camera that does not appear within a few seconds is named, with what to look at
+
+**To try first, in this order**: the α6700 in a home network; the same with a hotspot; a second camera in the Wi-Fi of the first; hotspot and the Wi-Fi of a GoPro together; an hour
+with two pictures, for heat and battery.
+
 ## What it looks like
 
 One page that changes with what is connected:
