@@ -114,6 +114,7 @@ imported.
 ### Changed
 - One round pad for the gimbal, which shows the horizon and the direction like a look through the camera. The curve below it rotates the picture, two short taps make it level, and a finger that goes almost straight to a side turns only to that side
 - Focus points are made, chosen and played right below the live view, without a page that covers the picture
+- The movements of the gimbal have one page: the places it goes to, and below them what was recorded
 - Focus points and places of the gimbal are numbers on a line with the time between them, and shortcuts a list with one line for each step
 - The settings are sorted into pages, such as *Import and gallery*, *Shooting* and *Buttons and automation*, instead of one long list
 - Imports no longer show in the phone’s gallery, unless you choose it. The library offers to move earlier ones out of it, and their ratings and edits stay

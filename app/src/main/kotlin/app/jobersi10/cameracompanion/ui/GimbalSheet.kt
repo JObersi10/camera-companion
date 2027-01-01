@@ -360,24 +360,19 @@ private fun FollowingPage(viewModel: CameraViewModel, tracking: TrackingState) {
 private fun MovesPage(viewModel: CameraViewModel, tracking: TrackingState, onOpenSeries: (SeriesKind) -> Unit) {
     val movements by viewModel.movements.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
-    val since by viewModel.recordsMovementSince.collectAsStateWithLifecycle()
     val playing by viewModel.playingMovement.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf<String?>(null) }
-    var isRecorded by rememberSaveable { mutableStateOf(false) }
-    Segments(listOf(R.string.moves_places, R.string.moves_recorded).map { stringResource(it) }, if (isRecorded) 1 else 0) { isRecorded = it == 1 }
-    if (!isRecorded) GimbalPath(viewModel, isEnabled = !tracking.isOn)
-    else {
-        Quiet(stringResource(R.string.movements_body))
-        movements.forEach { movement ->
-            MovementCard(viewModel, movement, playing == movement.id, opened == movement.id) { opened = if (opened == movement.id) null else movement.id }
-        }
-        val nextName = stringResource(R.string.movement_name, movements.size + 1)
-        if (since == null) Button({ viewModel.recordMovement(nextName) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.movement_record)) }
-        else Button(viewModel::stopRecordingMovement, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop) + " · " + clock(secondsSince(since!!))) }
-    }
+    GimbalPath(viewModel, isEnabled = !tracking.isOn)
     if (connection is ConnectionState.Connected) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ onOpenSeries(SeriesKind.Panorama) }, Modifier.weight(1f)) { Text(stringResource(R.string.panorama)) }
         FilledTonalButton({ onOpenSeries(SeriesKind.TimeLapse) }, Modifier.weight(1f)) { Text(stringResource(R.string.time_lapse)) }
+    }
+    // They are made with the button on the first page. Here they can be repeated, renamed and deleted.
+    if (movements.isNotEmpty()) {
+        Text(stringResource(R.string.moves_recorded), style = MaterialTheme.typography.titleMedium)
+        movements.forEach { movement ->
+            MovementCard(viewModel, movement, playing == movement.id, opened == movement.id) { opened = if (opened == movement.id) null else movement.id }
+        }
     }
 }
 

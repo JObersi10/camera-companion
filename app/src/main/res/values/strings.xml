@@ -860,12 +860,11 @@
     <string name="zoom_millimetres">%1$d mm</string>
     <string name="zoom_times">%1$.1fx</string>
     <string name="gimbal_path_place">Place %1$d</string>
-    <string name="moves_places">Places</string>
-    <string name="moves_recorded">Recorded</string>
+    <string name="moves_recorded">Your recorded movements</string>
     <string name="preview_places">Preview</string>
     <string name="gimbal_pan">Pan</string>
     <string name="gimbal_tilt">Tilt</string>
-    <string name="gimbal_path_empty">Point the gimbal somewhere and press +. Two places or more make a path.</string>
+    <string name="gimbal_path_empty">Point the gimbal somewhere and press +. Do the same at the next place. Then it goes from one to the other by itself.</string>
     <string name="gimbal_path_add">Add the place where the gimbal points</string>
     <string name="gimbal_path_delete">Delete place %1$d</string>
     <string name="gimbal_path_move">Turn there in</string>
@@ -1161,8 +1160,8 @@
     <string name="gimbal_phone_tile">Use phone</string>
     <string name="gimbal_record_tile">Record move</string>
     <string name="gimbal_following_page">Following</string>
-    <string name="gimbal_moves_page">Movements and path</string>
-    <string name="gimbal_moves_none">Record how you move the gimbal, and repeat it</string>
+    <string name="gimbal_moves_page">Movements</string>
+    <string name="gimbal_moves_none">From place to place by itself</string>
     <string name="gimbal_options_page">Gimbal settings</string>
     <string name="gimbal_options_body">Push mode, motors, connection</string>
     <string name="stick_speed">Stick speed</string>
@@ -1182,8 +1181,6 @@
     <string name="phone_steer_body">Hold the phone like the camera and turn it. The gimbal turns the same way, and leans with it if rotating is on.</string>
     <!-- Recorded movements of the gimbal -->
     <string name="movements">Movements</string>
-    <string name="movements_body">Record a movement with the stick, your phone, a controller, or by turning the camera in push mode. Then the gimbal repeats it, also in a shortcut.</string>
-    <string name="movement_record">Record a movement</string>
     <string name="movement_name">Movement %1$d</string>
     <string name="movement_unnamed">Movement</string>
     <string name="movement_recording">Recording the movement</string>
