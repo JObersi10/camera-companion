@@ -1,27 +1,34 @@
 package app.jobersi10.cameracompanion.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.jobersi10.cameracompanion.R
@@ -47,6 +55,7 @@ import app.jobersi10.cameracompanion.core.SettingKind
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 /** The ring of the lens, on the screen. It has no end, because nobody knows where the lens has its own. */
@@ -97,14 +106,42 @@ fun FocusDial(viewModel: CameraViewModel, isUpright: Boolean, onOpen: () -> Unit
         fine()
         more()
     } else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.focus_near), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelMedium)
+        // The points are right below the picture, because they are made by tapping something in it.
+        val marks by viewModel.focusMarks.collectAsStateWithLifecycle()
+        val target by viewModel.pullingTo.collectAsStateWithLifecycle()
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             fine()
+            FocusStations(viewModel, target, Modifier.weight(1f), 36.dp, viewModel::pullTo)
+            if (target != null) IconButton(viewModel::stopPulling) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop)) }
+            else if (marks.size > 1) IconButton(viewModel::playFocus) { Icon(Icons.Default.PlayArrow, stringResource(R.string.focus_play), tint = MaterialTheme.colorScheme.primary) }
             more()
-            Text(stringResource(R.string.focus_far), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
-        FocusRing(false, isFine, Modifier.fillMaxWidth().weight(1f), turn)
+        LabelledRing(isFine, Modifier.fillMaxWidth().weight(1f), turn)
     }
+}
+
+/** The ring, with what its two ends mean. */
+@Composable
+private fun LabelledRing(isFine: Boolean, modifier: Modifier, onTurn: (Int) -> Unit) = Box(modifier) {
+    FocusRing(false, isFine, Modifier.fillMaxSize(), onTurn)
+    @Composable
+    fun Label(text: Int, place: Alignment) = Text(
+        stringResource(text), Modifier.align(place).padding(horizontal = 8.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium,
+    )
+    Label(R.string.focus_near, Alignment.CenterStart)
+    Label(R.string.focus_far, Alignment.CenterEnd)
+}
+
+@Composable
+private fun FocusStations(viewModel: CameraViewModel, chosen: Int?, modifier: Modifier, size: Dp, onChoose: (Int) -> Unit) {
+    val marks by viewModel.focusMarks.collectAsStateWithLifecycle()
+    val place by viewModel.focusPlace.collectAsStateWithLifecycle()
+    val spot by viewModel.focusSpot.collectAsStateWithLifecycle()
+    Stations(
+        marks.size, chosen, marks.indexOfFirst { it.place == place && it.spot == spot }.takeIf { it >= 0 }, modifier, size,
+        way = { index -> marks[index].takeIf { it.isTimed }?.moveSeconds }, nameOf = { stringResource(R.string.focus_mark, it + 1) }, onChoose, stringResource(R.string.focus_mark_add), onAdd = viewModel::addFocusMark,
+    )
 }
 
 /** Marks for the focus, and how it gets from one to the next. */
@@ -115,31 +152,36 @@ fun FocusSheet(viewModel: CameraViewModel, mode: CameraSetting?, onClose: () -> 
     val spot by viewModel.focusSpot.collectAsStateWithLifecycle()
     val target by viewModel.pullingTo.collectAsStateWithLifecycle()
     var isFine by remember { mutableStateOf(false) }
+    var chosen by remember { mutableIntStateOf(0) }
+    // What was just marked is what one wants to set up.
+    LaunchedEffect(marks.size) { chosen = max(0, marks.lastIndex) }
     Sheet(R.string.focus_pull, onClose) {
-        // The dial has taken the place of the wheel with these.
-        if (mode != null) OptionGrid(mode) { viewModel.change(SettingKind.FocusMode, it) }
-        Text(stringResource(R.string.focus_pull_body), style = MaterialTheme.typography.bodySmall)
-        FocusRing(false, isFine, Modifier.fillMaxWidth().height(56.dp)) { viewModel.turnFocus(it, isFine) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(isFine, { isFine = !isFine }, { Text(stringResource(R.string.focus_fine)) })
-            FilledTonalButton(viewModel::addFocusMark) { Text(stringResource(R.string.focus_mark_add)) }
-        }
-        marks.forEachIndexed { index, mark ->
-            val isHere = mark.place == place && mark.spot == spot
-            Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, if (target == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(if (isHere) R.string.focus_mark_here else R.string.focus_mark, index + 1), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        QuietButton({ viewModel.pullTo(index) }) { Text(stringResource(R.string.focus_go)) }
-                        IconButton({ viewModel.removeFocusMark(index) }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), Modifier.size(20.dp)) }
-                    }
-                    if (mark.isTimed) Seconds(R.string.focus_move, mark.moveSeconds, 0.2f..15f) { value -> viewModel.changeFocusMark(index) { it.copy(moveSeconds = value) } }
-                    Seconds(R.string.focus_stay, mark.staySeconds, 0f..15f) { value -> viewModel.changeFocusMark(index) { it.copy(staySeconds = value) } }
+        FocusStations(viewModel, target ?: chosen.takeIf { marks.isNotEmpty() }, Modifier.fillMaxWidth(), 44.dp) { chosen = it }
+        val mark = marks.getOrNull(chosen)
+        if (mark == null) Quiet(stringResource(R.string.focus_pull_body))
+        else SoftCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+                val isHere = mark.place == place && mark.spot == spot
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(if (isHere) R.string.focus_mark_here else R.string.focus_mark, chosen + 1), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    QuietButton({ viewModel.pullTo(chosen) }) { Text(stringResource(R.string.focus_go)) }
+                    IconButton({ viewModel.removeFocusMark(chosen) }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), Modifier.size(20.dp)) }
                 }
+                if (mark.isTimed && chosen > 0) TimeStepper(stringResource(R.string.focus_move), mark.moveSeconds, 0.5f..15f, 0.5f) { value -> viewModel.changeFocusMark(chosen) { it.copy(moveSeconds = value) } }
+                TimeStepper(stringResource(R.string.focus_stay), mark.staySeconds, 0f..15f, 0.5f) { value -> viewModel.changeFocusMark(chosen) { it.copy(staySeconds = value) } }
             }
         }
-        if (target != null) Button(viewModel::stopPulling) { Text(stringResource(R.string.stop)) }
-        else if (marks.size > 1) Button(viewModel::playFocus) { Text(stringResource(R.string.focus_play)) }
+        if (target != null) Button(viewModel::stopPulling, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop)) }
+        else if (marks.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(viewModel::playFocus, Modifier.weight(1.4f)) { Text(stringResource(R.string.focus_play)) }
+            QuietButton(viewModel::previewFocus, Modifier.weight(1f)) { Text(stringResource(R.string.preview_places)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LabelledRing(isFine, Modifier.weight(1f).height(56.dp)) { viewModel.turnFocus(it, isFine) }
+            FilterChip(isFine, { isFine = !isFine }, { Text(stringResource(R.string.focus_fine)) })
+        }
+        // The dial has taken the place of the wheel with these.
+        if (mode != null) OptionGrid(mode) { viewModel.change(SettingKind.FocusMode, it) }
     }
 }
 

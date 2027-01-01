@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion.core
 
 import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,7 +60,25 @@ data class Shortcut(val id: String, val name: String, val steps: List<ShortcutSt
     /** Repeating stands alone, because it is about whole groups. */
     fun isWithBefore(index: Int) = index > 0 && steps[index].isTogether && steps[index].action !is StepAction.Repeat && steps[index - 1].action !is StepAction.Repeat
 
+    /**
+     * Only the places it goes to, one right after the other: no recording, no photos, no changed settings and no waiting. For looking at
+     * a way before it counts.
+     */
+    fun preview(): Shortcut = copy(times = 1, steps = steps.mapNotNull { step ->
+        val action = when (val action = step.action) {
+            is StepAction.Turn -> action.copy(seconds = min(action.seconds, PREVIEW_SECONDS))
+            is StepAction.TurnBy -> action.copy(seconds = min(action.seconds, PREVIEW_SECONDS))
+            is StepAction.Move -> action.copy(seconds = min(action.seconds, action.movement.leastSeconds))
+            is StepAction.Focus -> action.copy(seconds = min(action.seconds, 0.5f))
+            is StepAction.Zoom, StepAction.Center -> action
+            else -> return@mapNotNull null
+        }
+        step.copy(action = action, afterSeconds = 0f)
+    })
+
     companion object {
+        /** The gimbal takes longer for a long way by itself. */
+        private const val PREVIEW_SECONDS = 1.5f
         const val ENDLESS = 0
     }
 }

@@ -222,7 +222,7 @@ class ReadmePicturesTest {
         waitFor("Reveal")
         settle()
         compose.onNodeWithText("Reveal").performClick()
-        waitFor("Begin after")
+        waitFor("At the same time")
         settle()
         save("shortcuts")
         compose.onNodeWithText("Done").performScrollTo().performClick()

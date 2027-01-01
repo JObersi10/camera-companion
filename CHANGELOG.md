@@ -12,6 +12,7 @@ begins empty. Remove the old one, or both will look for your camera. Photos stay
 imported.
 
 ### Added
+- *Preview* for places of the gimbal, focus points and shortcuts: goes to all of them one right after the other, without waiting, recording or taking photos
 - Tasker, MacroDroid and other apps can take photos, record and run shortcuts, and are told what happens. Off until you allow it
 - Shortcuts: camera and gimbal do several things by themselves, one after the other or at the same time, such as turning while the focus is pulled during a recording. With countdowns, repeats, series of photos, slow changes of a setting, and waiting for a tap or for somebody. Started on the screen, on the watch or with a button of a controller
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
@@ -111,6 +112,9 @@ imported.
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- One round pad for the gimbal, which shows the horizon and the direction like a look through the camera. The curve below it rotates the picture, two short taps make it level, and a finger that goes almost straight to a side turns only to that side
+- Focus points are made, chosen and played right below the live view, without a page that covers the picture
+- Focus points and places of the gimbal are numbers on a line with the time between them, and shortcuts a list with one line for each step
 - The settings are sorted into pages, such as *Import and gallery*, *Shooting* and *Buttons and automation*, instead of one long list
 - Imports no longer show in the phone’s gallery, unless you choose it. The library offers to move earlier ones out of it, and their ratings and edits stay
 - The editor looks for people first, then for what stands out, and prefers what is in focus to a blurred wall. If there is no clear subject, it says so

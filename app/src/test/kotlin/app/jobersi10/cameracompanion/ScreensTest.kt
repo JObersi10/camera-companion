@@ -544,8 +544,12 @@ class ScreensTest {
         tap("Turn the gimbal to where it points now")
         tap("Camera")
         tap("Take a photo")
-        tap("At the same time")
+        tap("Then")
         tap("Stop recording")
+        // Closed steps are one line each. What can be changed shows after a tap.
+        compose.onNodeWithText("Begin after").assertDoesNotExist()
+        // The one that can be added has the same name, and stands below it.
+        compose.onAllNodesWithText("Take a photo").onFirst().performScrollTo().performClick()
         waitFor("Begin after")
         compose.onNodeWithText("Name").performScrollTo()
         save("shortcut-editor")
@@ -636,6 +640,7 @@ class ScreensTest {
         assertEquals(4f, kept.seconds, 0.3f)
         waitFor("Movement 1")
         openPage("Movements and path")
+        openPage("Recorded")
         compose.onNodeWithText("Movement 1").performScrollTo().performClick()
         waitFor("Backwards")
         save("movements")
@@ -699,20 +704,45 @@ class ScreensTest {
         ring.performTouchInput { swipe(centerLeft, centerRight, 300) }
         compose.waitUntil(5_000) { client.focusSteps.isNotEmpty() && client.focusSteps.all { it == 2 } }
         compose.onNodeWithContentDescription("Focus points").performClick()
-        waitFor("Mark this focus")
+        waitFor("Tap something in the picture")
         compose.waitForIdle()
-        compose.onNodeWithText("Mark this focus").performClick()
+        compose.onAllNodesWithContentDescription("Mark this focus").onLast().performClick()
         waitFor("Point 1, in focus now")
         val there = client.focusSteps.sum()
         compose.onAllNodesWithContentDescription("Focus ring. Drag to focus.").onLast().performTouchInput { swipe(centerRight, centerLeft, 300) }
         compose.waitUntil(5_000) { client.focusSteps.sum() < there }
         waitFor("Point 1")
+        compose.onAllNodesWithContentDescription("Mark this focus").onLast().performClick()
+        waitFor("Point 2, in focus now")
         save("focus-points")
+        compose.onAllNodesWithContentDescription("Point 1").onLast().performClick()
         compose.onNodeWithText("Go").performClick()
         compose.waitUntil(10_000) { compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); client.focusSteps.sum() == there }
         // The autofocus moves the lens without counting, so the marks go.
         client.status.update { it.copy(canTurnFocus = false) }
         compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodes(hasText("Point 1", substring = true)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `a preview goes to all places without staying anywhere, and points are made below the live view`() {
+        connect()
+        val repository = show()
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        client.status.update { it.copy(canTurnFocus = true) }
+        compose.onNodeWithContentDescription("Focus").performClick()
+        waitFor("Near")
+        repeat(3) { compose.onNodeWithContentDescription("Mark this focus").performClick(); compose.waitForIdle() }
+        compose.onNodeWithContentDescription("Point 3").assertExists()
+        compose.onNodeWithContentDescription("Play all points").assertExists()
+        save("focus-bar")
+        val camera = CameraViewModel(repository)
+        listOf(GimbalAngles(0f, 0f), GimbalAngles(40f, 5f), GimbalAngles(0f, 10f)).forEach { gimbal.report.value = GimbalReport(it); camera.addWaypoint() }
+        camera.waypoints.value.indices.forEach { camera.changeWaypoint(it) { place -> place.copy(moveSeconds = 60, staySeconds = 30) } }
+        camera.startRoute(isPreview = true)
+        // In real time, and far sooner than the two minutes that the way itself takes.
+        compose.waitUntil(10_000) { gimbal.places.size == 3 }
+        camera.stopRoute()
     }
 
     @Test

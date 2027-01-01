@@ -93,6 +93,7 @@ import app.jobersi10.cameracompanion.core.Waypoint
 import app.jobersi10.cameracompanion.core.ZoomWatch
 import app.jobersi10.cameracompanion.core.colorGroup
 import app.jobersi10.cameracompanion.core.panorama
+import app.jobersi10.cameracompanion.core.previewSecondsFor
 import app.jobersi10.cameracompanion.core.secondsFor
 import app.jobersi10.cameracompanion.core.timeLapse
 import app.jobersi10.cameracompanion.handsNear
@@ -467,7 +468,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Waits at the first mark, and then visits all others in order. */
     fun playFocus() = startPulling(mutableFocusMarks.value.indices.toList(), stays = true)
 
-    private fun startPulling(marks: List<Int>, stays: Boolean) {
+    /** All marks one right after the other, to see whether they are sharp. */
+    fun previewFocus() = startPulling(mutableFocusMarks.value.indices.toList(), stays = true, isPreview = true)
+
+    private fun startPulling(marks: List<Int>, stays: Boolean, isPreview: Boolean = false) {
         stopPulling()
         focusToDo = 0
         pulling = viewModelScope.launch {
@@ -476,8 +480,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     val mark = mutableFocusMarks.value.getOrNull(index) ?: return@launch
                     mutablePulling.value = index
                     // The way to the first one is not part of the plan.
-                    reach(mark, if (stays && order == 0) 0.3f else mark.moveSeconds)?.let { return@launch messageQueue.send(it) }
-                    if (stays) delay((mark.staySeconds * 1000).toLong())
+                    reach(mark, if (isPreview || stays && order == 0) 0.3f else mark.moveSeconds)?.let { return@launch messageQueue.send(it) }
+                    if (isPreview) delay(PREVIEW_LOOK_MILLIS) else if (stays) delay((mark.staySeconds * 1000).toLong())
                 }
             } finally {
                 mutablePulling.value = null
@@ -1152,16 +1156,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     val isOnRoute = mutableIsOnRoute.asStateFlow()
 
     /** Visits all places in order. The way to the first one is not part of the plan, so it only takes what it needs. */
-    fun startRoute() {
+    fun startRoute(isPreview: Boolean = false) {
         stopMotion()
         route = viewModelScope.launch(Dispatchers.Default) {
             mutableIsOnRoute.value = true
             try {
                 var from = gimbal.report.value.angles
                 mutableRoute.value.forEachIndexed { index, point ->
-                    val seconds = secondsFor(from, if (index == 0) point.copy(moveSeconds = 2) else point)
+                    val seconds = if (isPreview) previewSecondsFor(from, point.angles) else secondsFor(from, if (index == 0) point.copy(moveSeconds = 2) else point)
                     gimbal.goTo(point.angles, seconds)
-                    delay((seconds * 1000).toLong() + point.staySeconds * 1000L + 400)
+                    delay((seconds * 1000).toLong() + (if (isPreview) 0L else point.staySeconds * 1000L) + 400)
                     from = point.angles
                 }
             } finally {
@@ -2007,6 +2011,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     private var wasFollowing = false
     private companion object {
+        /** Long enough to see whether it is sharp. */
+        const val PREVIEW_LOOK_MILLIS = 700L
+
         /** The eyes belong a little above the middle. */
         val FREE_MIDDLE = Framing(0.5f, 0.45f)
 

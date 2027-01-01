@@ -859,13 +859,17 @@
     <string name="zoom">Zoom</string>
     <string name="zoom_millimetres">%1$d mm</string>
     <string name="zoom_times">%1$.1fx</string>
-    <string name="gimbal_path">Path</string>
+    <string name="gimbal_path_place">Place %1$d</string>
+    <string name="moves_places">Places</string>
+    <string name="moves_recorded">Recorded</string>
+    <string name="preview_places">Preview</string>
+    <string name="gimbal_pan">Pan</string>
+    <string name="gimbal_tilt">Tilt</string>
     <string name="gimbal_path_empty">Point the gimbal somewhere and press +. Two places or more make a path.</string>
     <string name="gimbal_path_add">Add the place where the gimbal points</string>
     <string name="gimbal_path_delete">Delete place %1$d</string>
     <string name="gimbal_path_move">Turn there in</string>
     <string name="gimbal_path_stay">Stay for</string>
-    <string name="gimbal_path_go">Go to %1$d</string>
     <string name="gimbal_path_here">Set to here</string>
     <string name="gimbal_path_start">Start, %1$d s</string>
     <string name="gimbal_path_map">Map with %1$d places</string>
@@ -1047,7 +1051,7 @@
     <string name="focus_far">Far</string>
     <string name="focus_fine">Fine</string>
     <string name="focus_pull">Focus points</string>
-    <string name="focus_pull_body">Tap something in the picture, or turn the ring, and mark it. Then do the same for the next. To a tapped point, the camera decides how fast it goes. To a point set with the ring, you do. Do not turn the ring on the lens. Changing to autofocus clears the points.</string>
+    <string name="focus_pull_body">Tap something in the picture or turn the ring, then press +. You can do all of it below the live view, without this page. Turning the ring on the lens or changing to autofocus clears the points.</string>
     <string name="focus_mark_lost">The focus was tapped since, so this point is lost. Mark it again.</string>
     <string name="focus_mark_add">Mark this focus</string>
     <string name="focus_mark">Point %1$d</string>
@@ -1089,6 +1093,7 @@
     <string name="shortcut_failed">Stopped at step %1$d, %2$s. %3$s</string>
     <string name="shortcut_not_begun">Not started, because of step %1$d, %2$s. %3$s</string>
     <string name="shortcut_round">%1$d of %2$d · %3$s</string>
+    <string name="step_join">Change when step %1$d begins</string>
     <string name="step_then">Then</string>
     <string name="step_together">At the same time</string>
     <string name="step_earlier">Move step %1$d up</string>

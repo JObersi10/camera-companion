@@ -1,15 +1,10 @@
 package app.jobersi10.cameracompanion.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +14,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -49,7 +42,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -63,10 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -77,26 +67,18 @@ import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.Framing
-import app.jobersi10.cameracompanion.core.GimbalAngles
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Movement
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val GimbalState.text
@@ -266,22 +248,10 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
     var speed by rememberSaveable { mutableStateOf(StickSpeed.Fast) }
     val stick = @Composable {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            Stick(report.angles, isEnabled = !tracking.followsHand) { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor) }
-            Lean(report.angles, isEnabled = !tracking.followsHand) { viewModel.leanGimbal(it * speed.factor) }
+            GimbalPad(report.angles, isEnabled = !tracking.followsHand, { pan, tilt -> viewModel.moveGimbal(pan * speed.factor, tilt * speed.factor) }, { viewModel.leanGimbal(it * speed.factor) }, viewModel::centerGimbal)
             if (tracking.isOn) Text(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)) {
-                StickSpeed.entries.forEach { option ->
-                    val name = stringResource(option.title)
-                    val description = stringResource(R.string.stick_speed_of, name)
-                    val isChosen = option == speed
-                    Text(
-                        name,
-                        Modifier.clip(CircleShape).background(if (isChosen) MaterialTheme.colorScheme.primary else Color.Transparent).selectable(isChosen, role = Role.RadioButton) { speed = option }
-                            .semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 10.dp),
-                        color = if (isChosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
+            val names = StickSpeed.entries.map { stringResource(it.title) }
+            Segments(names, speed.ordinal, Modifier, describe = { stringResource(R.string.stick_speed_of, names[it]) }) { speed = StickSpeed.entries[it] }
         }
     }
     val rest = @Composable {
@@ -315,6 +285,22 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
     if (maxWidth > 520.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(0.8f)) { stick() }; Box(Modifier.weight(1f)) { rest() } }
     else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { stick(); rest() }
 }
+
+/** A few choices of which one always counts, in one pill. */
+@Composable
+internal fun Segments(names: List<String>, chosen: Int, modifier: Modifier = Modifier.fillMaxWidth(), describe: @Composable (Int) -> String = { names[it] }, onChoose: (Int) -> Unit) =
+    Row(modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)) {
+        names.forEachIndexed { index, name ->
+            val description = describe(index)
+            val isChosen = index == chosen
+            Text(
+                name,
+                (if (modifier == Modifier) Modifier else Modifier.weight(1f)).clip(CircleShape).background(if (isChosen) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .selectable(isChosen, role = Role.RadioButton) { onChoose(index) }.semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 10.dp),
+                color = if (isChosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+            )
+        }
+    }
 
 @Composable
 private fun RowScope.Tile(icon: Int, title: String, isOn: Boolean, onClick: () -> Unit) {
@@ -377,14 +363,18 @@ private fun MovesPage(viewModel: CameraViewModel, tracking: TrackingState, onOpe
     val since by viewModel.recordsMovementSince.collectAsStateWithLifecycle()
     val playing by viewModel.playingMovement.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf<String?>(null) }
-    Quiet(stringResource(R.string.movements_body))
-    movements.forEach { movement ->
-        MovementCard(viewModel, movement, playing == movement.id, opened == movement.id) { opened = if (opened == movement.id) null else movement.id }
+    var isRecorded by rememberSaveable { mutableStateOf(false) }
+    Segments(listOf(R.string.moves_places, R.string.moves_recorded).map { stringResource(it) }, if (isRecorded) 1 else 0) { isRecorded = it == 1 }
+    if (!isRecorded) GimbalPath(viewModel, isEnabled = !tracking.isOn)
+    else {
+        Quiet(stringResource(R.string.movements_body))
+        movements.forEach { movement ->
+            MovementCard(viewModel, movement, playing == movement.id, opened == movement.id) { opened = if (opened == movement.id) null else movement.id }
+        }
+        val nextName = stringResource(R.string.movement_name, movements.size + 1)
+        if (since == null) Button({ viewModel.recordMovement(nextName) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.movement_record)) }
+        else Button(viewModel::stopRecordingMovement, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop) + " · " + clock(secondsSince(since!!))) }
     }
-    val nextName = stringResource(R.string.movement_name, movements.size + 1)
-    if (since == null) Button({ viewModel.recordMovement(nextName) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.movement_record)) }
-    else Button(viewModel::stopRecordingMovement, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop) + " · " + clock(secondsSince(since!!))) }
-    GimbalPath(viewModel, isEnabled = !tracking.isOn)
     if (connection is ConnectionState.Connected) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ onOpenSeries(SeriesKind.Panorama) }, Modifier.weight(1f)) { Text(stringResource(R.string.panorama)) }
         FilledTonalButton({ onOpenSeries(SeriesKind.TimeLapse) }, Modifier.weight(1f)) { Text(stringResource(R.string.time_lapse)) }
@@ -574,127 +564,6 @@ private fun FramingPicker(framing: Framing, onPick: (Framing) -> Unit) {
                         Box(Modifier.size(if (isPicked) 18.dp else 8.dp).background(if (isPicked) colors.primary else colors.outline, CircleShape))
                     }
                 }
-            }
-        }
-    }
-}
-
-/** Leans the picture to the left or right for as long as its knob is held away from the middle. */
-@Composable
-private fun Lean(angles: GimbalAngles?, isEnabled: Boolean, onLean: (Float) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    var knob by remember { mutableFloatStateOf(0f) }
-    val latest by rememberUpdatedState(onLean)
-    LaunchedEffect(isEnabled, knob == 0f) {
-        while (isEnabled && knob != 0f) {
-            latest(knob * abs(knob))
-            delay(40)
-        }
-    }
-    val description = stringResource(R.string.gimbal_lean)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(264.dp, 44.dp).background(colors.surfaceContainerHighest, CircleShape).semantics { contentDescription = description }.pointerInput(isEnabled) {
-                if (!isEnabled) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    var change = down
-                    try {
-                        while (change.pressed) {
-                            change.consume()
-                            val away = ((change.position.x - size.width / 2f) / (size.width / 2f - 22.dp.toPx())).coerceIn(-1f, 1f)
-                            knob = if (abs(away) < 0.08f) 0f else away
-                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        }
-                    } finally {
-                        knob = 0f
-                        latest(0f)
-                    }
-                }
-            },
-            Alignment.Center,
-        ) {
-            Box(Modifier.offset { IntOffset((knob * 110.dp.toPx()).roundToInt(), 0) }.size(36.dp).background(if (isEnabled) colors.primary else colors.outline, CircleShape), Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_rotate), null, Modifier.size(20.dp), tint = colors.onPrimary)
-            }
-        }
-        Text(listOfNotNull(description, angles?.let { "${it.roll.roundToInt()}°" }).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-    }
-}
-
-/** A stick inside a ring that shows where the gimbal points: around it for pan, and on the scale beside it for tilt. */
-@Composable
-private fun Stick(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    var knob by remember { mutableStateOf(Offset.Zero) }
-    val latestMove by rememberUpdatedState(onMove)
-    // The gimbal stops unless the speed is repeated, so a held finger has to keep sending it.
-    LaunchedEffect(isEnabled, knob == Offset.Zero) {
-        while (isEnabled && knob != Offset.Zero) {
-            // Small ways of the finger turn it a little less, to aim calmly. More than that feels sluggish.
-            val push = knob.getDistance().pow(0.3f)
-            latestMove(knob.x * push, -knob.y * push)
-            delay(40)
-        }
-    }
-    val description = stringResource(R.string.gimbal_manual)
-    val gauge = angles?.let { stringResource(R.string.gimbal_gauge, it.pan.roundToInt(), it.tilt.roundToInt()) }.orEmpty()
-    val pan by animateFloatAsState(angles?.pan ?: 0f, tween(900, easing = LinearEasing), label = "pan")
-    val tilt by animateFloatAsState(angles?.tilt ?: 0f, tween(900, easing = LinearEasing), label = "tilt")
-    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        // As wide as the scale on the other side, so that the stick is in the middle.
-        Spacer(Modifier.width(28.dp))
-        Box(Modifier.size(208.dp), Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val radius = size.minDimension / 2 - 6.dp.toPx()
-                fun on(degrees: Float, reach: Float) = center + Offset(sin(Math.toRadians(degrees.toDouble())).toFloat(), -cos(Math.toRadians(degrees.toDouble())).toFloat()) * reach
-                for (mark in 0 until 360 step 15) {
-                    val isLarge = mark % 90 == 0
-                    drawLine(if (isLarge) colors.onSurfaceVariant else colors.outlineVariant, on(mark.toFloat(), radius), on(mark.toFloat(), radius - (if (isLarge) 9.dp else 5.dp).toPx()), 1.5.dp.toPx(), StrokeCap.Round)
-                }
-                if (angles != null) {
-                    drawArc(colors.primary, -90f, pan, false, center - Offset(radius, radius), Size(radius * 2, radius * 2), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-                    drawCircle(TrackingOrange, 6.dp.toPx(), on(pan, radius))
-                }
-            }
-            Box(
-                Modifier.size(164.dp).background(colors.surfaceContainerHighest, CircleShape)
-                    .semantics { contentDescription = description; stateDescription = gauge }
-                    .pointerInput(isEnabled) {
-                        if (!isEnabled) return@pointerInput
-                        val radius = size.width / 2f
-                        awaitEachGesture {
-                            // Also a finger that goes down and stays, and at once, not only after some way.
-                            val down = awaitFirstDown()
-                            var change = down
-                            try {
-                                while (change.pressed) {
-                                    change.consume()
-                                    val away = (change.position - Offset(radius, radius)) / (radius * 0.72f)
-                                    val length = away.getDistance()
-                                    knob = if (length > 1) away / length else if (length < 0.08f) Offset.Zero else away
-                                    change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                }
-                            } finally {
-                                knob = Offset.Zero
-                                latestMove(0f, 0f)
-                            }
-                        }
-                    },
-                Alignment.Center,
-            ) {
-                Box(
-                    Modifier.offset { IntOffset((knob.x * 46.dp.toPx()).roundToInt(), (knob.y * 46.dp.toPx()).roundToInt()) }
-                        .size(64.dp).background(if (isEnabled) colors.primary else colors.outline, CircleShape),
-                )
-            }
-        }
-        Canvas(Modifier.size(28.dp, 164.dp)) {
-            fun height(degrees: Float) = size.height / 2 - degrees.coerceIn(-90f, 90f) / 90 * (size.height / 2 - 6.dp.toPx())
-            for (mark in -90..90 step 15) drawLine(if (mark % 45 == 0) colors.onSurfaceVariant else colors.outlineVariant, Offset(0f, height(mark.toFloat())), Offset((if (mark % 45 == 0) 9.dp else 5.dp).toPx(), height(mark.toFloat())), 1.5.dp.toPx(), StrokeCap.Round)
-            if (angles != null) {
-                drawLine(colors.primary, Offset(4.dp.toPx(), height(0f)), Offset(4.dp.toPx(), height(tilt)), 4.dp.toPx(), StrokeCap.Round)
-                drawCircle(TrackingOrange, 6.dp.toPx(), Offset(6.dp.toPx(), height(tilt)))
             }
         }
     }

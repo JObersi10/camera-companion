@@ -1,0 +1,210 @@
+package app.jobersi10.cameracompanion.ui
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import app.jobersi10.cameracompanion.R
+import app.jobersi10.cameracompanion.core.GimbalAngles
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+
+/** How far the curve for rotating reaches to both sides of its middle, in degrees around the pad. */
+private const val CURVE = 48f
+
+/** The gimbal rotates this far at most. */
+private const val MOST_ROLL = 30f
+
+/** How thick the edge around the pad is, as a part of half its size. */
+private const val EDGE = 0.24f
+
+/**
+ * One round pad for the whole gimbal. A finger in the middle turns it, and one on the curve below rotates the picture. Behind it, the
+ * horizon and a compass move like they would for somebody who looks through the camera, so that one sees what it does without reading.
+ */
+@Composable
+internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Unit, onLean: (Float) -> Unit, onLevel: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var knob by remember { mutableStateOf(Offset.Zero) }
+    var lean by remember { mutableFloatStateOf(0f) }
+    val latestMove by rememberUpdatedState(onMove)
+    val latestLean by rememberUpdatedState(onLean)
+    val latestLevel by rememberUpdatedState(onLevel)
+    // The gimbal stops unless the speed is repeated, so a held finger has to keep sending it.
+    LaunchedEffect(isEnabled, knob == Offset.Zero) {
+        while (isEnabled && knob != Offset.Zero) {
+            // Small ways of the finger turn it a little less, to aim calmly. More than that feels sluggish.
+            val push = knob.getDistance().pow(0.3f)
+            latestMove(knob.x * push, -knob.y * push)
+            delay(40)
+        }
+    }
+    LaunchedEffect(isEnabled, lean == 0f) {
+        while (isEnabled && lean != 0f) {
+            latestLean(lean * abs(lean))
+            delay(40)
+        }
+    }
+    // It says only once a second where it points.
+    val pan by animateFloatAsState(angles?.pan ?: 0f, tween(900, easing = LinearEasing), label = "pan")
+    val tilt by animateFloatAsState(angles?.tilt ?: 0f, tween(900, easing = LinearEasing), label = "tilt")
+    val roll by animateFloatAsState(angles?.roll ?: 0f, tween(900, easing = LinearEasing), label = "roll")
+    val description = stringResource(R.string.gimbal_manual)
+    val leanDescription = stringResource(R.string.gimbal_lean)
+    val gauge = angles?.let { stringResource(R.string.gimbal_gauge, it.pan.roundToInt(), it.tilt.roundToInt()) }.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(272.dp).pointerInput(isEnabled) {
+                if (!isEnabled) return@pointerInput
+                val middle = Offset(size.width / 2f, size.height / 2f)
+                val inner = middle.x * (1 - EDGE)
+                var lastTapMillis = 0L
+                awaitEachGesture {
+                    // Also a finger that goes down and stays, and at once, not only after some way.
+                    val down = awaitFirstDown()
+                    val begin = down.position - middle
+                    val isOnCurve = begin.getDistance() > inner && begin.y > abs(begin.x) * 0.5f
+                    var change = down
+                    var farthest = 0f
+                    try {
+                        while (change.pressed) {
+                            change.consume()
+                            val away = change.position - middle
+                            farthest = maxOf(farthest, (change.position - down.position).getDistance())
+                            if (isOnCurve) {
+                                val turned = 90f - atan2(away.y, away.x) * 180f / PI.toFloat()
+                                // Beyond its end, over the top, it stays at that end.
+                                val share = ((if (away.y < 0) (if (away.x > 0) CURVE else -CURVE) else turned) / CURVE).coerceIn(-1f, 1f)
+                                lean = if (abs(share) < 0.08f) 0f else share
+                            } else {
+                                val share = away / (inner * 0.62f)
+                                val length = share.getDistance()
+                                knob = straightened(if (length > 1) share / length else if (length < 0.08f) Offset.Zero else share)
+                            }
+                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        }
+                        // Two short taps make it level and look straight ahead.
+                        val isTap = farthest < 10.dp.toPx() && change.uptimeMillis - down.uptimeMillis < 250
+                        if (isTap && down.uptimeMillis - lastTapMillis < 400) { latestLevel(); lastTapMillis = 0L } else lastTapMillis = if (isTap) change.uptimeMillis else 0L
+                    } finally {
+                        if (isOnCurve) { lean = 0f; latestLean(0f) } else { knob = Offset.Zero; latestMove(0f, 0f) }
+                    }
+                }
+            },
+            Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize().semantics { contentDescription = description; stateDescription = gauge }) {
+                val inner = size.minDimension / 2 * (1 - EDGE)
+                val ring = size.minDimension / 2 * (1 - EDGE / 2)
+                val line = 1.5.dp.toPx()
+                fun on(degrees: Float, reach: Float) = center + Offset(cos(degrees * PI.toFloat() / 180), sin(degrees * PI.toFloat() / 180)) * reach
+                // The compass above, which passes by while it turns.
+                for (mark in -180..165 step 15) {
+                    val at = (mark - pan + 540f).mod(360f) - 180f
+                    if (abs(at) > 56f) continue
+                    val isLarge = mark % 45 == 0
+                    drawLine(colors.onSurfaceVariant.copy(alpha = (1 - abs(at) / 56f) * if (isLarge) 1f else 0.6f), on(270 + at, ring - (if (isLarge) 7 else 4).dp.toPx()), on(270 + at, ring + (if (isLarge) 7 else 4).dp.toPx()), if (isLarge) line * 1.6f else line, StrokeCap.Round)
+                }
+                if (angles != null) drawCircle(TrackingOrange, 4.dp.toPx(), on(270f, inner + 5.dp.toPx()))
+                drawPad(colors.surfaceContainerHighest, colors.primary, inner, if (angles == null) null else tilt to roll)
+                for (side in 0..3) chevron(on(side * 90f, inner * 0.84f), side * 90f, colors.onSurfaceVariant)
+                // The curve below rotates the picture.
+                val frame = Rect(center, ring)
+                drawArc(colors.surfaceContainerHighest, 90f - CURVE, CURVE * 2, false, frame.topLeft, frame.size, style = Stroke(28.dp.toPx(), cap = StrokeCap.Round))
+                if (angles != null) drawCircle(TrackingOrange, 3.dp.toPx(), on(90f - (roll / MOST_ROLL).coerceIn(-1f, 1f) * CURVE, size.minDimension / 2 - 5.dp.toPx()))
+                val active = if (isEnabled) colors.primary else colors.outline
+                val grip = on(90f - lean * CURVE, ring)
+                drawCircle(active, 13.dp.toPx(), grip)
+                // A short bent arrow to both sides.
+                drawArc(colors.onPrimary, 200f, 140f, false, grip - Offset(6.dp.toPx(), 4.dp.toPx()), Size(12.dp.toPx(), 12.dp.toPx()), style = Stroke(line * 1.3f, cap = StrokeCap.Round))
+                drawCircle(active, 30.dp.toPx(), center + knob * (inner * 0.62f))
+            }
+            // For people who cannot see the curve.
+            Box(Modifier.align(Alignment.BottomCenter).size(160.dp, 40.dp).semantics { contentDescription = leanDescription; stateDescription = "${(angles?.roll ?: 0f).roundToInt()}°" })
+        }
+        if (angles != null) Row(Modifier.clearAndSetSemantics { }, Arrangement.spacedBy(28.dp)) {
+            Reading(R.string.gimbal_pan, angles.pan)
+            Reading(R.string.gimbal_tilt, angles.tilt)
+            Reading(R.string.gimbal_lean, angles.roll)
+        }
+    }
+}
+
+/** A finger that goes almost straight to a side means exactly that side. Otherwise a turn to the left always rises or sinks a little. */
+internal fun straightened(knob: Offset): Offset = when {
+    abs(knob.y) < abs(knob.x) * STRAIGHT -> Offset(knob.x, 0f)
+    abs(knob.x) < abs(knob.y) * STRAIGHT -> Offset(0f, knob.y)
+    else -> knob
+}
+
+/** About 12 degrees. */
+private const val STRAIGHT = 0.21f
+
+/** What one would see through the camera: the sky above, the ground below, and the horizon between them. */
+private fun DrawScope.drawPad(pad: androidx.compose.ui.graphics.Color, line: androidx.compose.ui.graphics.Color, radius: Float, view: Pair<Float, Float>?) {
+    drawCircle(pad, radius)
+    val (tilt, roll) = view ?: return
+    clipPath(Path().apply { addOval(Rect(center, radius)) }) {
+        rotate(-roll) {
+            // Looking up, the horizon sinks.
+            val height = center.y + tilt.coerceIn(-80f, 80f) / 90f * radius
+            drawRect(line.copy(alpha = 0.12f), Offset(center.x - radius * 2, height), Size(radius * 4, radius * 4))
+            drawLine(line.copy(alpha = 0.55f), Offset(center.x - radius * 2, height), Offset(center.x + radius * 2, height), 1.5.dp.toPx())
+        }
+    }
+}
+
+private fun DrawScope.chevron(at: Offset, degrees: Float, color: androidx.compose.ui.graphics.Color) = rotate(degrees, at) {
+    val arm = 5.dp.toPx()
+    drawPath(Path().apply { moveTo(at.x - arm / 2, at.y - arm); lineTo(at.x + arm / 2, at.y); lineTo(at.x - arm / 2, at.y + arm) }, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+@Composable
+private fun Reading(title: Int, degrees: Float) = Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("${degrees.roundToInt()}°", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(title), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

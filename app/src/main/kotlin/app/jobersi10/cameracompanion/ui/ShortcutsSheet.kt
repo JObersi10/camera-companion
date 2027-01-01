@@ -3,6 +3,7 @@ package app.jobersi10.cameracompanion.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,16 +11,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,33 +33,33 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.jobersi10.cameracompanion.R
+import app.jobersi10.cameracompanion.core.CameraSetting
 import app.jobersi10.cameracompanion.core.CameraStatus
+import app.jobersi10.cameracompanion.core.Cue
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.Shortcut
 import app.jobersi10.cameracompanion.core.ShortcutStep
 import app.jobersi10.cameracompanion.core.StepAction
 import app.jobersi10.cameracompanion.core.StepProblem
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Slider
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextAlign
-import app.jobersi10.cameracompanion.core.CameraSetting
-import app.jobersi10.cameracompanion.core.Cue
 import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import app.jobersi10.cameracompanion.stepped
-import kotlin.math.max
 import java.util.UUID
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** A list of things that camera and gimbal do by themselves, and the place to put them together. */
@@ -65,7 +69,7 @@ fun ShortcutsSheet(viewModel: CameraViewModel, status: CameraStatus, onClose: ()
     Sheet(R.string.shortcuts, onClose) {
         val shortcut = open
         if (shortcut == null) ShortcutList(viewModel, onRun = { viewModel.runShortcut(it); onClose() }) { open = it }
-        else ShortcutEditor(viewModel, status, shortcut, onChange = { open = it; viewModel.saveShortcut(it) }, onDone = { open = null }) { viewModel.runShortcut(shortcut); onClose() }
+        else ShortcutEditor(viewModel, status, shortcut, onChange = { open = it; viewModel.saveShortcut(it) }, onDone = { open = null }, onPreview = { viewModel.runShortcut(it); onClose() }) { viewModel.runShortcut(shortcut); onClose() }
     }
 }
 
@@ -75,24 +79,45 @@ private fun ShortcutList(viewModel: CameraViewModel, onRun: (Shortcut) -> Unit, 
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     Quiet(stringResource(R.string.shortcuts_body))
     shortcuts.forEach { shortcut ->
-        val texts = shortcut.steps.map { textOf(it.action) }
         SoftCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.clickable { onOpen(shortcut) }.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            Row(Modifier.clickable { onOpen(shortcut) }.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
                     Text(nameOf(shortcut), style = MaterialTheme.typography.titleMedium)
-                    Text(texts.joinToString(" → "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    StepIcons(shortcut.steps)
                 }
-                IconButton({ onRun(shortcut) }, enabled = shortcut.steps.isNotEmpty()) { Icon(Icons.Default.PlayArrow, stringResource(R.string.shortcut_run_name, nameOf(shortcut)), Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary) }
+                IconButton({ onRun(shortcut) }, Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape), enabled = shortcut.steps.isNotEmpty()) {
+                    Icon(Icons.Default.PlayArrow, stringResource(R.string.shortcut_run_name, nameOf(shortcut)), tint = MaterialTheme.colorScheme.onPrimary)
+                }
             }
         }
     }
     Button({ onOpen(Shortcut(UUID.randomUUID().toString(), "")) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.shortcut_new)) }
     Heading(R.string.shortcut_examples)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SoftCard(Modifier.fillMaxWidth()) {
         EXAMPLES.forEach { (title, steps, times) ->
             val name = stringResource(title)
-            QuietButton({ Shortcut(UUID.randomUUID().toString(), name, steps, times).let { viewModel.saveShortcut(it); onOpen(it) } }) { Text(name) }
+            Row(
+                Modifier.fillMaxWidth().clickable { Shortcut(UUID.randomUUID().toString(), name, steps, times).let { viewModel.saveShortcut(it); onOpen(it) } }.padding(horizontal = 16.dp, vertical = 12.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                StepIcons(steps, 4)
+            }
         }
+    }
+}
+
+/** What a shortcut does, at one glance. What happens at the same time stands close together. */
+@Composable
+private fun StepIcons(steps: List<ShortcutStep>, most: Int = 7) {
+    val colors = MaterialTheme.colorScheme
+    val text = steps.map { textOf(it.action) }.joinToString(", ")
+    Row(Modifier.clearAndSetSemantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
+        steps.take(most).forEachIndexed { index, step ->
+            if (index > 0) Box(Modifier.size(if (step.isTogether) 3.dp else 12.dp, 2.dp).background(if (step.isTogether) colors.primary else colors.outlineVariant))
+            Box(Modifier.size(28.dp).background(colors.surfaceContainerHighest, CircleShape), Alignment.Center) { Icon(painterResource(iconOf(step.action)), null, Modifier.size(16.dp), tint = colors.onSurface) }
+        }
+        if (steps.size > most) Text("+${steps.size - most}", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }
 
@@ -119,24 +144,29 @@ private fun Heading(title: Int) = Text(stringResource(title), Modifier.semantics
 /** Every change is kept at once, so there is nothing to save. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShortcutEditor(viewModel: CameraViewModel, status: CameraStatus, shortcut: Shortcut, onChange: (Shortcut) -> Unit, onDone: () -> Unit, onRun: () -> Unit) {
+private fun ShortcutEditor(viewModel: CameraViewModel, status: CameraStatus, shortcut: Shortcut, onChange: (Shortcut) -> Unit, onDone: () -> Unit, onPreview: (Shortcut) -> Unit, onRun: () -> Unit) {
     var isDeleting by remember { mutableStateOf(false) }
     fun change(index: Int, step: ShortcutStep) = onChange(shortcut.copy(steps = shortcut.steps.mapIndexed { at, old -> if (at == index) step else old }))
+    // Only one step shows what can be changed about it, so that the whole way stays in sight.
+    var opened by remember { mutableStateOf<Int?>(null) }
+    val preview = shortcut.preview()
     OutlinedTextField(shortcut.name, { onChange(shortcut.copy(name = it)) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.shortcut_name)) }, singleLine = true)
-    if (shortcut.steps.isEmpty()) Quiet(stringResource(R.string.shortcut_empty))
-    shortcut.steps.forEachIndexed { index, step ->
-        if (index > 0 && step.action !is StepAction.Repeat && shortcut.steps[index - 1].action !is StepAction.Repeat) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            FilterChip(!step.isTogether, { change(index, step.copy(isTogether = false)) }, { Text(stringResource(R.string.step_then)) })
-            FilterChip(step.isTogether, { change(index, step.copy(isTogether = true)) }, { Text(stringResource(R.string.step_together)) })
-        }
-        StepCard(
-            viewModel, index, step, isLast = index == shortcut.steps.lastIndex, onChange = { change(index, it) },
-            onMove = { by -> onChange(shortcut.copy(steps = shortcut.steps.toMutableList().apply { add(index + by, removeAt(index)) })) },
-        ) { onChange(shortcut.copy(steps = shortcut.steps.filterIndexed { at, _ -> at != index })) }
+    if (shortcut.steps.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onRun, Modifier.weight(1.4f)) { Text(stringResource(R.string.shortcut_run)) }
+        QuietButton({ onPreview(preview) }, Modifier.weight(1f), enabled = preview.steps.isNotEmpty()) { Text(stringResource(R.string.preview_places)) }
     }
-    StepPicker(viewModel, status, shortcut.steps.isNotEmpty()) { new -> onChange(shortcut.copy(steps = shortcut.steps + new.map { ShortcutStep(it) })) }
+    if (shortcut.steps.isEmpty()) Quiet(stringResource(R.string.shortcut_empty))
+    Column {
+        shortcut.steps.forEachIndexed { index, step ->
+            if (index > 0) Connector(step.isTogether, canJoin = step.action !is StepAction.Repeat && shortcut.steps[index - 1].action !is StepAction.Repeat, index) { change(index, step.copy(isTogether = !step.isTogether)) }
+            StepCard(
+                viewModel, index, step, isLast = index == shortcut.steps.lastIndex, isOpen = opened == index, onOpen = { opened = index.takeIf { opened != index } }, onChange = { change(index, it) },
+                onMove = { by -> opened = index + by; onChange(shortcut.copy(steps = shortcut.steps.toMutableList().apply { add(index + by, removeAt(index)) })) },
+            ) { opened = null; onChange(shortcut.copy(steps = shortcut.steps.filterIndexed { at, _ -> at != index })) }
+        }
+    }
+    StepPicker(viewModel, status, shortcut.steps.isNotEmpty()) { new -> opened = null; onChange(shortcut.copy(steps = shortcut.steps + new.map { ShortcutStep(it) })) }
     Chips(R.string.shortcut_times, listOf(1, 2, 3, 5, 10, 20, Shortcut.ENDLESS), shortcut.times, { onChange(shortcut.copy(times = it)) }) { if (it == Shortcut.ENDLESS) stringResource(R.string.shortcut_endless) else "$it×" }
-    Button(onRun, Modifier.fillMaxWidth(), enabled = shortcut.steps.isNotEmpty()) { Text(stringResource(R.string.shortcut_run)) }
     QuietButton(onDone, Modifier.fillMaxWidth()) { Text(stringResource(R.string.done)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuietButton({ viewModel.saveShortcut(shortcut.copy(id = UUID.randomUUID().toString())); onDone() }, Modifier.weight(1f)) { Text(stringResource(R.string.shortcut_copy)) }
@@ -149,18 +179,48 @@ private fun ShortcutEditor(viewModel: CameraViewModel, status: CameraStatus, sho
     }
 }
 
+/** The line between two steps. A tap on it joins them, or lets them wait for each other. */
 @Composable
-private fun StepCard(viewModel: CameraViewModel, index: Int, step: ShortcutStep, isLast: Boolean, onChange: (ShortcutStep) -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
+private fun Connector(isTogether: Boolean, canJoin: Boolean, index: Int, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 29.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(if (isTogether) 4.dp else 2.dp, 40.dp).background(if (isTogether) colors.primary else colors.outlineVariant))
+        if (canJoin) {
+            val change = stringResource(R.string.step_join, index + 1)
+            Text(
+                stringResource(if (isTogether) R.string.step_together else R.string.step_then),
+                Modifier.clip(CircleShape).background(if (isTogether) colors.primaryContainer else colors.surfaceContainerHigh).clickable(onClickLabel = change, role = Role.Button, onClick = onToggle).padding(horizontal = 14.dp, vertical = 6.dp),
+                color = if (isTogether) colors.onPrimaryContainer else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+/** The number that matters most about a step, for its closed card. */
+private fun valueOf(action: StepAction): String? = when (action) {
+    is StepAction.Wait -> shortSeconds(action.seconds)
+    is StepAction.Zoom -> shortSeconds(action.seconds)
+    is StepAction.Focus -> shortSeconds(action.seconds)
+    is StepAction.Ramp -> shortSeconds(action.seconds)
+    is StepAction.Turn -> shortSeconds(action.seconds)
+    is StepAction.TurnBy -> shortSeconds(action.seconds)
+    is StepAction.Move -> shortSeconds((action.seconds * 10).roundToInt() / 10f)
+    else -> null
+}
+
+@Composable
+private fun StepCard(
+    viewModel: CameraViewModel, index: Int, step: ShortcutStep, isLast: Boolean, isOpen: Boolean, onOpen: () -> Unit, onChange: (ShortcutStep) -> Unit, onMove: (Int) -> Unit, onDelete: () -> Unit,
+) = SoftCard(Modifier.fillMaxWidth()) {
     val action = step.action
     fun change(new: StepAction) = onChange(step.copy(action = new))
-    Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(iconOf(action)), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(textOf(action), Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall)
-            IconButton({ onMove(-1) }, Modifier.size(40.dp), enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, stringResource(R.string.step_earlier, index + 1)) }
-            IconButton({ onMove(1) }, Modifier.size(40.dp), enabled = !isLast) { Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.step_later, index + 1)) }
-            IconButton(onDelete, Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.step_delete, index + 1), Modifier.size(20.dp)) }
-        }
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).semantics { selected = isOpen }.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).background(if (isOpen) colors.primary else colors.surfaceContainerHighest, CircleShape), Alignment.Center) { Icon(painterResource(iconOf(action)), null, Modifier.size(20.dp), tint = if (isOpen) colors.onPrimary else colors.primary) }
+        Text(textOf(action), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        valueOf(action)?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant) }
+    }
+    if (isOpen) Column(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 8.dp)) {
         Column(Modifier.padding(end = 12.dp)) {
             when (action) {
                 is StepAction.Wait -> Seconds(R.string.step_for, action.seconds, 0.5f..60f) { change(action.copy(seconds = it)) }
@@ -197,6 +257,11 @@ private fun StepCard(viewModel: CameraViewModel, index: Int, step: ShortcutStep,
                 else -> Unit
             }
             if (step.isTogether && index > 0) Seconds(R.string.step_after, step.afterSeconds, 0f..30f) { onChange(step.copy(afterSeconds = it)) }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.End) {
+            IconButton({ onMove(-1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, stringResource(R.string.step_earlier, index + 1)) }
+            IconButton({ onMove(1) }, enabled = !isLast) { Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.step_later, index + 1)) }
+            IconButton(onDelete) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.step_delete, index + 1), Modifier.size(20.dp)) }
         }
     }
 }

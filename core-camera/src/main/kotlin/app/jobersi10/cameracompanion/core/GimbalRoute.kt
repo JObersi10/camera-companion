@@ -12,9 +12,14 @@ fun secondsFor(from: GimbalAngles?, to: Waypoint): Float {
     return max(max(1f, to.moveSeconds.toFloat()), way / FASTEST_DEGREES)
 }
 
+/** For a look at the whole way: brisk, but calm enough to see where it goes, and without staying anywhere. */
+fun previewSecondsFor(from: GimbalAngles?, to: GimbalAngles): Float =
+    max(1f, if (from == null) 0f else max(abs(to.pan - from.pan), abs(to.tilt - from.tilt)) / PREVIEW_DEGREES)
+
 /** The whole way in seconds, beginning at the first place. */
 fun durationOf(route: List<Waypoint>): Int =
     route.zipWithNext { from, to -> secondsFor(from.angles, to) + to.staySeconds }.sum().toInt() + (route.firstOrNull()?.staySeconds ?: 0)
 
 /** Per second. */
 private const val FASTEST_DEGREES = 60f
+private const val PREVIEW_DEGREES = 40f

@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,36 +52,37 @@ fun GimbalPath(viewModel: CameraViewModel, isEnabled: Boolean) = Column(vertical
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
     var chosen by remember { mutableIntStateOf(0) }
     val index = chosen.coerceIn(0, max(0, points.lastIndex))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.gimbal_path), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        if (points.isNotEmpty()) IconButton({ viewModel.removeWaypoint(index) }, enabled = !isOnRoute) { Icon(Icons.Default.Delete, stringResource(R.string.gimbal_path_delete, index + 1)) }
-        IconButton({ viewModel.addWaypoint()?.let { chosen = it } }, enabled = !isOnRoute) { Icon(Icons.Default.Add, stringResource(R.string.gimbal_path_add)) }
-    }
     PathMap(points, index, report.angles) { chosen = it }
+    Stations(
+        points.size, index.takeIf { points.isNotEmpty() }, points.indexOfFirst { point -> report.angles?.let { abs(it.pan - point.angles.pan) < 2 && abs(it.tilt - point.angles.tilt) < 2 } == true }.takeIf { it >= 0 },
+        way = { points[it].moveSeconds.toFloat() }, nameOf = { stringResource(R.string.gimbal_path_place, it + 1) }, onChoose = { chosen = it },
+        addName = stringResource(R.string.gimbal_path_add), isAddable = !isOnRoute,
+    ) { viewModel.addWaypoint()?.let { chosen = it } }
     val point = points.getOrNull(index)
     if (point == null) {
         Text(stringResource(R.string.gimbal_path_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return@Column
     }
-    // Nothing turns towards the first place as part of the way.
-    if (index > 0) Seconds(R.string.gimbal_path_move, point.moveSeconds, 1..60) { value -> viewModel.changeWaypoint(index) { it.copy(moveSeconds = value) } }
-    Seconds(R.string.gimbal_path_stay, point.staySeconds, 0..30) { value -> viewModel.changeWaypoint(index) { it.copy(staySeconds = value) } }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuietButton({ viewModel.goTo(point) }, Modifier.weight(1f), enabled = isEnabled && !isOnRoute) { Text(stringResource(R.string.gimbal_path_go, index + 1)) }
-        QuietButton({ viewModel.setWaypointHere(index) }, Modifier.weight(1f), enabled = !isOnRoute) { Text(stringResource(R.string.gimbal_path_here)) }
+    SoftCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.gimbal_path_place, index + 1), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                QuietButton({ viewModel.goTo(point) }, enabled = isEnabled && !isOnRoute) { Text(stringResource(R.string.focus_go)) }
+                IconButton({ viewModel.removeWaypoint(index) }, enabled = !isOnRoute) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.gimbal_path_delete, index + 1), Modifier.size(20.dp)) }
+            }
+            // Nothing turns towards the first place as part of the way.
+            if (index > 0) TimeStepper(stringResource(R.string.gimbal_path_move), point.moveSeconds.toFloat(), 1f..60f, 1f) { value -> viewModel.changeWaypoint(index) { it.copy(moveSeconds = value.roundToInt()) } }
+            TimeStepper(stringResource(R.string.gimbal_path_stay), point.staySeconds.toFloat(), 0f..30f, 1f) { value -> viewModel.changeWaypoint(index) { it.copy(staySeconds = value.roundToInt()) } }
+            QuietButton({ viewModel.setWaypointHere(index) }, enabled = !isOnRoute) { Text(stringResource(R.string.gimbal_path_here)) }
+        }
     }
     if (points.size > 1) {
         if (isOnRoute) Button(viewModel::stopRoute, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_stop)) }
-        else Button(viewModel::startRoute, Modifier.fillMaxWidth(), enabled = isEnabled) { Text(stringResource(R.string.gimbal_path_start, durationOf(points))) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ viewModel.startRoute() }, Modifier.weight(1.4f), enabled = isEnabled) { Text(stringResource(R.string.gimbal_path_start, durationOf(points))) }
+            QuietButton({ viewModel.startRoute(isPreview = true) }, Modifier.weight(1f), enabled = isEnabled) { Text(stringResource(R.string.preview_places)) }
+        }
     }
-}
-
-@Composable
-private fun Seconds(title: Int, value: Int, range: IntRange, onChange: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    val name = stringResource(title)
-    Text(name, Modifier.weight(0.8f), style = MaterialTheme.typography.bodyMedium)
-    Slider(value.toFloat(), { onChange(it.roundToInt()) }, Modifier.weight(1.4f).semantics { contentDescription = name }, valueRange = range.first.toFloat()..range.last.toFloat())
-    Text(stringResource(R.string.gimbal_seconds, value), Modifier.weight(0.4f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall)
 }
 
 /** How many degrees the map shows from its middle to its edges. It grows with the places on it. */
@@ -105,7 +104,7 @@ private fun PathMap(points: List<Waypoint>, chosen: Int, here: GimbalAngles?, on
     }
     val description = stringResource(R.string.gimbal_path_map, points.size)
     Canvas(
-        Modifier.fillMaxWidth().height(150.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).semantics { contentDescription = description }
+        Modifier.fillMaxWidth().height(190.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).semantics { contentDescription = description }
             .pointerInput(Unit) { detectTapGestures { latest(it, Size(size.width.toFloat(), size.height.toFloat()), 32.dp.toPx()) } },
     ) {
         val line = 1.dp.toPx()
