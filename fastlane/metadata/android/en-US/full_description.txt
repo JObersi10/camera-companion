@@ -15,7 +15,7 @@ See what your camera sees, control it, bring the photos over and edit them, all 
 * Every recording is noted with its scene and take, for DaVinci Resolve, Final Cut Pro and spreadsheets
 
 <b>Import and edit</b>
-* JPEG, HIF, RAW and video in full quality. An interrupted import goes on where it stopped
+* JPEG, HIF, RAW and video in full quality, and RAW files from Canon, Nikon, Fujifilm and others. An interrupted import goes on where it stopped
 * What belongs together is stacked, and the sharpest photos of a burst have a star
 * A RAW editor with curves, grading, masks, presets and looks taken from other photos. Originals are never changed
 

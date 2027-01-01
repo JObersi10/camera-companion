@@ -5,4 +5,5 @@
 • Softer gimbal, and following that keeps your eyes in the middle
 • Hand signs, onion skin, buttons for controllers and pedals
 • An app for Wear OS watches
+• Opens RAW from Canon, Nikon, Fujifilm and more
 • Finds the sharpest photos of a burst

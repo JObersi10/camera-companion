@@ -3,7 +3,7 @@
 What changed for people who use the app. Technical details are in the
 [commits](https://github.com/JObersi10/camera-companion/commits).
 
-## 1.0.0 – 24 December 2026
+## 1.0.0 – not released yet
 
 The first release.
 
@@ -108,6 +108,8 @@ imported.
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- The stick of the gimbal is faster, answers small movements sooner, stops sooner, and is equally fast up and down
+- Shorter texts, such as “Battery 80%” and “Location on”
 - The gimbal starts and stops softly, whether it follows somebody or is turned with a stick, and is told its speed as often as in DJI's app
 - The gimbal has one clear page with a large stick, and three pages behind it for everything else
 - The buttons for full screen, lock and following are above the live picture instead of on it, and in landscape the wheel is right beside it
@@ -127,6 +129,12 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- Most RAW files that are not from Sony were left out when photos were copied over a USB cable, without a word about it
+- Settings could show an old value when a page was opened in the moment something was saved
+- The notification about the location stayed after the time at which it said it would end
+- Following forgot its subject while it was paused
+- A tap did not focus while the camera was in manual focus
+- A library for neural networks brought along a part that could send statistics to its maker. It is removed, and a test looks for such parts
 - The app asked whether to receive photos although none were chosen on the camera. Now it asks the camera itself first
 - While recording in full screen, buttons lay on top of each other, and on half a screen the controls were cut off
 - An import in the background that was stopped no longer counts as complete, which had left photos behind on the camera for good

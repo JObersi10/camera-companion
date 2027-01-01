@@ -8,7 +8,7 @@
 | 🔄 | Built, but nobody has tried it on a real device yet |
 | ➖ | The app cannot do it with this brand, or the camera does not offer it |
 
-[Cameras](#cameras) · [What the app can do with each](#what-the-app-can-do-with-each) · [Gimbals](#gimbals) · [Other brands](#other-brands) · [Phones](#phones)
+[Cameras](#cameras) · [What the app can do with each](#what-the-app-can-do-with-each) · [Gimbals](#gimbals) · [Other brands](#other-brands) · [RAW files](#raw-files-of-other-makers) · [Watches](#watches) · [Phones](#phones)
 
 ## Cameras
 
@@ -34,10 +34,11 @@
 | Recording videos | ✅ | ✅ | 🔄 |
 | Changing settings | ✅ | ✅ | 🔄 |
 | Touch focus | ✅ | ➖ | ➖ |
-| Focusing by hand, and pulling focus between points | 🔄 ⁶ | ➖ | ➖ |
-| Shortcuts | 🔄 | 🔄 | 🔄 |
-| USB cable: connecting | ✅ | ➖ | ➖ |
+| Focusing by hand, and pulling focus between points | ✅ ⁶ | ➖ | ➖ |
+| Shortcuts | ✅ ⁷ | 🔄 | 🔄 |
+| USB cable: connecting and live view | ✅ | ➖ | ➖ |
 | USB cable: copying photos | 🔄 | 🔄 | 🔄 |
+| Switching between 2.4 and 5 GHz | ✅ | ➖ | ➖ |
 | Zoom | 🔄 ² | ➖ | ➖ |
 | Stabilisation | 🔄 ² | 🔄 | ➖ |
 | Heat warning | ✅ | ➖ | ➖ |
@@ -58,7 +59,8 @@
 ³ With the DJI RS 4 Mini.<br>
 ⁴ A GoPro with GPS writes it by itself. The app only turns that on or off.<br>
 ⁵ They arrive. That the camera ends the transfer by itself afterwards is built, but not confirmed yet.<br>
-⁶ In manual focus, if the camera offers it. The α6700 does.
+⁶ In manual focus, if the camera offers it. The α6700 does.<br>
+⁷ Started from the watch. Not every kind of step was tried.
 
 The photo editor and the video player work without a camera, with everything that is on the phone. Sony's HIF and ARW files open with all of their shades.
 
@@ -90,18 +92,22 @@ tested with drawn DNG files and made-up CR3 details.
 
 | Gimbal | Status | Good to know |
 |---|---|---|
-| **DJI RS 4 Mini** | ✅ | Turning, following, saved positions, sleep and wake, battery, calibration |
+| **DJI RS 4 Mini** | ✅ | Turning, following, copying how the phone is turned, recorded movements, saved positions, sleep and wake, battery, calibration |
 | DJI RS 3, RS 3 Mini, RS 4, RS 4 Pro | 🔄 | Should use the same messages, but motors and limits differ. **Start slowly and keep a hand on the camera** |
 
 ## Other brands
 
-None of these work yet. What is missing is **somebody who owns one**. You do not have to program.
+None of these can be controlled yet. Their photos can be copied over a USB cable, and [most RAW files](#raw-files-of-other-makers) open, both 🔄. What is missing is **somebody who owns one**. You do not have to program.
 
 | Brand | Status |
 |---|---|
 | Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360, DJI Osmo, and all others | ⬜ [Be the first](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml) |
 
 Do you write Kotlin? [How to add a brand](../CONTRIBUTING.md#add-a-camera-brand).
+
+## Watches
+
+✅ Galaxy Watch 4. Others with Wear OS 3 or newer should work too 🔄. [What was tried](watch.md).
 
 ## Phones
 

@@ -22,10 +22,10 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Blackmagic over the network, with a picture
 - ✅ Receiving photos that were chosen on a Sony camera, with a notification
 - 🔄 The camera ends such a transfer by itself, and hears of it when the phone cancels
-- 🔄 Switching a Sony camera to 5 GHz before connecting
+- ✅ Switching a Sony camera between 2.4 and 5 GHz, also by itself when connecting. 🔄 From the question before an import
 - 🔄 Waking up when a Sony camera is switched on nearby, and importing in the background
 - ⬜ The same for GoPro and Blackmagic
-- ✅ Sony over a USB cable: connecting. 🔄 Everything after that, and copying photos from any brand at a cable
+- ✅ Sony over a USB cable: connecting and live view. 🔄 Everything after that, and copying photos from any brand at a cable
 - ⬜ A version for F-Droid whose watch app talks over plain Bluetooth, without Google's library
 - ⬜ Canon, Nikon, Fujifilm, Panasonic and others. [Owners wanted](README.md#help-wanted)
 
@@ -34,7 +34,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ Live view, touch focus, shutter, video, camera settings, thermometer
 - ✅ Zebra, histogram, frame guides, peaking, focus boxes
 - 🔄 Full screen with buttons that can be hidden, screen lock
-- 🔄 The picture as large as possible, or whole beside the controls. Drawn on 13 shapes of screens, from small phones to tablets
+- ✅ The picture as large as possible, or whole beside the controls. 🔄 Drawn on 13 shapes of screens, from small phones to tablets
 - 🔄 Small window over other apps, with buttons for photo, recording and following. Android passes no touches on, so no touch focus there
 - 🔄 Following goes on without a picture, also with the screen off
 - 🔄 Vectorscope, waveform, false colour, a photo laid over the live view, green screen
@@ -42,20 +42,22 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 GoPro live view that shows every picture that arrives
 - 🔄 Zoom and stabilisation of Sony cameras
 - ⬜ Controlling playback on the camera, and showing its warnings
-- 🔄 Focusing by hand with the dial, and pulling focus between marked points
-- 🔄 [Shortcuts](docs/shortcuts.md): settings, recording, gimbal, focus and zoom, one after the other or together, with repeats, waiting for somebody and slow changes
+- ✅ Focusing by hand with the dial, and pulling focus between marked points
+- ✅ [Shortcuts](docs/shortcuts.md) started from the watch. 🔄 Not every step: settings, recording, gimbal, focus and zoom, one after the other or together, with repeats, waiting for somebody and slow changes
 - 🔄 [Tasker, MacroDroid and other apps](docs/automation.md) work the camera and hear what happens
 - ⬜ Focus stacking, and a trigger for movement
-- 🔄 Onion skin, buttons to assign, sounds, warnings, a clean picture for monitors, recording along with sound
+- ✅ The phone records along, and the buttons beside the live view can be arranged
+- 🔄 Onion skin, buttons of controllers, sounds, warnings, a clean picture for monitors
 - ⬜ What the camera's other warnings mean. The app notes on the phone which numbers change
 - ⬜ Matching the colours of two cameras, with a phone as the reference
 
 ## Gimbal
 
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
-- 🔄 Softer starts and stops, and speeds sent as often as DJI's app does
-- 🔄 The gimbal copies how the phone is turned
-- 🔄 Recording a movement of the gimbal and repeating it, also slower, faster or backwards
+- ✅ Softer starts and stops, and speeds sent as often as DJI's app does
+- ✅ The gimbal copies how the phone is turned
+- ✅ Recording a movement of the gimbal and repeating it. 🔄 Slower, faster or backwards
+- ✅ Pausing while somebody is followed, and going on from there
 - 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
 - ✅ Following somebody who is so close that only the face is left
 - 🔄 A place in the picture of one's own, while the gimbal follows
@@ -74,7 +76,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 ## Photos and videos
 
 - ✅ Import of JPEG, HIF, RAW and video
-- 🔄 RAW of other makers, such as CR3, NEF, RAF and DNG. Not tried with real photos yet
+- 🔄 RAW of other makers, such as CR3, CR2, NEF, RAF, RW2, ORF and DNG. Not tried with real photos yet. [The list](docs/camera-compatibility.md#raw-files-of-other-makers)
+- ⬜ TIFF, JPEG XL and Sigma's X3F, and Nikon's *High Efficiency* RAW with all its shades
 - ✅ Watching a video on a Sony camera before importing it. 🔄 With a GoPro
 - 🔄 Viewer with inspection, comparison, ratings and all metadata
 - 🔄 Editor: light, colour, curves, mixer, grading, detail, perspective, presets, history, versions, several photos at once
@@ -91,6 +94,6 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Android 10 and 11
 - 🔄 Ready for translations. See [how to translate](docs/translating.md)
 - ⬜ Tablets
-- 🔄 [An app for Wear OS watches](docs/watch.md) that works through the phone
+- ✅ [An app for Wear OS watches](docs/watch.md): photo, recording, gimbal and shortcuts. 🔄 Its other pages
 - 🔄 Welcome pages and step-by-step guides
 - ⬜ A page in an app store

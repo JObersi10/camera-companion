@@ -95,9 +95,17 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | **Sony α6700** | ✅ Tested. Other cameras for Sony's [Creators' App](https://creatorscloud.sony.net/) should work too |
 | **GoPro HERO7 Black** | ✅ Tested. HERO5 to HERO8 speak the same language, HERO9 and newer are built from [Open GoPro](https://gopro.github.io/OpenGoPro/) |
 | **DJI RS 4 Mini** | ✅ Tested |
+| **Wear OS watch** | ✅ Tested on a Galaxy Watch 4, with Wear OS 3 or newer. [What it can do](docs/watch.md) |
 | **Blackmagic** with Bluetooth | 🔄 Built from the [published manual](https://documents.blackmagicdesign.com/DeveloperManuals/BlackmagicCameraControl.pdf), without a picture. Nobody could try it yet |
 
-Many of the newest features have only run on a computer so far. **[Camera compatibility](docs/camera-compatibility.md)** lists every model and feature, and what was really tried.
+| Files | Open and edit |
+|---|---|
+| **JPEG, HIF, ARW** from Sony | ✅ Tested, with all shades |
+| **CR3, CR2, NEF, RAF, RW2, ORF, PEF, DNG** and others | 🔄 Built on LibRaw, not tried with photos of real cameras yet. [The whole list, and what is missing](docs/camera-compatibility.md#raw-files-of-other-makers) |
+
+Cameras of other brands cannot be controlled yet, but their photos can be copied over a USB cable (🔄).
+
+Some of the newest features have only run on a computer so far. **[Camera compatibility](docs/camera-compatibility.md)** lists every model and feature, and what was really tried.
 
 <a id="help-wanted"></a>
 ## 🙌 Your camera is missing? Help us add it

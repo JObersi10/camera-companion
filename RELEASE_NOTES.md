@@ -42,6 +42,11 @@ what each button does.
 
 **On a large screen.** A monitor at the phone shows only the camera's picture.
 
+**RAW, whoever made your camera.** CR3 and CR2 from Canon, NEF from Nikon, RAF from Fujifilm, RW2 from Panasonic, DNG and more open in the editor with all their
+shades. With a USB cable, they come straight from the camera. [Which ones, and what is missing](https://github.com/JObersi10/camera-companion/blob/main/docs/camera-compatibility.md#raw-files-of-other-makers).
+
+**Faster imports.** If the camera is on the slow 2.4 GHz band, the app asks whether to switch to 5 GHz first, and then goes on by itself.
+
 **Nothing gets lost.** An import that was interrupted goes on where it stopped, and warnings tell you before a battery or the card is empty.
 
 **Hand signs.** Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
@@ -72,7 +77,7 @@ Automatic changes are much better, and you choose how strong they are.
 **Other cameras wanted.** Do you own a Canon, Nikon, Fujifilm, Panasonic, or a Sony or GoPro that nobody tried yet?
 [Help us to make it work](https://github.com/JObersi10/camera-companion#help-wanted). You do not have to program.
 
-**Good to know:** shortcuts, pulling focus, Tasker and MacroDroid, the watch app, sound recording and the monitor output are new and have hardly been tried. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
+**Good to know:** the gimbal by phone, pulling focus and the watch app work on the devices above, but are new. RAW files of other makers were only tested with drawn files. Tasker, MacroDroid, the monitor output and many steps of shortcuts have not been tried for real. Waking up with the camera has not been tried on a real camera yet. Following can still take somebody on a poster for you.
 Tap yourself, and it comes back.
 
 ## 0.19.0

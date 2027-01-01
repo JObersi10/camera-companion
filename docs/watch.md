@@ -1,6 +1,7 @@
 # The app for watches
 
-🔄 Built for Wear OS 3 and newer, such as the Galaxy Watch 4. **Not tried on a real watch yet.**
+For Wear OS 3 and newer. ✅ Taking a photo, recording, the stick for the gimbal and shortcuts work on a Galaxy Watch 4.
+🔄 Settings, timer, zoom, focus and takes have not been tried on a real watch yet.
 
 <img src="images/watch.webp" alt="The live picture with one button, the menu, one setting, and a stick for the gimbal" width="420">
 

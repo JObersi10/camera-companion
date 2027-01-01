@@ -1,6 +1,7 @@
 # Shortcuts
 
-🔄 Built and tested on a computer. **Not tried with a real camera and gimbal yet.**
+✅ Started from the watch with a Sony α6700 and a DJI RS 4 Mini. Recorded movements of the gimbal play back exactly.
+🔄 **Not every step has been tried for real**, such as waiting for somebody or changing a setting slowly.
 
 A shortcut is a list of steps that camera and gimbal do by themselves. Between two steps you choose **Then** or **At the same time**, and what
 belongs together can begin a little later. That makes a camera move: the gimbal turns, and two seconds later the focus wanders to the other person.
