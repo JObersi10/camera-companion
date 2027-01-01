@@ -28,7 +28,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ Sony over a USB cable: connecting and live view. 🔄 Everything after that, and copying photos from any brand at a cable
 - ⬜ A version for F-Droid whose watch app talks over plain Bluetooth, without Google's library
 - ⬜ DJI Osmo Pocket 3 and 4, and Osmo Nano: picture, settings and gimbal. [OpenPocketCine](https://github.com/erik-sutton95/OpenPocketCine) (Apache 2.0) shows
-  how they talk, and that it works on Android. Needs somebody who owns one
+  how they talk, and [Pocket3Direct-Android](https://github.com/brianmerchant/Pocket3Direct-Android) (MIT) does it in Kotlin. Their gimbal understands the same
+  messages as the RS gimbals. Needs somebody who owns one
 - ⬜ Canon, Nikon, Fujifilm, Panasonic and others. [Owners wanted](README.md#help-wanted)
 
 ## Shooting
@@ -50,11 +51,14 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Focus stacking, and a trigger for movement
 - ✅ The phone records along, and the buttons beside the live view can be arranged
 - 🔄 Onion skin, buttons of controllers, sounds, warnings, a clean picture for monitors
-- ⬜ Several cameras at once: their pictures side by side, and recording started together
+- ⬜ Several cameras at once: their pictures side by side, and recording started together. A phone can only join the Wi-Fi of one camera, so the others
+  need a cable, or a network that all of them join
 - ⬜ Scopes that can be dragged and resized, one for each colour side by side (RGB parade), and lamps that show which colour is lost (traffic lights)
-- ⬜ How many stops too bright or too dark it is, and which ND filter would help
-- ⬜ A text to read from while filming, over the live picture
-- ⬜ The live picture on a second phone or tablet
+- ⬜ An exposure meter that can be turned on: how many stops too bright or too dark it is, as a small scale beside the picture. With a variable ND
+  filter, the scale moves while the ring is turned, until it says stop. It has to know the log curve that is recorded, such as S-Log3, where a
+  right exposure looks too dark
+- ⬜ The live picture on a second phone or tablet, for a director or a client, who only watch. This phone passes its picture on, because the camera
+  talks to one phone only
 - ⬜ False colour in whole stops, and a map of what lies in front of and behind the focus
 - ⬜ Time lapse from day to night, where the exposure follows the light without flicker
 - ⬜ A timer for exposures longer than 30 seconds, and brackets with as many steps as one likes
