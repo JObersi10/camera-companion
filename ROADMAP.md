@@ -51,8 +51,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Focus stacking, and a trigger for movement
 - ✅ The phone records along, and the buttons beside the live view can be arranged
 - 🔄 Onion skin, buttons of controllers, sounds, warnings, a clean picture for monitors
-- ⬜ Several cameras at once: their pictures side by side, and recording started together. A phone can only join the Wi-Fi of one camera, so the others
-  need a cable, or a network that all of them join
+- ⬜ [Several cameras at once](docs/several-cameras.md): first one button that records with all of them, then two pictures, then up to four
 - ⬜ Scopes that can be dragged and resized, one for each colour side by side (RGB parade), and lamps that show which colour is lost (traffic lights)
 - ⬜ An exposure meter that can be turned on: how many stops too bright or too dark it is, as a small scale beside the picture. With a variable ND
   filter, the scale moves while the ring is turned, until it says stop. It has to know the log curve that is recorded, such as S-Log3, where a
