@@ -48,6 +48,12 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Focus stacking, and a trigger for movement
 - ✅ The phone records along, and the buttons beside the live view can be arranged
 - 🔄 Onion skin, buttons of controllers, sounds, warnings, a clean picture for monitors
+- ⬜ Several cameras at once: their pictures side by side, and recording started together
+- ⬜ False colour in whole stops, and a map of what lies in front of and behind the focus
+- ⬜ Time lapse from day to night, where the exposure follows the light without flicker
+- ⬜ A timer for exposures longer than 30 seconds, and brackets with as many steps as one likes
+- ⬜ Smooth crops out of a wide picture, like a second camera that pans and zooms
+- ⬜ Where the sun and the moon will be, for planning a photo
 - ⬜ What the camera's other warnings mean. The app notes on the phone which numbers change
 - ⬜ Matching the colours of two cameras, with a phone as the reference
 
