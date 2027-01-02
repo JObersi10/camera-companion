@@ -131,7 +131,7 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
 
     // Whether changes stay is asked on the way out. Until then they are only written down in case Android ends the app meanwhile.
     var isDiscarded by remember { mutableStateOf(false) }
-    LaunchedEffect(state) { snapshotFlow { state.record }.collectLatest { delay(600); store.save(uri, it) } }
+    LaunchedEffect(state) { snapshotFlow { state.record }.collectLatest { delay(600); if (!isDiscarded) store.save(uri, it) } }
     DisposableEffect(state) { onDispose { if (!isDiscarded) store.saveSoon(uri, state.record) } }
     var asksToKeep by remember { mutableStateOf(false) }
     val leave = { if (state.hasNews) asksToKeep = true else onClose() }

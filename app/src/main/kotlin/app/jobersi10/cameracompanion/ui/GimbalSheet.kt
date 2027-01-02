@@ -355,6 +355,8 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, isDock
     val tiles by viewModel.gimbalTiles.collectAsStateWithLifecycle()
     var held by remember { mutableStateOf<GimbalTile?>(null) }
     held?.let { TileSheet(viewModel, it) { held = null } }
+    // All alike, whether a name needs one line or two.
+    val tileHeight = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() * 2 } + 50.dp
     val show = @Composable { tile: GimbalTile ->
         val isOn = when (tile) {
             GimbalTile.Phone -> steering != null
@@ -363,7 +365,7 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, isDock
             GimbalTile.Record -> since != null
             GimbalTile.Center, GimbalTile.Sleep -> false
         }
-        Tile(tile.icon, stringResource(tile.title), isOn, Modifier.fillMaxWidth(), onHold = { held = tile }) {
+        Tile(tile.icon, stringResource(tile.title), isOn, Modifier.fillMaxWidth().height(tileHeight), onHold = { held = tile }) {
             when (tile) {
                 GimbalTile.Phone -> if (steering != null) viewModel.stopPhoneSteering() else {
                     viewModel.steerByPhone()
@@ -381,11 +383,14 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, isDock
     val isWide = maxWidth > 520.dp
     val stick = @Composable {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            val scale = if (isWide) 0.78f else if (isLow) LOW_PAD_SCALE else PAD_SCALE + (MOST_PAD_SCALE - PAD_SCALE) * growth(expansion)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { tiles.take(2).forEach { show(it) } }
-                Pad(viewModel, tracking, scale.coerceAtMost(((this@BoxWithConstraints.maxWidth - LEAST_TILES) / 272.dp).coerceAtLeast(LEAST_PAD_SCALE)))
-                Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { tiles.drop(2).forEach { show(it) } }
+            val wanted = if (isWide) 0.78f else if (isLow) LOW_PAD_SCALE else PAD_SCALE + (MOST_PAD_SCALE - PAD_SCALE) * growth(expansion)
+            val scale = wanted.coerceAtMost(((this@BoxWithConstraints.maxWidth - LEAST_TILES) / 272.dp).coerceAtLeast(LEAST_PAD_SCALE))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                // Beside the round part, and not beside the angles below it as well.
+                val beside = Modifier.weight(1f).heightIn(min = 272.dp * scale)
+                Column(beside, Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) { tiles.take(2).forEach { show(it) } }
+                Pad(viewModel, tracking, scale)
+                Column(beside, Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) { tiles.drop(2).forEach { show(it) } }
             }
             if (tracking.isOn) Quiet(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following))
             val names = StickSpeed.entries.map { stringResource(it.title) }
@@ -617,18 +622,18 @@ private fun MovesPage(viewModel: CameraViewModel, tracking: TrackingState, expan
     )
     GimbalPath(viewModel, expansion)
     if ((connection as? ConnectionState.Connected)?.capabilities?.canRecord == true) Toggle(R.string.moves_film, R.string.moves_film_body, films, viewModel::setFilmsMovements)
-    if (places.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Tile(R.drawable.ic_save, stringResource(R.string.save), false, Modifier.weight(1f)) { asksForName = true }
-        Tile(R.drawable.ic_mirror, stringResource(R.string.movement_backwards), false, Modifier.weight(1f)) { viewModel.turnRouteAround() }
-        Tile(R.drawable.ic_delete, stringResource(R.string.moves_clear), false, Modifier.weight(1f)) { viewModel.clearRoute() }
+    if (places.size > 1) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile(R.drawable.ic_save, stringResource(R.string.save), false, Modifier.weight(1f).fillMaxHeight()) { asksForName = true }
+        Tile(R.drawable.ic_mirror, stringResource(R.string.movement_backwards), false, Modifier.weight(1f).fillMaxHeight()) { viewModel.turnRouteAround() }
+        Tile(R.drawable.ic_delete, stringResource(R.string.moves_clear), false, Modifier.weight(1f).fillMaxHeight()) { viewModel.clearRoute() }
     }
     if (movements.isNotEmpty()) {
         Text(stringResource(R.string.moves_saved), style = MaterialTheme.typography.titleMedium)
         movements.forEach { SavedMovement(viewModel, it) }
     }
-    if (connection is ConnectionState.Connected) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Tile(R.drawable.ic_panorama, stringResource(R.string.panorama), false, Modifier.weight(1f)) { onOpenSeries(SeriesKind.Panorama) }
-        Tile(R.drawable.ic_interval, stringResource(R.string.time_lapse), false, Modifier.weight(1f)) { onOpenSeries(SeriesKind.TimeLapse) }
+    if (connection is ConnectionState.Connected) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile(R.drawable.ic_panorama, stringResource(R.string.panorama), false, Modifier.weight(1f).fillMaxHeight()) { onOpenSeries(SeriesKind.Panorama) }
+        Tile(R.drawable.ic_interval, stringResource(R.string.time_lapse), false, Modifier.weight(1f).fillMaxHeight()) { onOpenSeries(SeriesKind.TimeLapse) }
     }
     if (asksForName) NameDialog(R.string.moves_save, R.string.shortcut_name, { asksForName = false }, stringResource(R.string.movement_name, movements.size + 1), viewModel::saveRoute)
 }
@@ -681,7 +686,7 @@ private fun OptionsPage(viewModel: CameraViewModel) {
     Group(R.string.tile_group) {
         val tiles by viewModel.gimbalTiles.collectAsStateWithLifecycle()
         var changed by remember { mutableStateOf<GimbalTile?>(null) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { tiles.forEach { tile -> Tile(tile.icon, stringResource(tile.title), false, Modifier.weight(1f)) { changed = tile } } }
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { tiles.forEach { tile -> Tile(tile.icon, stringResource(tile.title), false, Modifier.weight(1f).fillMaxHeight()) { changed = tile } } }
         Text(stringResource(R.string.tile_group_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         changed?.let { TileSheet(viewModel, it) { changed = null } }
     }

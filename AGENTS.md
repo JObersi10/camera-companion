@@ -129,3 +129,6 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
   test for a while. `SavedForEveryoneTest` repeats that moment. Never go back to an older version.
 - A test must not block the main thread (`runTest`, `runBlocking`) while it uses a `CameraRepository`, which saves there by itself. It hangs only when its class happens to run first.
 - Run lint before calling something done. `readNBytes` passed every test, and would have crashed on Android 10 to 12.
+- What is saved without waiting (`saveSoon`) has to be read in the same line, or a photo that is opened again at once shows older edits. Only a slow machine at GitHub showed it.
+- A box around somebody close to the camera is half the picture. Whatever asks what was tapped has to use `Body.isMeantBy`, or things beside them cannot be chosen.
+- What was told to the gimbal within the last delay is still under way, also once somebody is lost (`afterThem`).

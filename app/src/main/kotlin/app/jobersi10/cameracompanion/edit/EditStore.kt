@@ -55,7 +55,8 @@ class EditStore(private val context: Context) {
         exportFile.read()?.let { mutableExport.value = ExportOptions.ofJson(it) }
     }
 
-    suspend fun record(photo: Uri): PhotoRecord? = withContext(Dispatchers.IO) {
+    /** Waits for what is still being saved, or a photo that is opened again at once would show older edits. */
+    suspend fun record(photo: Uri): PhotoRecord? = withContext(saving) {
         val json = fileOf(photo).read() ?: return@withContext null
         val versions = json.optJSONArray("versions")?.objects().orEmpty()
             .mapNotNull { version -> editsOfJson(version.getJSONObject("edits"))?.let { EditVersion(version.optString("name"), it) } }

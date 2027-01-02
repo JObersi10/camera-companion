@@ -300,7 +300,7 @@ class SubjectTracker {
     /** Looks where they went, waits there for a moment, and returns to the view from before if nobody is there. */
     private fun afterThem(missingMillis: Long, nowMillis: Long): Float {
         val goal = if (missingMillis < WAIT_MILLIS) lostHeight * tiltWay / tiltAxis.reach else 0f
-        val left = goal - (tiltAxis.turnedUntil(nowMillis) - tiltAxis.turnedUntil(lastSeenMillis))
+        val left = goal - (tiltAxis.turnedUntil(nowMillis) - tiltAxis.turnedUntil(lastSeenMillis - (tiltAxis.delay * 1000).toLong()))
         if (abs(left) * tiltAxis.reach < 0.02f) return 0f
         val limit = if (missingMillis < WAIT_MILLIS) min(maxSpeed, AFTER_PACE / tiltAxis.reach) else min(maxSpeed, searchSpeed(tiltAxis))
         return tiltAxis.speedTowards((left * 4).coerceIn(-limit, limit), nowMillis)

@@ -93,6 +93,30 @@ class MovementTest {
     }
 
     @Test
+    fun `one direction is centred in a single quick turn, and stays within what is safe`() = runTest {
+        val turns = mutableListOf<Pair<GimbalAngles, Float>>()
+        val lazy = LazyGimbal(52f, 0.5f, 0)
+        val gimbal = object : Gimbal by lazy {
+            override fun goTo(angles: GimbalAngles, seconds: Float) { turns += angles to seconds }
+        }
+        fun from(pan: Float) { turns.clear(); lazy.report.value = GimbalReport(GimbalAngles(pan, 20f, 5f)) }
+        from(90f)
+        val began = currentTime
+        gimbal.hurry { it.copy(pan = 0f) }
+        assertEquals(listOf(GimbalAngles(0f, 20f, 5f) to 1.5f), turns)
+        assertTrue("took ${currentTime - began} ms", currentTime - began < 2_000)
+        from(-180f)
+        gimbal.hurry { it.copy(pan = 0f) }
+        assertEquals("a long way takes longer", 3f, turns.single().second, 0.01f)
+        from(180f)
+        val turning = launch { gimbal.hurry { it.copy(pan = 0f) } }
+        delay(1_000)
+        turning.cancel()
+        delay(1)
+        assertEquals("stops where it is", 180f, turns.last().first.pan, 0.01f)
+    }
+
+    @Test
     fun `playing stops the gimbal when it is cancelled, and says when it was lost`() = runTest {
         val gimbal = LazyGimbal(32f, 0.5f, 0)
         val world = launch { var tick = 0; while (true) { gimbal.step(tick++); delay(20) } }

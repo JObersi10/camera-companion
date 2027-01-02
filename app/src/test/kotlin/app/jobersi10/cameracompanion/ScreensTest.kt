@@ -444,6 +444,8 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Zoom").performClick()
         compose.waitForIdle()
         save("remote-landscape-zoom")
+        // It leaves by itself, so that the picture is free again.
+        compose.waitUntil(6_500) { compose.onAllNodes(hasText("The camera did not accept", substring = true)).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -984,6 +986,10 @@ class ScreensTest {
         gimbal.state.value = GimbalState.Ready
         openGimbal()
         save("gimbal-main")
+        val beside = listOf("Use phone", "Centre", "Push mode", "Sleep").map { name -> compose.onAllNodes(hasText(name) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).onFirst().fetchSemanticsNode().boundsInRoot }
+        beside.forEach { assertEquals("names with two lines do not push the others", beside.first().height, it.height, 1f) }
+        val pad = compose.onNodeWithContentDescription("Move by hand", substring = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("beside the middle of the ring", pad.center.y, (beside[0].top + beside[1].bottom) / 2, 2f)
         compose.onNodeWithText("Push mode").performClick()
         assertTrue(gimbal.isPushModeOn)
         openPage("Setup")
@@ -1776,28 +1782,13 @@ class ScreensTest {
     }
 
     @Test
-    fun `buttons beside the live view are moved, removed and added`() {
+    fun `every setting of the camera is in one list`() {
         connect()
-        val repository = show()
-        gimbal.state.value = GimbalState.Ready
+        show()
         waitForPicture()
         compose.onNodeWithContentDescription("All settings").performClick()
-        waitFor("Arrange buttons")
-        save("all-settings")
-        compose.onNodeWithText("Arrange buttons").performClick()
-        waitFor("Beside the shutter button")
-        save("buttons")
-        compose.onNodeWithContentDescription("Remove Takes").performScrollTo().performClick()
-        compose.onNodeWithText("Centre").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Remove More").performScrollTo().assertIsNotEnabled()
-        until("is kept") { runBlocking { repository.preferences.buttons.first() }.bar.last() == CameraButton.Center }
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Takes").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Centre the gimbal").performClick()
-        assertEquals(1, gimbal.centred)
-        save("buttons-arranged")
-        finish { repository.preferences.setButtons(ButtonLayout.Standard) }
+        save("all-settings")
     }
 
     @Test

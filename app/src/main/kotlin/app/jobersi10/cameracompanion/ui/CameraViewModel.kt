@@ -18,7 +18,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.jobersi10.cameracompanion.AutomationEvent
 import app.jobersi10.cameracompanion.BackgroundCameras
-import app.jobersi10.cameracompanion.ButtonLayout
 import app.jobersi10.cameracompanion.CameraRepository
 import app.jobersi10.cameracompanion.Contrast
 import app.jobersi10.cameracompanion.FaceFinder
@@ -92,6 +91,7 @@ import app.jobersi10.cameracompanion.core.colorGroup
 import app.jobersi10.cameracompanion.core.movementThrough
 import app.jobersi10.cameracompanion.core.panorama
 import app.jobersi10.cameracompanion.core.placesOf
+import app.jobersi10.cameracompanion.core.hurry
 import app.jobersi10.cameracompanion.core.play
 import app.jobersi10.cameracompanion.core.reversed
 import app.jobersi10.cameracompanion.core.secondsFor
@@ -216,13 +216,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val changedMonitor = MutableStateFlow<MonitorOptions?>(null)
     val monitor = combine(repository.preferences.monitor, changedMonitor) { stored, changed -> changed ?: stored }
         .stateIn(viewModelScope, SharingStarted.Eagerly, MonitorOptions())
-
-    private val changedButtons = MutableStateFlow<ButtonLayout?>(null)
-    val buttons = combine(repository.preferences.buttons, changedButtons) { stored, changed -> changed ?: stored }.stateIn(viewModelScope, SharingStarted.Eagerly, ButtonLayout.Standard)
-    fun setButtons(layout: ButtonLayout) {
-        changedButtons.value = layout
-        viewModelScope.launch { repository.preferences.setButtons(layout) }
-    }
 
     /** Scans only while a screen shows the result. */
     val search = searchRequests.flatMapLatest {
@@ -1311,16 +1304,18 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Brings one direction back to its middle and leaves the other two as they are. */
     fun centerAxis(axis: GimbalAxis) {
         gimbalHindrance()?.let { return tell(it) }
-        val here = gimbal.report.value.angles ?: return
+        if (gimbal.report.value.angles == null) return
         pauseFollowingForMovement()
         stopMotion()
-        val there = when (axis) {
-            GimbalAxis.Pan -> here.copy(pan = 0f)
-            GimbalAxis.Tilt -> here.copy(tilt = 0f)
-            GimbalAxis.Roll -> here.copy(roll = 0f)
+        route = viewModelScope.launch {
+            gimbal.hurry { here ->
+                when (axis) {
+                    GimbalAxis.Pan -> here.copy(pan = 0f)
+                    GimbalAxis.Tilt -> here.copy(tilt = 0f)
+                    GimbalAxis.Roll -> here.copy(roll = 0f)
+                }
+            }
         }
-        val movement = movementThrough(listOf(Waypoint(here), Waypoint(there, moveSeconds = 1)))
-        route = viewModelScope.launch { gimbal.play(movement, movement.seconds, SystemClock::elapsedRealtime)?.let { tell(it.message) } }
     }
 
     fun leanGimbal(speed: Float) = gimbal.lean(speed)
@@ -1817,6 +1812,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var foundPeople: FoundPeople? = null
     private var usedPeople: FoundPeople? = null
     private var chosenMillis = 0L
+    private var isSurelyThing = false
     private val lazyBodyFinder = lazy { repository.createBodyFinder() }
     private val bodyFinder by lazyBodyFinder
     private val isHot get() = repository.isHot
@@ -1990,8 +1986,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             visualTracker.note = null
             // Whoever raised a hand was chosen before anybody was looked for.
             val target = it
-            if (target != null && !visualTracker.isPerson && SystemClock.elapsedRealtime() - chosenMillis < LATE_PERSON_MILLIS) {
-                bodies?.firstOrNull { body -> body.isAt(target.centerX, target.centerY) }?.let { body ->
+            if (target != null && !visualTracker.isPerson && !isSurelyThing && SystemClock.elapsedRealtime() - chosenMillis < LATE_PERSON_MILLIS) {
+                bodies?.firstOrNull { body -> body.isMeantBy(target.centerX, target.centerY) }?.let { body ->
                     visualTracker.becomePerson(small, body.head)
                     Log.i("Follow", "It is somebody")
                 }
@@ -1999,10 +1995,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
         newChoice = null
         chosenMillis = SystemClock.elapsedRealtime()
-        val body = bodies?.filter { it.isAt(choice.x, choice.y) }?.minByOrNull { abs(it.chest.centerX - choice.x) } ?: chosenFace?.let(Body::ofFace)
+        val followed = mutableTracking.value.subject?.takeIf { visualTracker.isPerson }?.let { bodies?.minByOrNull { body -> abs(body.chest.centerX - it.centerX) + abs(body.chest.centerY - it.centerY) } }
+        val body = bodies?.filter { it.isMeantBy(choice.x, choice.y, isFollowed = it === followed) }?.minByOrNull { abs(it.chest.centerX - choice.x) } ?: chosenFace?.let(Body::ofFace)
+        // Where everybody is was known, and nobody was meant.
+        isSurelyThing = body == null && !bodies.isNullOrEmpty()
         // Somebody, a face or a subject that the camera outlines there gives the right size. Otherwise a square has to do.
         val outline = body?.chest ?: boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
             .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }
+            // The camera goes on outlining whoever it tracked before.
+            .filter { box -> bodies.orEmpty().none { abs(it.head.centerX - box.centerX) < box.width / 2 && abs(it.head.centerY - box.centerY) < box.height / 2 } }
             .minByOrNull { it.width * it.height }
         Log.i("Follow", "Chosen for ${mutableTracking.value.source}: ${outline?.let { "${it.kind}, ${(it.width * 100).toInt()} x ${(it.height * 100).toInt()} % of the picture" } ?: "a square"}${if (body != null) ", somebody" else ""}")
         if (outline != null) {
@@ -2206,7 +2207,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var wasFollowing = false
     private companion object {
         const val STICK_MILLIS = 40L
-        const val PROBLEM_MILLIS = 6_000L
+        const val PROBLEM_MILLIS = 5_000L
         const val RECORDING_BEGINS_MILLIS = 4_000L
 
         /** Messages that say that something did not work. They are shown longer, and so that nobody misses them. */

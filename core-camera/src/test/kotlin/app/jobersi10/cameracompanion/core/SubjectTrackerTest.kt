@@ -1,5 +1,6 @@
 package app.jobersi10.cameracompanion.core
 
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -422,6 +423,38 @@ class SubjectTrackerTest {
             val up = rises(speed) { if (it < 2f) 0.45f else maxOf(0.45f - (it - 2f) * 1.4f, -0.25f) }
             assertTrue("$speed ends at ${up.last()}", up.last().first in 0.3f..0.55f)
         }
+    }
+
+    /** Somebody so close that the head fills 40 % of the height, whom nobody recognises once half of the head is outside. Returns where the eyes are, and the gimbal. */
+    private fun closeUp(speed: Float, reach: Float = 2.3f, late: Int = 21, heightOf: (Float) -> Float): List<Pair<Float, Float>> {
+        val tracker = SubjectTracker().apply { vigour = speed; maxSpeed = 0.5f; onLens(17f) }
+        val seen = ArrayDeque(List(late) { heightOf(0f) })
+        var aim = 0f
+        return (0 until 14 * 30).map { frame ->
+            val now = 1_000L + frame * 33
+            val height = heightOf(frame / 30f) + aim
+            seen.addLast(height)
+            val y = seen.removeFirst()
+            val body = FocusBox(BoxKind.Tracking, true, 0.5f, y + 0.3f, 0.7f, 1f).takeIf { y in 0.03f..0.93f }
+            if (body != null) tracker.onFaces(listOf(FocusBox(BoxKind.Face, false, 0.5f, y + 0.05f, 0.27f, 0.4f)), now, body)
+            aim += tracker.follow(body, now).tilt * reach / 30
+            height to aim
+        }
+    }
+
+    @Test
+    fun `whoever moves up or down close to the camera does not make it nod`() {
+        for (speed in listOf(0.3f, 0.44f, 1f)) for (reach in listOf(1.9f, 2.3f, 2.7f)) for (way in listOf(-0.75f, -0.55f, 0.55f, 0.75f)) {
+            val seen = closeUp(speed, reach) { if (it < 2f) 0.5f else 0.5f + way * minOf(1f, (it - 2f) * 2f) }
+            val turned = seen.map { it.second }
+            val tooFar = abs(if (way < 0) turned.max() else turned.min()) - abs(way)
+            assertTrue("$speed $reach $way went too far by $tooFar", tooFar < 0.08f)
+            assertTrue("$speed $reach $way ends at ${seen.last().first}", seen.last().first in 0.42f..0.58f)
+        }
+        // What was told to the gimbal before they were lost is still under way. Without counting it, this was 3.1.
+        val bobbing = closeUp(1f) { if (it < 2f || it > 8f) 0.5f else 0.5f - 0.35f * kotlin.math.sin((it - 2f) * 2.513f) }
+        val way = bobbing.zipWithNext { a, b -> abs(b.second - a.second) }.sum()
+        assertTrue("turned $way pictures", way < 2.8f)
     }
 
     @Test

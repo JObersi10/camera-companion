@@ -11,7 +11,26 @@ class Body(val head: FocusBox, val chest: FocusBox, val hasFace: Boolean = true)
     /** Whether this place is on them, down to the hips. */
     fun isAt(x: Float, y: Float) = abs(x - chest.centerX) < chest.width * 0.6f && y - chest.centerY in -chest.height * 0.6f..chest.height * 1.5f
 
+    /** Whether this place is on their head, with the hair and a finger's width around it. */
+    fun isAtHead(x: Float, y: Float) = abs(x - head.centerX) < head.width * 0.65f + FINGER && y - head.centerY in -(head.height * 0.8f + FINGER)..head.height * 0.55f + FINGER
+
+    /**
+     * Whether somebody who taps this place means them, and not a thing beside them. Close to the camera, a box around them is half the picture,
+     * and holds everything to both sides of their head. Somebody who [isFollowed] already is only tapped at the head: elsewhere on them, it is
+     * what they hold.
+     */
+    fun isMeantBy(x: Float, y: Float, isFollowed: Boolean = false): Boolean = when {
+        isAtHead(x, y) -> true
+        isFollowed && head.height > CLOSE -> false
+        head.height <= CLOSE -> isAt(x, y)
+        else -> y > head.centerY + head.height * 0.5f && abs(x - chest.centerX) < chest.width * 0.5f && y < chest.centerY + chest.height * 1.5f
+    }
+
     companion object {
+        /** Heads of this height and more, as a part of the picture, leave room for things beside them. */
+        private const val CLOSE = 0.15f
+        private const val FINGER = 0.02f
+
         /** Very close, the shoulders are outside, and only the [face] is found. It is given the size that [of] gives a head. */
         fun ofFace(face: FocusBox): Body {
             val height = face.height * 1.28f

@@ -49,7 +49,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ [Shortcuts](docs/shortcuts.md) started from the watch. 🔄 Not every step: settings, recording, gimbal, focus and zoom, one after the other or together, with repeats, waiting for somebody and slow changes
 - 🔄 [Tasker, MacroDroid and other apps](docs/automation.md) work the camera and hear what happens
 - ⬜ Focus stacking, and a trigger for movement
-- ✅ The phone records along, and the buttons beside the live view can be arranged
+- ✅ The phone records along
 - 🔄 Onion skin, buttons of controllers, sounds, warnings, a clean picture for monitors
 - ⬜ [Several cameras at once](docs/several-cameras.md): first one button that records with all of them, then two pictures, then up to four
 - ⬜ Scopes that can be dragged and resized, one for each colour side by side (RGB parade), and lamps that show which colour is lost (traffic lights)
@@ -181,6 +181,14 @@ Two free projects show how much is possible: [LightCraft](https://github.com/sto
 - ⬜ One ring, like that of a lens, that is turned and felt the same way for exposure, focus, zoom and every slider of the editor
 - ⬜ Movement that means something: a photo flies into the library, the drawn gimbal moves like the real one, the blades of the shutter close,
   a camera is drawn while it connects. Buttons stay still, and all of it is off when the phone is set to less motion
+
+## Making it your own
+
+- ⬜ An accent colour of one's own: a few that fit the app, or any other, beside the one that Android takes from the wallpaper
+- ⬜ Choosing which buttons the live view shows, also those for the gimbal, such as centring, copying the phone and recording a movement
+- ⬜ Arranging them by dragging: hold a button, the others make room, and it drops where it is let go, right on the live view. A first version was
+  a list with arrows and was removed before 1.0, because it was clunky. Its rules for what fits where are in commit 89e71c9 (`ButtonLayout.kt`)
+- ⬜ Several arrangements to switch between, such as one for photos and one for filming with the gimbal
 
 ## The app
 

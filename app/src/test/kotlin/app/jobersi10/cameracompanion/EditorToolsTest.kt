@@ -85,6 +85,18 @@ class EditorToolsTest {
     }
 
     @Test
+    fun `a photo that is opened again at once shows what was just saved`() = runTest {
+        val store = EditStore(ApplicationProvider.getApplicationContext<CompanionApplication>())
+        val photo = Uri.parse("content://photos/soon")
+        repeat(200) { round ->
+            val edits = PhotoEdits(exposure = 0.1f + round / 1000f)
+            store.saveSoon(photo, PhotoRecord(listOf(EditVersion("", edits))))
+            assertEquals("Round $round", edits, store.record(photo)?.versions?.single()?.edits)
+        }
+        store.save(photo, PhotoRecord(listOf(EditVersion("", PhotoEdits()))))
+    }
+
+    @Test
     fun `edits, versions and presets are remembered`() = runTest {
         val context = ApplicationProvider.getApplicationContext<CompanionApplication>()
         val photo = Uri.parse("content://photos/1")

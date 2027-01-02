@@ -154,6 +154,28 @@ class AngleChaser {
     }
 }
 
+/** Turns to where [to] says, as fast as is safe. Nobody films that, so it need not begin and end softly. Cancelling it stops the gimbal. */
+suspend fun Gimbal.hurry(to: (GimbalAngles) -> GimbalAngles) {
+    // A speed that is still being sent would end the turn.
+    move(0f, 0f)
+    lean(0f)
+    delay(CALM_MILLIS)
+    val here = report.value.angles ?: return
+    val there = to(here)
+    val seconds = secondsFor(here, Waypoint(there, moveSeconds = 1))
+    goTo(there, seconds)
+    var hasArrived = false
+    try {
+        delay((seconds * 1000).toLong())
+        hasArrived = true
+    } finally {
+        // Asking for the present place ends a turn that is under way.
+        if (!hasArrived) report.value.angles?.let { goTo(it, 1f) }
+    }
+}
+
+private const val CALM_MILLIS = 250L
+
 /** Repeats [movement] within [seconds]. Goes to its beginning first, as fast as is safe. Whatever happens, the gimbal stands still afterwards. */
 suspend fun Gimbal.play(movement: Movement, seconds: Float, now: () -> Long): StepProblem? {
     val start = movement.points.firstOrNull()?.angles ?: return null

@@ -1394,19 +1394,6 @@
     <string name="step_record_phone">Record a movement with this phone</string>
     <string name="step_record_body">Turn the phone, and the gimbal follows. When you are done, the movement is added here.</string>
     <string name="step_record_done">Stop and add</string>
-    <!-- Buttons beside the live view, which can be arranged -->
-    <string name="buttons_arrange">Arrange buttons</string>
-    <string name="buttons_body">Move, remove or add buttons. Holding a button below the picture leads here too.</string>
-    <string name="buttons_top">Above the picture</string>
-    <string name="buttons_bar">Below the settings</string>
-    <string name="buttons_side">Beside the shutter button</string>
-    <string name="buttons_none">Empty</string>
-    <string name="buttons_add">Add</string>
-    <string name="buttons_full">All places are taken. Remove a button first.</string>
-    <string name="buttons_reset">Back to the usual buttons</string>
     <string name="button_lock">Lock</string>
     <string name="button_center">Centre the gimbal</string>
-    <string name="button_earlier">Move %1$s up</string>
-    <string name="button_later">Move %1$s down</string>
-    <string name="button_remove">Remove %1$s</string>
 </resources>

@@ -49,7 +49,6 @@ imported.
 - Leaving the editor asks whether to keep the edits
 - Sliders in the editor are stronger towards their end. Curves are larger, and the grading wheels follow slowly, for exact work
 - *Add a camera* explains how to connect each kind. *About and help* looks for updates and leads to reporting a problem
-- The buttons beside the live view can be moved, removed and added, also those for the gimbal
 - A second peace sign pauses following, and a third goes on
 - While following is paused, the frame stays on whoever is followed and the gimbal can be moved. Going on, they stay where they are in the picture by then
 - The app says so when the camera ends a recording by itself, for example because its card is full
@@ -143,6 +142,9 @@ imported.
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- Messages over the live view leave after five seconds
+- Centring only pan, tilt or rotation is one quick turn instead of a slow movement
+- The four buttons beside the stick have one size and stand beside the middle of the ring
 - One round pad for the gimbal, which shows the horizon and the direction like a look through the camera. The curve below it rotates the picture, two short taps make it level, and a finger that goes almost straight to a side turns only to that side
 - Focus points are made, chosen and played right below the live view, without a page that covers the picture
 - Focus points and places of the gimbal are numbers on a line with the time between them, and shortcuts a list with one line for each step
@@ -170,6 +172,9 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- Things beside or in front of somebody close to the camera can be tapped to follow them. Before, somebody was chosen instead
+- Up and down, the gimbal turned too far after somebody who had just left the picture
+- After *Discard*, a photo that was opened again at once could show other edits
 - Somebody who turned away or leaned back was noted as a stranger and then refused for seconds, although nobody else was there
 - A camera that answered with an empty list once was said not to offer a choice of Wi-Fi band
 - After an update, the app no longer opens a photo again that is gone
