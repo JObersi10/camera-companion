@@ -21,7 +21,7 @@ Thank you for helping. Reports count as much as code, above all for cameras and 
 
 ## With an AI
 
-Very welcome, and how much of this app was made. The [README has a prompt to paste](README.md#-no-time-to-program-let-your-ai-help) with the way of
+Very welcome, and how much of this app was made. The [README has a prompt to paste](README.md#with-ai) with the way of
 working and the rules. You answer for what you send in:
 
 - Read the changes, and only send what you understand well enough to explain.

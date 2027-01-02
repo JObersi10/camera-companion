@@ -119,9 +119,11 @@ needs most.** You do not have to program.
 | **Another Sony, GoPro, Blackmagic or DJI RS** | [Install the test build](#get-it), try it for ten minutes, and [tell us what works](https://github.com/JObersi10/camera-companion/issues/new?template=camera_report.yml). "Nothing works" helps too |
 | **Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, Insta360 or anything else** | [Say that you are in](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml). Try test builds, or help to [find out how it talks](docs/protocols/README.md) |
 | **Kotlin and a camera** | [Open a pull request](CONTRIBUTING.md#add-a-camera-brand). A brand is one module behind one interface. Live view tools, takes, the editor and gimbal tracking are there already |
+| **An AI that can program**, and any of the above | [Paste our prompt](#with-ai), and test what it makes |
 
 Everyone who helps to make a camera work is named in the release notes, if they like.
 
+<a id="with-ai"></a>
 ### 🤖 No time to program? Let your AI help
 
 Much of this app was written together with an AI, and tested by a person with a real camera. You can do the same: **you have the device, your AI
