@@ -15,7 +15,7 @@ media3 = "1.11.2"
 metadataExtractor = "2.22.0"
 onnxruntime = "1.32.0"
 wearCompose = "1.6.2"
-playServicesWearable = "19.0.0"
+playServicesWearable = "20.0.1"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
