@@ -1,0 +1,29 @@
+name: Add a camera brand
+description: You own a Canon, Nikon, Fujifilm, Panasonic, OM System, Leica, DJI, Insta360 or any other camera, and want it to work
+labels: [new brand]
+body:
+  - type: markdown
+    attributes:
+      value: You do not need to program. Someone who owns the camera and tries things out is what is missing most.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera, and its firmware
+    validations: { required: true }
+  - type: checkboxes
+    id: help
+    attributes:
+      label: What would you like to do?
+      options:
+        - label: Try test builds on my camera
+        - label: Find out how the camera talks, with the guide in docs/protocols
+        - label: Write code
+  - type: textarea
+    id: known
+    attributes:
+      label: Is anything known about how it talks?
+      description: Official documents, open-source projects, or whether it offers Wi-Fi, Bluetooth or USB. Please nothing copied out of a maker's app.
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Camera Companion" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="logo" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90"><stop offset="0" stop-color="#3F5BFF"/><stop offset="1" stop-color="#141A5C"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10233f"/><stop offset=".5" stop-color="#3b5f87"/><stop offset=".8" stop-color="#e8a878"/><stop offset="1" stop-color="#f6a56b"/></linearGradient>
+    <radialGradient id="sun"><stop offset="0" stop-color="#fff4d6"/><stop offset=".25" stop-color="#ffd89a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd89a" stop-opacity="0"/></radialGradient>
+    <clipPath id="card"><rect width="1280" height="360" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="360" fill="url(#sky)"/>
+    <circle cx="1000" cy="205" r="190" fill="url(#sun)"/>
+    <path d="M0,360 L0,198 L21,209 L43,231 L64,237 L85,238 L107,249 L128,254 L149,239 L171,229 L192,236 L213,240 L235,239 L256,256 L277,288 L299,305 L320,313 L341,331 L363,340 L384,324 L405,304 L427,296 L448,283 L469,259 L491,252 L512,262 L533,263 L555,258 L576,265 L597,271 L619,255 L640,233 L661,225 L683,214 L704,192 L725,187 L747,204 L768,217 L789,227 L811,252 L832,281 L853,289 L875,288 L896,295 L917,296 L939,280 L960,272 L981,282 L1003,289 L1024,288 L1045,302 L1067,322 L1088,322 L1109,309 L1131,305 L1152,293 L1173,261 L1195,233 L1216,224 L1237,215 L1259,202 L1280,207 L1280,360 Z" fill="#6f7a99" opacity=".75"/>
+    <path d="M0,360 L0,326 L21,339 L43,342 L64,351 L85,357 L107,345 L128,328 L149,320 L171,311 L192,294 L213,287 L235,293 L256,296 L277,292 L299,296 L320,302 L341,293 L363,279 L384,274 L405,269 L427,256 L448,253 L469,266 L491,278 L512,286 L533,303 L555,324 L576,331 L597,328 L619,332 L640,333 L661,321 L683,312 L704,317 L725,322 L747,320 L768,326 L789,339 L811,339 L832,329 L853,323 L875,315 L896,294 L917,273 L939,268 L960,264 L981,257 L1003,260 L1024,276 L1045,286 L1067,286 L1088,293 L1109,301 L1131,294 L1152,284 L1173,287 L1195,292 L1216,290 L1237,298 L1259,319 L1280,334 L1280,360 Z" fill="#33425e"/>
+    <path d="M0,360 L0,337 L21,342 L43,342 L64,335 L85,333 L107,337 L128,337 L149,338 L171,348 L192,360 L213,364 L235,368 L256,375 L277,375 L299,366 L320,359 L341,356 L363,349 L384,340 L405,340 L427,344 L448,343 L469,342 L491,346 L512,346 L533,338 L555,331 L576,329 L597,323 L619,315 L640,317 L661,325 L683,329 L704,335 L725,347 L747,356 L768,357 L789,357 L811,360 L832,358 L853,351 L875,350 L896,355 L917,355 L939,356 L960,363 L981,369 L1003,366 L1024,361 L1045,359 L1067,352 L1088,338 L1109,330 L1131,327 L1152,323 L1173,319 L1195,325 L1216,333 L1237,334 L1259,335 L1280,340 L1280,360 Z" fill="#141d2e"/>
+    <g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5" opacity=".95">
+      <path d="M838 92h-34v34M1162 92h34v34M838 300h-34v-34M1162 300h34v-34"/>
+    </g>
+    <rect x="952" y="160" width="96" height="90" rx="6" fill="none" stroke="#4be36a" stroke-width="4"/>
+    <g fill="#fff">
+      <svg x="80" y="62" width="100" height="100" viewBox="18 18 72 72"><rect x="18" y="18" width="72" height="72" rx="17" fill="url(#logo)"/><path d="M75.13,40.27 A25.20,25.20 0 1 0 75.13,67.72" fill="none" stroke="#fff" stroke-width="5.85" stroke-linecap="round"/><path d="M59.89,57.73 L64.51,40.51 A17.10,17.10 0 0 1 71.08,54.73 Z" fill="#FFFFFF"/><path d="M53.71,60.98 L70.94,56.36 A17.10,17.10 0 0 1 61.91,69.16 Z" fill="#E6ECFF"/><path d="M47.82,57.24 L60.43,69.85 A17.10,17.10 0 0 1 44.82,68.43 Z" fill="#CDD9FF"/><path d="M48.11,50.27 L43.49,67.49 A17.10,17.10 0 0 1 36.92,53.27 Z" fill="#B8C8FF"/><path d="M54.29,47.02 L37.06,51.64 A17.10,17.10 0 0 1 46.09,38.84 Z" fill="#CDD9FF"/><path d="M60.18,50.76 L47.57,38.15 A17.10,17.10 0 0 1 63.18,39.57 Z" fill="#E6ECFF"/><path d="M74.70,54 a4.86,4.86 0 1 1 9.72,0 a4.86,4.86 0 1 1 -9.72,0 Z" fill="#FFB347"/></svg>
+      <text x="80" y="232" font-size="68" font-weight="800" letter-spacing="-1.5">Camera Companion</text>
+      <text x="82" y="280" font-size="27" opacity=".88">Shoot, import, edit and log takes, from one app.</text>
+    </g>
+  </g>
+</svg>

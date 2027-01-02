@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+gradlew text eol=lf
+
+*.png binary
+*.webp binary
+*.jar binary
+*.onnx binary
+*.tflite binary
+*.task binary
+# A piece of video, although it ends like a program.
+*.ts binary

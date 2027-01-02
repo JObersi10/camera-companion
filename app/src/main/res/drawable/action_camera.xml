@@ -1,0 +1,17 @@
+<!-- Drawn for this project: a small action camera from the front, with its lens at the top right and a screen beside it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#FF17191C" android:pathData="M15,20 H81 A9,9 0 0 1 90,29 V69 A9,9 0 0 1 81,78 H15 A9,9 0 0 1 6,69 V29 A9,9 0 0 1 15,20 Z" />
+    <path android:fillColor="#FF3A3E44" android:pathData="M15,22 H81 A7,7 0 0 1 88,29 V68 A7,7 0 0 1 81,75 H15 A7,7 0 0 1 8,68 V29 A7,7 0 0 1 15,22 Z" />
+    <path android:fillColor="#FF2C2F34" android:pathData="M15,24 H81 A5,5 0 0 1 86,29 V67 A5,5 0 0 1 81,72 H15 A5,5 0 0 1 10,67 V29 A5,5 0 0 1 15,24 Z" />
+    <path android:fillColor="#FFD33A2C" android:pathData="M20,16 H34 A2,2 0 0 1 36,18 V20 H18 V18 A2,2 0 0 1 20,16 Z" />
+    <path android:fillColor="#FF0E0F11" android:pathData="M54,25 H78 A6,6 0 0 1 84,31 V55 A6,6 0 0 1 78,61 H54 A6,6 0 0 1 48,55 V31 A6,6 0 0 1 54,25 Z" />
+    <path android:strokeColor="#FF565B63" android:strokeWidth="1.4" android:pathData="M54,25 H78 A6,6 0 0 1 84,31 V55 A6,6 0 0 1 78,61 H54 A6,6 0 0 1 48,55 V31 A6,6 0 0 1 54,25 Z" />
+    <path android:fillColor="#FF23272D" android:pathData="M66,29 A14,14 0 1 0 66,57 A14,14 0 1 0 66,29 Z" />
+    <path android:fillColor="#FF12303F" android:pathData="M66,33 A10,10 0 1 0 66,53 A10,10 0 1 0 66,33 Z" />
+    <path android:fillColor="#FF1F6A86" android:pathData="M66,37 A6,6 0 1 0 66,49 A6,6 0 1 0 66,37 Z" />
+    <path android:fillColor="#CCFFFFFF" android:pathData="M62.5,37 A2.4,2.4 0 1 0 62.5,41.8 A2.4,2.4 0 1 0 62.5,37 Z" />
+    <path android:fillColor="#FF0E0F11" android:pathData="M18,38 H40 A3,3 0 0 1 43,41 V58 A3,3 0 0 1 40,61 H18 A3,3 0 0 1 15,58 V41 A3,3 0 0 1 18,38 Z" />
+    <path android:fillColor="#FF8FD3E8" android:pathData="M20,43 H31 V46 H20 Z M20,49 H37 V51 H20 Z M20,54 H28 V56 H20 Z" />
+    <path android:fillColor="#FF1D1F23" android:pathData="M18,27 H34 V33 H18 Z" />
+</vector>

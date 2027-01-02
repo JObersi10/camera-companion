@@ -1,0 +1,10 @@
+<!-- Drawn for this project: a mirrorless camera with its viewfinder on the left. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.3"
+        android:pathData="M10,18 H46 V15 A3,3 0 0 1 49,12 H54 A3,3 0 0 1 57,15 V19 A5,5 0 0 1 60,24 V46 A5,5 0 0 1 55,51 H9 A5,5 0 0 1 4,46 V24 A6,6 0 0 1 10,18 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M10,18 H46 V15 A3,3 0 0 1 49,12 H54 A3,3 0 0 1 57,15 V19 A5,5 0 0 1 60,24 V46 A5,5 0 0 1 55,51 H9 A5,5 0 0 1 4,46 V24 A6,6 0 0 1 10,18 Z M8,18 V14 H18 V18 M26,18 V15 H34 V18 M52,27 V42" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" android:pathData="M31,22 A13,13 0 1 0 31,48 A13,13 0 1 0 31,22 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M31,28 A7,7 0 1 0 31,42 A7,7 0 1 0 31,28 Z" />
+</vector>
