@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion.edit
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import app.jobersi10.cameracompanion.ExportOptions
 import app.jobersi10.cameracompanion.PhotoEdits
 import app.jobersi10.cameracompanion.R
@@ -87,24 +88,22 @@ class EditStore(private val context: Context) {
     suspend fun addPreset(name: String, edits: PhotoEdits) = changePresets { list -> list.filterNot { it.name == name } + Preset(name, edits.lookOnly) }
     suspend fun deletePreset(name: String) = changePresets { list -> list.filterNot { it.name == name } }
 
-    /** Returns how many were found, or null if the file is no list of presets. */
-    suspend fun importPresets(from: Uri): Int? {
-        val found = withContext(Dispatchers.IO) {
+    /** Returns how many were found, or null if there are none in the file. [onLut] is asked to keep a file that holds a LUT. */
+    suspend fun importPresets(from: Uri, onLut: suspend (Uri) -> Boolean = { false }): Int? {
+        val (bytes, name) = withContext(Dispatchers.IO) {
             try {
-                val text = context.contentResolver.openInputStream(from)?.use { input -> input.reader().buffered().use { it.readText() } }
-                text?.takeIf { it.length < MAX_TEXT }?.let {
-                    if (it.trimStart().startsWith("{")) presetsOf(JSONObject(it))
-                    else lightroomPreset(it, from.lastPathSegment.orEmpty().substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.'))?.let(::listOf)
-                }
+                val name = context.contentResolver.query(from, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                context.contentResolver.openInputStream(from)?.use { it.readNBytes(MOST_BYTES) } to (name ?: from.lastPathSegment.orEmpty())
             } catch (_: IOException) {
-                null
-            } catch (_: JSONException) {
-                null
+                null to ""
             } catch (_: SecurityException) {
-                null
+                null to ""
             }
-        } ?: return null
-        changePresets { list -> list.filterNot { old -> found.any { it.name == old.name } } + found }
+        }
+        if (bytes == null) return null
+        if (bytes.size < MAX_LUT && "LUT_3D_SIZE" in bytes.decodeToString(0, minOf(bytes.size, 4_096))) return if (onLut(from)) 1 else null
+        val found = withContext(Dispatchers.Default) { presetsFrom(bytes, name) }.ifEmpty { return null }
+        changePresets { list -> list.filterNot { old -> found.any { it.name == old.name } } + found.distinctBy { it.name } }
         return found.size
     }
 
@@ -132,13 +131,6 @@ class EditStore(private val context: Context) {
     private fun jsonOf(presets: List<Preset>) =
         JSONObject().put("presets", JSONArray(presets.map { JSONObject().put("name", it.name).put("edits", it.edits.toJson()) }))
 
-    private fun presetsOf(json: JSONObject): List<Preset>? = json.optJSONArray("presets")?.objects()?.mapNotNull { preset ->
-        val name = preset.optString("name").trim().take(60)
-        val edits = preset.optJSONObject("edits")?.let(::editsOfJson)?.lookOnly
-        if (name.isEmpty() || edits == null) null else Preset(name, edits)
-    }
-
-    private fun JSONArray.objects() = List(length()) { optJSONObject(it) }.filterNotNull()
 
     private fun fileOf(photo: Uri): File {
         val hash = MessageDigest.getInstance("SHA-256").digest(photo.toString().toByteArray()).take(12).joinToString("") { "%02x".format(it) }
@@ -156,7 +148,9 @@ class EditStore(private val context: Context) {
     private fun File.write(json: JSONObject) = writeSafely(json.toString())
 
     private companion object {
-        const val MAX_TEXT = 4_000_000
+        /** A photo that carries a preset can be large. */
+        const val MOST_BYTES = 120 * 1024 * 1024
+        const val MAX_LUT = 20 * 1024 * 1024
     }
 }
 
@@ -183,3 +177,12 @@ val BUILT_IN_PRESETS: List<Pair<Int, PhotoEdits>> by lazy {
         R.string.preset_mono_hard to PhotoEdits(saturation = -1f, contrast = 0.55f, blacks = -0.4f, clarity = 0.45f, grain = 0.4f),
     )
 }
+
+/** Null if this is no list of presets. */
+internal fun presetsOf(json: JSONObject): List<Preset>? = json.optJSONArray("presets")?.objects()?.mapNotNull { preset ->
+    val name = preset.optString("name").trim().take(60)
+    val edits = preset.optJSONObject("edits")?.let(::editsOfJson)?.lookOnly
+    if (name.isEmpty() || edits == null) null else Preset(name, edits)
+}
+
+private fun JSONArray.objects() = List(length()) { optJSONObject(it) }.filterNotNull()

@@ -61,6 +61,7 @@ import app.jobersi10.cameracompanion.core.Hand
 import app.jobersi10.cameracompanion.core.HandSign
 import app.jobersi10.cameracompanion.core.HandSigns
 import app.jobersi10.cameracompanion.core.LiveViewFrame
+import app.jobersi10.cameracompanion.core.LivePace
 import app.jobersi10.cameracompanion.core.Movement
 import app.jobersi10.cameracompanion.core.NEW_PLACE_SECONDS
 import app.jobersi10.cameracompanion.core.MovementPoint
@@ -881,6 +882,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     @Volatile
     private var lastBoxes = emptyList<FocusBox>()
     private var lastShownMillis = 0L
+    private val pace = LivePace()
 
     private fun take(shoot: suspend () -> CaptureResult) {
         if (!mutableIsCapturing.compareAndSet(expect = false, update = true)) return
@@ -1520,6 +1522,10 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     val isRaisedHandOn = repository.preferences.isRaisedHandOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val signKeepsPlace = repository.preferences.signKeepsPlace.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setSignKeepsPlace(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setSignKeepsPlace(isOn) }
+    }
     fun setRaisedHand(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setRaisedHand(isOn) }
     }
@@ -1712,7 +1718,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (canTurn) setTracking(true)
         mutableTracking.update { it.copy(isPaused = false) }
         focusAt(face.centerX, face.centerY)
-        if (wasPaused) composingSince = SystemClock.elapsedRealtime()
+        if (wasPaused || signKeepsPlace.value) composingSince = SystemClock.elapsedRealtime()
         chosenFace = face
         askedToFollowMillis = SystemClock.elapsedRealtime()
         tell(R.string.hand_seen)
@@ -2055,6 +2061,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val now = SystemClock.elapsedRealtime()
         if (options.isSaving && !mutableTracking.value.isOn && recorder.since.value == null && now - lastShownMillis < SAVING_MILLIS) return null
         lastShownMillis = now
+        if (pace.isSlow(now) && (connection.value as? ConnectionState.Connected)?.capabilities?.isSlowWifi == true) tell(R.string.live_view_slow)
         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size) ?: return null
         updateTurn(frame.tilt)
         mutableIsPictureWide.value = (bitmap.width > bitmap.height) != mutableTracking.value.turn.isSideways

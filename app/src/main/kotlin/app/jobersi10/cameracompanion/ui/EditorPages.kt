@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.jobersi10.cameracompanion.CompanionApplication
+import app.jobersi10.cameracompanion.LutStore
 import app.jobersi10.cameracompanion.PhotoEdits
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.edit.BUILT_IN_PRESETS
@@ -181,7 +183,7 @@ private fun PresetPicker(photo: Bitmap, state: EditorState, store: EditStore) {
     }
     val importer = rememberLauncherForActivityResult(OpenMultipleDocuments()) { chosen ->
         if (chosen.isNotEmpty()) scope.launch {
-            val count = chosen.mapNotNull { store.importPresets(it) }.takeIf { it.isNotEmpty() }?.sum()
+            val count = chosen.mapNotNull { file -> store.importPresets(file) { (context.applicationContext as CompanionApplication).cameras.luts.add(it) == LutStore.Added.Yes } }.takeIf { it.isNotEmpty() }?.sum()
             val message = if (count == null) resources.getString(R.string.preset_import_failed) else resources.getQuantityString(R.plurals.preset_imported, count, count)
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
@@ -189,9 +191,8 @@ private fun PresetPicker(photo: Bitmap, state: EditorState, store: EditStore) {
     val exporter = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch { Toast.makeText(context, if (store.exportPresets(uri)) R.string.saved_there else R.string.edit_failed, Toast.LENGTH_LONG).show() }
     }
-    Quiet(stringResource(R.string.preset_import_body))
     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-        QuietButton({ importer.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.preset_import)) }
+        QuietButton({ importer.launch(PRESET_TYPES) }) { Text(stringResource(R.string.preset_import)) }
         if (own.isNotEmpty()) QuietButton({ exporter.launch("camera-companion-presets.json") }) { Text(stringResource(R.string.preset_export)) }
     }
     asksToDelete?.let { name ->
@@ -223,6 +224,9 @@ private enum class Channel(val title: Int, val color: Color, val read: (ChannelC
 
 private val CURVE_HEIGHT = 250.dp
 
+/** On a phone that lies on its side, all of it should be seen at once. */
+private val LOW_CURVE_HEIGHT = 196.dp
+
 /** Tapping adds a point, dragging moves it, and a double tap removes it. Behind the line is how often each brightness occurs. */
 @Composable
 fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) -> Unit) {
@@ -230,7 +234,7 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
     val latest by rememberUpdatedState(curves)
     val latestChange by rememberUpdatedState(onChange)
     val heights by produceState<FloatArray?>(null, photo, channel) { value = withContext(Dispatchers.Default) { spread(photo, channel.ordinal) } }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Channel.entries.forEach { FilterChip(channel == it, { channel = it }, { Text(stringResource(it.title)) }) }
         QuietButton({ onChange(channel.write(curves, Curve())) }, enabled = !channel.read(curves).isStraight) { Text(stringResource(R.string.edit_reset)) }
     }
@@ -240,7 +244,7 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
     val color = if (channel == Channel.All) MaterialTheme.colorScheme.onSurface else channel.color
     val description = stringResource(R.string.curve_description)
     Canvas(
-        Modifier.padding(vertical = 10.dp).fillMaxWidth().height(CURVE_HEIGHT).clip(RoundedCornerShape(16.dp))
+        Modifier.padding(vertical = 10.dp).fillMaxWidth().height(if (LocalConfiguration.current.screenHeightDp < 480) LOW_CURVE_HEIGHT else CURVE_HEIGHT).clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest).semantics { contentDescription = description }
             .pointerInput(channel) {
                 detectTapGestures(onDoubleTap = { point ->
@@ -308,7 +312,12 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
 }
 
 /** How often each of 64 levels occurs. The most frequent one is 1, unless a single level towers above the rest. */
-private fun spread(photo: Bitmap, channel: Int): FloatArray {
+/** Android knows files by their type and not by their ending. Most presets have none of their own, but this leaves out all photos, videos and songs. */
+private val PRESET_TYPES = arrayOf(
+    "application/octet-stream", "application/rdf+xml", "application/xml", "text/xml", "application/json", "application/zip", "application/x-zip-compressed", "image/x-adobe-dng", "image/dng", "text/plain",
+)
+
+internal fun spread(photo: Bitmap, channel: Int): FloatArray {
     val small = Bitmap.createScaledBitmap(photo, 160, 160, true)
     val colors = IntArray(160 * 160).also { small.getPixels(it, 0, 160, 0, 0, 160, 160) }
     val counts = FloatArray(64)

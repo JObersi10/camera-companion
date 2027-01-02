@@ -42,7 +42,7 @@ class SubjectTracker {
             field = value
             panAxis.vigour = value
             // People move sideways. Up and down is mostly nodding and walking, which should not rock the picture.
-            tiltAxis.vigour = value * 0.75f
+            tiltAxis.vigour = value * 0.9f
             panAxis.patience = (1 - value) * 0.4f
             tiltAxis.patience = (1.1f - value) * 0.7f
         }
@@ -85,7 +85,7 @@ class SubjectTracker {
     }
 
     private val panAxis = DelayedAxis()
-    private val tiltAxis = DelayedAxis().apply { fallPatience = FALL_SECONDS }
+    private val tiltAxis = DelayedAxis().apply { fallPatience = FALL_SECONDS; urgent = CLEARLY_MOVED }
 
     private var lens = 0f
 
@@ -214,7 +214,7 @@ class SubjectTracker {
         if (found == null) {
             val missingMillis = nowMillis - lastSeenMillis
             noticeHowTheyLeft()
-            val leaving = if (missingMillis <= PURSUE_MILLIS && lostHeight == 0 && !isFarBehind(nowMillis)) pursuit() else null
+            val leaving = if (missingMillis <= PURSUE_MILLIS && (lostHeight == 0 || isSideways) && !isFarBehind(nowMillis)) pursuit() else null
             val pursuit = leaving ?: continued(missingMillis)
             if (pursuit != null) {
                 speed = GimbalSpeed(panAxis.speedTowards(pursuit.pan, nowMillis), tiltAxis.speedTowards(pursuit.tilt, nowMillis))
@@ -273,6 +273,7 @@ class SubjectTracker {
     private var hasLeft = false
     private var lostHeight = 0
     private var tiltWay = 0f
+    private var isSideways = false
 
     /** For the log. */
     val lostWay get() = if (lostHeight < 0) " went down," else if (lostHeight > 0) " went up," else ""
@@ -289,8 +290,8 @@ class SubjectTracker {
         val last = subject ?: return
         if (isSteered || aim.faceHeight == 0f) return
         val next = eyes.y + velocityY * EXIT_SECONDS
-        val goesSideways = abs(velocityX) > abs(velocityY) + 0.2f || last.centerX !in 0.1f..0.9f
-        if (goesSideways) return
+        // At a corner of the picture, they went both ways.
+        isSideways = abs(velocityX) > abs(velocityY) + 0.2f || last.centerX !in 0.1f..0.9f
         lostHeight = if (next > max(LOW, framing.y + 0.12f)) -1 else if (next < HIGH) 1 else return
         // To where they would be at their place again, and a bit further.
         tiltWay = (abs(eyes.y - framing.y) + BEYOND).coerceAtMost(MOST_WAY)
@@ -423,6 +424,9 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
+
+        /** Nodding and talking stay below this. */
+        const val CLEARLY_MOVED = 0.18f
 
         /** Eyes this low or high are about to leave the picture. */
         const val LOW = 0.74f

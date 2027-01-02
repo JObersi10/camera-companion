@@ -331,6 +331,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[LAST_GIMBAL] = "${device.id}\n${device.name}" }
     }
 
+    /** Whether whoever shows a peace sign stays where they are in the picture, instead of going to the chosen place. */
+    val signKeepsPlace: Flow<Boolean> = store.data.map { it[SIGN_KEEPS_PLACE] != false }
+    suspend fun setSignKeepsPlace(isOn: Boolean) {
+        store.edit { it[SIGN_KEEPS_PLACE] = isOn }
+    }
+
     val isRaisedHandOn: Flow<Boolean> = store.data.map { it[RAISED_HAND] == true }
 
     suspend fun setRaisedHand(isOn: Boolean) {
@@ -510,6 +516,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val GIMBAL_TILES = stringPreferencesKey("gimbal_tiles")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
+        val SIGN_KEEPS_PLACE = booleanPreferencesKey("sign_keeps_place")
         val RAISED_HAND = booleanPreferencesKey("raised_hand")
         val GROUP_MOMENTS = booleanPreferencesKey("group_moments")
         val GROUP_BURSTS = booleanPreferencesKey("group_bursts")

@@ -2,6 +2,9 @@ package app.jobersi10.cameracompanion
 
 import app.jobersi10.cameracompanion.edit.Tone
 import app.jobersi10.cameracompanion.edit.heavier
+import app.jobersi10.cameracompanion.edit.presetsFrom
+import app.jobersi10.cameracompanion.edit.Preset
+import app.jobersi10.cameracompanion.edit.Curve
 import app.jobersi10.cameracompanion.edit.lightroomPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,5 +59,34 @@ class LightroomPresetTest {
         assertEquals(-1.6f, heavier(-1f), 0.001f)
         assertEquals("no colour is no colour", -1f, PhotoEdits(saturation = -1f).heavier().saturation)
         assertTrue((0..99).all { heavier(it / 100f) < heavier((it + 1) / 100f) })
+    }
+
+    private val packet = """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:Description crs:Contrast2012="+20" crs:Vibrance="+10"/></x:xmpmeta>"""
+
+    @Test
+    fun `presets are found in photos, in ZIP files and in those of other programs`() {
+        val photo = byteArrayOf(0x49, 0x49, 0x2a, 0) + ByteArray(5_000) { (it * 31).toByte() } + packet.encodeToByteArray() + ByteArray(900)
+        presetsFrom(photo, "Warm evening.dng").single().let { assertEquals("Warm evening", it.name); assertEquals(0.2f, it.edits.contrast, 0.001f) }
+        val zip = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { file ->
+                for ((name, content) in listOf("Pack/One.xmp" to packet, "Pack/Two.xmp" to packet, "Pack/Read me.txt" to "Thank you", "__MACOSX/._One.xmp" to "x")) {
+                    file.putNextEntry(java.util.zip.ZipEntry(name))
+                    file.write(content.encodeToByteArray())
+                }
+            }
+        }.toByteArray()
+        assertEquals(listOf("One", "Two"), presetsFrom(zip, "Pack.zip").map { it.name })
+        assertEquals(emptyList<Preset>(), presetsFrom(zip.copyOf(60), "Broken.zip"))
+        val style = """<?xml version="1.0"?><SL Engine="1200"><E K="Exposure" V="0.5" /><E K="Saturation" V="-30" /><E K="GradationCurve" V="0,0.1;0.5,0.6;1,1" /><E K="Name" V="Soft" /></SL>"""
+        presetsFrom(style.encodeToByteArray(), "x.costyle").single().let {
+            assertEquals("Soft", it.name)
+            assertEquals(-0.3f, it.edits.saturation, 0.001f)
+            assertEquals(listOf(0f to 0.1f, 0.5f to 0.6f, 1f to 1f), it.edits.curves.all.points)
+        }
+        // Version 4 with two curves: all colours are lifted in the middle, and red stays as it is.
+        val curves = listOf(4, 2, 3, 0, 0, 153, 128, 255, 255, 2, 0, 0, 255, 255).flatMap { listOf((it shr 8).toByte(), it.toByte()) }.toByteArray()
+        presetsFrom(curves, "Lift.acv").single().edits.curves.let { assertEquals(0.6f, it.all.points[1].second, 0.001f); assertEquals(Curve(), it.red) }
+        assertEquals(emptyList<Preset>(), presetsFrom(byteArrayOf(0, 4, 0), "Short.acv"))
+        assertEquals(emptyList<Preset>(), presetsFrom("nothing".encodeToByteArray(), "note.txt"))
     }
 }

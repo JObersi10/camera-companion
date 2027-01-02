@@ -425,6 +425,21 @@ class SubjectTrackerTest {
     }
 
     @Test
+    fun `whoever leaves at a lower corner is followed to the side and down`() {
+        // As it was in the log: last seen at 90 and 91 %, and then it only turned to the side.
+        val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f; onLens(13f) }
+        var now = 1_000L
+        for (step in 0..30) {
+            val body = FocusBox(BoxKind.Tracking, true, 0.55f + step * 0.0125f, 0.5f + step * 0.0135f, 0.3f, 0.5f)
+            tracker.onFaces(listOf(FocusBox(BoxKind.Face, false, body.centerX, body.centerY, 0.2f, 0.3f)), now, body)
+            tracker.follow(body, now)
+            now += 33
+        }
+        val told = (1..45).map { tracker.follow(null, now + it * 33L) }
+        assertTrue("$told", told.maxOf { it.pan } > 0.3f && told.minOf { it.tilt } < -0.15f)
+    }
+
+    @Test
     fun `whoever is not found below is waited for where they were`() {
         val gone = rises(0.44f, isMissed = { it > 2.7f }) { if (it < 2f) 0.45f else 0.85f }
         assertTrue("goes after them: ${gone.minOf { it.second }}", gone.minOf { it.second } in -0.9f..-0.3f)

@@ -107,7 +107,7 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSet
     }
 
     var isAddOpen by rememberSaveable { mutableStateOf(false) }
-    if (isAddOpen) return AddCameraScreen { isAddOpen = false }
+    if (isAddOpen) return Box(Modifier.arriving("add")) { AddCameraScreen { isAddOpen = false } }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),

@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,8 +70,9 @@ import app.jobersi10.cameracompanion.media.DeepDecoder
 import app.jobersi10.cameracompanion.media.PhotoDecoder
 import app.jobersi10.cameracompanion.saveEditedCopy
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -127,11 +129,24 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
     val zoom = remember { ZoomState() }
     val tools = remember { PartTools() }
 
-    // Kept a moment after the last change, and once more on the way out.
+    // Whether changes stay is asked on the way out. Until then they are only written down in case Android ends the app meanwhile.
+    var isDiscarded by remember { mutableStateOf(false) }
     LaunchedEffect(state) { snapshotFlow { state.record }.collectLatest { delay(600); store.save(uri, it) } }
-    // However the editor is left, nothing is lost.
-    DisposableEffect(state) { onDispose { store.saveSoon(uri, state.record) } }
-    val leave = onClose
+    DisposableEffect(state) { onDispose { if (!isDiscarded) store.saveSoon(uri, state.record) } }
+    var asksToKeep by remember { mutableStateOf(false) }
+    val leave = { if (state.hasNews) asksToKeep = true else onClose() }
+    if (asksToKeep) AlertDialog(
+        { asksToKeep = false }, title = { Text(stringResource(R.string.edit_leave)) }, text = { Text(stringResource(R.string.edit_leave_body)) },
+        confirmButton = { Button({ asksToKeep = false; state.keep(); onClose() }) { Text(stringResource(R.string.edit_leave_keep)) } },
+        dismissButton = {
+            QuietButton({
+                isDiscarded = true
+                store.saveSoon(uri, state.discard())
+                lastEditor = null
+                onClose()
+            }) { Text(stringResource(R.string.edit_leave_discard)) }
+        },
+    )
     BackHandler(enabled = !isSaving) {
         when {
             page == EditPage.Parts && state.selected != null -> { state.selected = null; tools.use(PartTool.None) }
@@ -143,6 +158,7 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
         scope.launch {
             val isSaved = saveEditedCopy(context, uri, name, state.edits, export)
             isSaving = false
+            if (isSaved) state.keep()
             Toast.makeText(context, if (isSaved) R.string.edit_saved else R.string.edit_failed, Toast.LENGTH_LONG).show()
         }
         Unit
@@ -261,17 +277,23 @@ private fun Stage(
     var shown by remember { mutableStateOf(photo.picture) }
     LaunchedEffect(photo, table) {
         var sharpMillis = Long.MAX_VALUE
-        snapshotFlow { latest }.collectLatest { now ->
+        var sharpening: Job? = null
+        suspend fun sharpen(now: PhotoEdits) {
+            val began = System.nanoTime()
+            val sharp = withContext(Dispatchers.Default) { photo.with(now, table, isDraft = false) }
+            sharpMillis = (System.nanoTime() - began) / 1_000_000
+            shown = sharp
+        }
+        // Every picture that was begun is shown, and then comes whatever is the newest by then. If each change ended the one before, nothing
+        // would be seen for as long as the finger moves.
+        snapshotFlow { latest }.conflate().collect { now ->
+            sharpening?.cancel()
             // Fast phones draw the sharp picture while the finger moves. On others a small one follows it, and the
             // sharp one comes as soon as it rests.
             if (sharpMillis > QUICK_MILLIS) {
                 shown = withContext(Dispatchers.Default) { photo.with(now, table, isDraft = true) }
-                delay(100)
-            }
-            val began = System.nanoTime()
-            val sharp = withContext(Dispatchers.Default + NonCancellable) { photo.with(now, table, isDraft = false) }
-            sharpMillis = (System.nanoTime() - began) / 1_000_000
-            shown = sharp
+                sharpening = launch { delay(100); sharpen(now) }
+            } else sharpen(now)
         }
     }
     val density = LocalDensity.current

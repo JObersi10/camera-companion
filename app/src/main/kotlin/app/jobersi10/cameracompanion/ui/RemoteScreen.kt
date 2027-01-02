@@ -377,7 +377,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
         val isCompact = isWide || !isPictureWide || maxHeight - maxWidth * 2 / 3 < CONTROLS_HEIGHT
         val options by viewModel.monitor.collectAsStateWithLifecycle()
         AroundPicture(
-            isWide, options.isFitted,
+            // On screens such as 16:9, the controls would hide a large part of a picture that fills the height.
+            isWide, options.isFitted || isWide && isPictureWide && maxHeight * 1.5f - (maxWidth - CONTROLS_WIDTH) > maxHeight * 1.5f * MOST_HIDDEN,
             picture = { Box(contentAlignment = Alignment.Center) { LiveView(viewModel, state, status, tracking, live) } },
             notices = { LiveNotices(viewModel, status, tracking, live) },
             corner = { Box { Scopes(viewModel, Modifier.padding(8.dp)) } },
@@ -387,7 +388,9 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 val settings = @Composable { beside: (@Composable () -> Unit)? ->
                     SettingsPanel(
                         status, selected, onSelect = { selected = it }, onChange = viewModel::change,
-                        onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true }, isCompact, viewModel::zoom, beside,
+                        onOpenTimeLapse = { isTimeLapseOpen = true }, onOpenPanorama = { isPanoramaOpen = true },
+                        // Beside the picture there is less width but more height than one would think.
+                        isCompact = if (isWide) this@BoxWithConstraints.maxHeight < ROOMY_HEIGHT else isCompact, viewModel::zoom, beside,
                         focusDial = { isUpright -> FocusDial(viewModel, isUpright) { isFocusOpen = true } },
                     )
                 }
@@ -446,11 +449,17 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
 
 /** What the controls take when they are not compact. */
 private val CONTROLS_HEIGHT = 390.dp
-private val CONTROLS_WIDTH = 320.dp
+private val CONTROLS_WIDTH = 352.dp
+
+/** How much of the picture the controls beside it may cover. */
+private const val MOST_HIDDEN = 0.15f
 
 /** Below this, everything is below the picture and nothing beside it. */
 internal val LEAST_WIDE = 560.dp
 private val TINY_HEIGHT = 430.dp
+
+/** From this height on, large tiles fit beside the picture. */
+private val ROOMY_HEIGHT = 360.dp
 
 /**
  * The picture gets all the room there is. The controls below it, or beside it if [isWide], lie over it only where both do

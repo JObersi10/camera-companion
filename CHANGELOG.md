@@ -18,6 +18,9 @@ imported.
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
 - Movements of the gimbal can be recorded. Their places and pauses appear on a line, where all of it can be changed, turned around, saved and loaded. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
+- After a peace sign you stay where you are in the picture, unless you turn that off
+- On its side, a phone shows larger controls, and on 16:9 screens the whole picture beside them
+- The app says when a busy 2.4 GHz Wi-Fi slows the live view down
 - Shortcuts can be started from the gimbal page. New steps: keep the subject at a spot, how eagerly it is followed, push mode, and sleep. Focus points are marked right there, in the live picture
 - The buttons beside the stick have options when they are held, and others can stand there
 - *Troubleshooting* says what to try when something does not work
@@ -34,12 +37,15 @@ imported.
 - Whoever sits down or stands up is followed down or up, also when they were out of the picture before the gimbal got there
 - Beta updates: development builds can be offered as updates, if you turn that on. They have the same key as releases, so each can update the other
 - Photos, settings and the live picture show their shape while they are loading
-- Swiping over the photo in the editor selects everything the finger crosses. Only *+ Add* paints
+- Swiping over the photo in the editor selects everything the finger crosses
 - Whatever cannot be done right now says why, in red and with a sign: a gimbal that sleeps, somebody who is being followed, a recording that did not start
 - After an import that switched the camera to 5 GHz, the app offers to go back to 2.4 GHz, or always does so by itself
 - In the editor, a tap on somebody selects this one person, and nobody beside or behind them. Zoomed in, a tap selects something smaller, such as a shirt
 - What is selected stays red until you change something, and selections can be put in another order
-- Presets for Lightroom (XMP and lrtemplate) can be imported, several at once
+- Presets can be imported, several at once: Lightroom (XMP, lrtemplate and DNG), Capture One styles, Photoshop curves, ZIP files with any of them, and .cube LUTs. Masks and camera profiles in them are left out
+- Ranges of light and colour are chosen with a curve that can be grabbed
+- Parts of an edit change their order when one is held and dragged. Only *Brush* paints, *+ Add* and *− Remove* select whole things
+- Leaving the editor asks whether to keep the edits
 - Sliders in the editor are stronger towards their end. Curves are larger, and the grading wheels follow slowly, for exact work
 - *Add a camera* explains how to connect each kind. *About and help* looks for updates and leads to reporting a problem
 - The buttons beside the live view can be moved, removed and added, also those for the gimbal

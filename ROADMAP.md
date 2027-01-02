@@ -74,6 +74,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ Recording a movement of the gimbal. 🔄 As places that can be changed, saved and loaded
 - ✅ Pausing while somebody is followed, and going on from there
 - 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
+- ⬜ Actions for hand signs: choose what each one does, such as recording, pausing, a photo or a shortcut. Also without a gimbal
 - ✅ Following somebody who is so close that only the face is left
 - 🔄 A place in the picture of one's own, while the gimbal follows
 - ✅ Following somebody who moves freely in the picture

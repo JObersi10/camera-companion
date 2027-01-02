@@ -83,6 +83,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    val isFastWifiPreferred = repository.preferences.isFastWifiPreferred.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setFastWifiPreferred(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setFastWifiPreferred(isOn) }
+    }
+
+    val returnsToOldBand = repository.preferences.returnsToOldBand.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setReturnsToOldBand(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setReturnsToOldBand(isOn) }
+    }
+
     val isAutoImportOn = repository.preferences.isAutoImportOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setAutoImport(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setAutoImport(isOn) }

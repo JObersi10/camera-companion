@@ -11,9 +11,12 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import app.jobersi10.cameracompanion.edit.MaskShape
 import app.jobersi10.cameracompanion.core.Shortcut
 import app.jobersi10.cameracompanion.core.ShortcutStep
 import app.jobersi10.cameracompanion.core.StepAction
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -835,12 +838,26 @@ class ScreensTest {
         compose.onNodeWithText("Auto").performClick()
         waitFor("Strength")
         compose.onNodeWithContentDescription("Undo").assertIsEnabled()
-        // Closing and coming back finds the edits and every step.
+        // Nothing is kept without asking. What is kept is there again, with every step.
         compose.onNodeWithContentDescription("Close").performClick()
+        waitFor("Keep your edits?")
+        save("editor-leave")
+        compose.onNodeWithText("Keep").performClick()
         compose.onNodeWithText("Edit").performClick()
         waitFor("Auto")
         compose.onNodeWithContentDescription("Undo").assertIsEnabled()
         compose.onNodeWithText("Save").assertIsEnabled()
+        // Nothing new, so nothing is asked.
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Keep your edits?").assertDoesNotExist()
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Auto")
+        compose.onNodeWithContentDescription("Undo").performClick()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Auto")
+        until("the edits that were kept are still there") { compose.onAllNodes(hasText("Save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -1041,6 +1058,7 @@ class ScreensTest {
         waitForPicture()
         openGimbal()
         assertTrue(gimbal.moves.none { it.first != 0f })
+        finish { repository.preferences.setSignKeepsPlace(false) }
         openPage("Follow")
         save("gimbal-following")
         compose.onNodeWithText("Hand signs").performScrollTo().performClick()
@@ -1295,6 +1313,58 @@ class ScreensTest {
     }
 
     @Test
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    fun `every page has room when the phone lies on its side`() = everyPage("wide")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-xhdpi")
+    fun `every page has room on a screen such as a television`() = everyPage("tv")
+
+    private fun everyPage(shape: String) {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val file = File(application.cacheDir, "wide.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
+        connect()
+        val repository = CameraRepository(application, client, gimbal, setup, hands)
+        val library = LibraryViewModel(application)
+        compose.setContent { CompanionApp(CameraViewModel(repository), ImportViewModel(repository), library, SetupViewModel(repository), emptyList()) { } }
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        save("$shape-remote")
+        openGimbal()
+        save("$shape-gimbal")
+        compose.onAllNodes(hasText("Movements") or hasContentDescription("Movements")).onFirst().performClick()
+        compose.waitForIdle()
+        save("$shape-movements")
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        save("$shape-shortcuts")
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst().performSemanticsAction(SemanticsActions.Dismiss)
+        compose.waitForIdle()
+        library.open(OpenViewer(listOf(ViewerItem(Uri.fromFile(file))), 0))
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Auto")
+        save("$shape-editor")
+        compose.onNode(hasText("Curves") and isSelectable()).performScrollTo().performClick()
+        save("$shape-curves")
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    fun `settings and import have room when the phone lies on its side`() {
+        show()
+        openTab("Settings")
+        save("wide-settings")
+        compose.onNodeWithText("Import and gallery").performClick()
+        compose.waitForIdle()
+        save("wide-settings-import")
+        connect()
+        openTab("Import")
+        waitFor("HIF+RAW")
+        save("wide-import")
+    }
+
+    @Test
     fun `gimbal says when it does not move`() {
         connect()
         show()
@@ -1322,6 +1392,29 @@ class ScreensTest {
         openTab("Import")
         waitFor("HIF+RAW")
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("DSC0.HIF")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `ranges of light and colour are changed by their curves`() {
+        var light by androidx.compose.runtime.mutableStateOf<MaskShape>(MaskShape.LightRange(0.5f, 1f, 0.1f))
+        var color by androidx.compose.runtime.mutableStateOf<MaskShape>(MaskShape.ColorRange(200, 60, 60))
+        val photo = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { for (x in 0 until 64) for (y in 0 until 64) setPixel(x, y, android.graphics.Color.rgb(x * 4, x * 4, x * 4)) }
+        compose.setContent { androidx.compose.material3.MaterialTheme { androidx.compose.material3.Surface { androidx.compose.foundation.layout.Column {
+            app.jobersi10.cameracompanion.ui.LightCurve(photo, light as MaskShape.LightRange) { light = it }
+            app.jobersi10.cameracompanion.ui.ColorCurve(color as MaskShape.ColorRange) { color = it }
+        } } } }
+        fun drag(curve: String, from: Float, to: Float) {
+            compose.onNodeWithContentDescription(curve).performTouchInput { down(Offset(width * from, height / 2f)); moveTo(Offset(width * (from + to) / 2, height / 2f)); moveTo(Offset(width * to, height / 2f)); up() }
+            compose.waitForIdle()
+        }
+        drag("Light range", 0.5f, 0.3f)
+        (light as MaskShape.LightRange).let { assertEquals(0.3f, it.from, 0.02f); assertEquals("as soft as before", 0.1f, it.fade, 0.001f) }
+        drag("Light range", 1f, 0.7f)
+        assertTrue("$light", (light as MaskShape.LightRange).run { until < 1f || fade > 0.1f })
+        val reach = (color as MaskShape.ColorRange).reach
+        drag("Colour range", 0.01f, 0.4f)
+        (color as MaskShape.ColorRange).let { assertTrue("green now: $it", it.green > it.red && it.green > it.blue); assertEquals(reach, it.reach, 0.001f) }
+        save("range-curves")
     }
 
     @Test
@@ -1470,7 +1563,7 @@ class ScreensTest {
         save("editor-parts")
         compose.onNodeWithText("More").performScrollTo().performClick()
         compose.onNodeWithText("Radial gradient").performClick()
-        waitFor("+ Add")
+        waitFor("Done")
         /** How much redder than green the photo is on average, where the gradient lies. */
         fun haze(): Int {
             save("editor-radial")

@@ -158,7 +158,7 @@ fun SettingsPanel(
     } }
     if (beside == null) tilesAndMore(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
     else Row(Modifier.fillMaxSize().padding(end = 8.dp)) {
-        Box(Modifier.width(96.dp).fillMaxHeight(), Alignment.Center) {
+        Box(Modifier.width(104.dp).fillMaxHeight(), Alignment.Center) {
             if (isZoom) ZoomRocker(zoom!!, Modifier.fillMaxHeight().padding(vertical = 8.dp), zoomText(status), isUpright = true, onZoom)
             else if (current?.kind == SettingKind.FocusMode && status.canTurnFocus && focusDial != null) focusDial(true)
             else if (current != null) Adjuster(current, protuneToTurnOn(current.kind, status), onChange, isUpright = true)

@@ -234,7 +234,7 @@ private fun Tabs(page: GimbalPage, modifier: Modifier, isLow: Boolean, onOpen: (
         val isOpen = it == page
         val color = if (isOpen) colors.onSecondaryContainer else colors.onSurfaceVariant
         Column(
-            Modifier.weight(if (it == GimbalPage.Moves && !isLow) 1.3f else 1f).clip(MaterialTheme.shapes.medium).background(if (isOpen) colors.secondaryContainer else Color.Transparent).selectable(isOpen, role = Role.Tab) { onOpen(it) }.padding(vertical = 6.dp),
+            Modifier.weight(if (it == GimbalPage.Moves && !isLow) 1.5f else 1f).clip(MaterialTheme.shapes.medium).background(if (isOpen) colors.secondaryContainer else Color.Transparent).selectable(isOpen, role = Role.Tab) { onOpen(it) }.padding(vertical = 6.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
         ) {
             // Beside a wide picture, every line counts.
@@ -274,9 +274,12 @@ private fun ColumnScope.GimbalPages(
         Text(stringResource(R.string.gimbal_short), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         corner()
     }
+    // It comes from the side where its name stands.
+    var before by remember { mutableStateOf(page) }
+    val way = remember(page) { (page.ordinal - before.ordinal).coerceIn(-1, 1).also { before = page } }
     // A new page begins at its top.
     key(page, isUsable) {
-        Column(Modifier.weight(1f, fill = isDocked).fillMaxWidth().verticalScroll(rememberScrollState()).then(side).wrapContentWidth().widthIn(max = if (page == GimbalPage.Main || page == GimbalPage.Following) 900.dp else 560.dp).fillMaxWidth().padding(top = if (isDocked) 6.dp else 12.dp, bottom = if (isDocked) 8.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f, fill = isDocked).fillMaxWidth().arriving(page, way).verticalScroll(rememberScrollState()).then(side).wrapContentWidth().widthIn(max = if (page == GimbalPage.Main || page == GimbalPage.Following) 900.dp else 560.dp).fillMaxWidth().padding(top = if (isDocked) 6.dp else 12.dp, bottom = if (isDocked) 8.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Messages would appear behind this page.
             if (!isDocked) problem?.let { Problem(it) }
             // Over the live picture, this stands there.
@@ -381,7 +384,7 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, isDock
             val scale = if (isWide) 0.78f else if (isLow) LOW_PAD_SCALE else PAD_SCALE + (MOST_PAD_SCALE - PAD_SCALE) * growth(expansion)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { tiles.take(2).forEach { show(it) } }
-                Pad(viewModel, tracking, scale)
+                Pad(viewModel, tracking, scale.coerceAtMost(((this@BoxWithConstraints.maxWidth - LEAST_TILES) / 272.dp).coerceAtLeast(LEAST_PAD_SCALE)))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { tiles.drop(2).forEach { show(it) } }
             }
             if (tracking.isOn) Quiet(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following))
@@ -419,6 +422,10 @@ private fun Shortcuts(viewModel: CameraViewModel, status: CameraStatus) {
 
 /** So that there is room for the tiles beside it on a phone. */
 private const val PAD_SCALE = 0.72f
+private val LEAST_TILES = 152.dp
+
+/** Before the page knows its width, it has none. */
+private const val LEAST_PAD_SCALE = 0.3f
 private const val LOW_PAD_SCALE = 0.54f
 private const val MOST_PAD_SCALE = 0.88f
 
@@ -508,7 +515,9 @@ private fun FollowingPage(viewModel: CameraViewModel, tracking: TrackingState, e
     val speeds = TrackingSpeed.entries.map { stringResource(it.title) }
     Group(R.string.speed_title) { Segments(speeds, TrackingSpeed.entries.indexOf(tracking.speed)) { viewModel.setTrackingSpeed(TrackingSpeed.entries[it]) } }
     val isRaisedHandOn by viewModel.isRaisedHandOn.collectAsStateWithLifecycle()
+    val keepsPlace by viewModel.signKeepsPlace.collectAsStateWithLifecycle()
     Toggle(R.string.hand_title, R.string.hand_body, isRaisedHandOn, viewModel::setRaisedHand)
+    if (isRaisedHandOn && !tracking.isFree) Toggle(R.string.sign_place, R.string.sign_place_body, keepsPlace, viewModel::setSignKeepsPlace)
     Group(R.string.tracking_source) {
         val sources = TrackingSource.entries.reversed()
         Segments(sources.map { stringResource(if (it == TrackingSource.Camera) R.string.tracking_camera else R.string.tracking_phone) }, sources.indexOf(tracking.source)) { viewModel.setTrackingSource(sources[it]) }

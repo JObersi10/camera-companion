@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.test.core.app.ApplicationProvider
 import app.jobersi10.cameracompanion.edit.Focus
 import app.jobersi10.cameracompanion.edit.MaskGrid
+import app.jobersi10.cameracompanion.edit.LocalEdit
 import app.jobersi10.cameracompanion.edit.MaskShape
 import app.jobersi10.cameracompanion.edit.PartFinder
 import app.jobersi10.cameracompanion.edit.certain
@@ -207,7 +208,7 @@ class SubjectTest {
     }
 
     @Test
-    fun `a swipe selects everything it crosses, and only paints after a tap on add`() = runBlocking {
+    fun `a swipe selects everything it crosses, and only the brush paints`() = runBlocking {
         val photo = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
         val state = EditorState(null)
         val tools = PartTools().apply { reach = 20f }
@@ -229,7 +230,13 @@ class SubjectTest {
         swipe(places = floatArrayOf(65f, 75f))
         assertEquals("more of it", listOf(true, true, true, false, false, false, true, false), columns())
         assertNull("no brush", state.local!!.touchUp)
+        tools.use(PartTool.Remove)
+        swipe(places = floatArrayOf(5f, 16f))
+        assertEquals("taken away again", listOf(false, false, true, false, false, false, true, false), columns())
         tools.use(PartTool.Add)
+        swipe(places = floatArrayOf(40f, 52f))
+        assertNull("still no brush", state.local!!.touchUp)
+        tools.use(PartTool.Paint)
         swipe(places = floatArrayOf(40f, 60f))
         assertEquals(1, state.local!!.touchUp!!.strokes.size)
     }
@@ -250,5 +257,14 @@ class SubjectTest {
         assertFalse(tools.hasNoSubject)
         tools.look(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888), Columns())
         assertTrue(tools.hasNoSubject)
+    }
+
+    @Test
+    fun `parts change places until there is none left to go to`() {
+        val state = EditorState(null)
+        for (id in listOf("a", "b", "c")) state.addLocal(R.string.part_light, LocalEdit(id, MaskShape.LightRange(0f, 1f)))
+        assertTrue(state.moveLocal("a", 1) && state.moveLocal("a", 1))
+        assertFalse(state.moveLocal("a", 1))
+        assertEquals(listOf("b", "c", "a"), state.edits.locals.map { it.id })
     }
 }

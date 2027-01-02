@@ -249,7 +249,6 @@ private val SeriesKind.title
 @Composable
 private fun ImportHeader(viewModel: ImportViewModel) = Column {
     val isAutomatic by viewModel.isAutoImportOn.collectAsStateWithLifecycle()
-    val isFast by viewModel.isFastWifiPreferred.collectAsStateWithLifecycle()
     val left by viewModel.leftCount.collectAsStateWithLifecycle()
     if (left > 0) Surface(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -268,9 +267,6 @@ private fun ImportHeader(viewModel: ImportViewModel) = Column {
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, R.drawable.ic_import, viewModel::setAutoImport)
-            SwitchRow(R.string.fast_wifi, R.string.fast_wifi_body, isFast, R.drawable.ic_wifi, viewModel::setFastWifiPreferred)
-            val returns by viewModel.returnsToOldBand.collectAsStateWithLifecycle()
-            if (!isFast) SwitchRow(R.string.band_returns, R.string.band_returns_body, returns, R.drawable.ic_undo, viewModel::setReturnsToOldBand)
         }
     }
     Text(

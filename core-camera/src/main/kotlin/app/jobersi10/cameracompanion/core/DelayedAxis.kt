@@ -123,6 +123,9 @@ internal class DelayedAxis {
     var patience = 0f
     private var outsideSince = -1f
 
+    /** From this distance on, nobody waits whether they come back by themselves. */
+    var urgent = URGENT
+
     /**
      * For how many seconds the subject has to stay below its place before it is followed down. Whoever drops within a moment was
      * mostly confused with something on a table, or ducked. 0 follows at once.
@@ -213,7 +216,7 @@ internal class DelayedAxis {
         if (lowSince >= 0f && time - lowSince < fallPatience) return towards(0f, time, SPEEDING_UP)
         if (abs(still) < room) outsideSince = -1f else if (outsideSince < 0f) outsideSince = time
         // Close to the edge there is no time to wait.
-        val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < URGENT * nearness(still)
+        val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < urgent * nearness(still)
         if (isResting) isResting = isInRoom && abs(usual) < max(DEAD_ZONE, room * 0.6f)
         else if (abs(now) < DEAD_ZONE && abs(own) < WALKING) {
             isResting = true

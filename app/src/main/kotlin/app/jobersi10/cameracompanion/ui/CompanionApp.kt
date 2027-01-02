@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -148,14 +150,17 @@ fun CompanionApp(
         // Nothing runs behind the setup page, so live view stops while it is open.
         if (isSupportOpen) {
             val status by camera.status.collectAsStateWithLifecycle()
-            SupportScreen(connection, status) { isSupportOpen = false }
-        } else if (isSetupOpen) SetupScreen(setup, onSupport = { isSupportOpen = true }) { isSetupOpen = false } else if (areTakesOpen) TakesScreen(camera) { camera.setTakesOpen(false) } else BoxWithConstraints {
+            Box(Modifier.arriving("support")) { SupportScreen(connection, status) { isSupportOpen = false } }
+        } else if (isSetupOpen) Box(Modifier.arriving("setup")) { SetupScreen(setup, onSupport = { isSupportOpen = true }) { isSetupOpen = false } }
+        else if (areTakesOpen) Box(Modifier.arriving("takes")) { TakesScreen(camera) { camera.setTakesOpen(false) } } else BoxWithConstraints {
             val isWide = maxWidth > maxHeight
             // In landscape the live view gets the whole screen.
             val showsNavigation = !(isWide && isShooting)
             BackHandler(enabled = tab != Tab.Remote) { tab = Tab.Remote }
             val content = @Composable {
-                states.SaveableStateProvider(tab) {
+                var before by remember { mutableStateOf(tab) }
+                val way = remember(tab) { (tab.ordinal - before.ordinal).coerceIn(-1, 1).also { before = tab } }
+                Box(Modifier.arriving(tab, way)) { states.SaveableStateProvider(tab) {
                     when (tab) {
                         Tab.Remote ->
                             if (connection == ConnectionState.Disconnected || isListOpen) {
@@ -167,12 +172,13 @@ fun CompanionApp(
                         Tab.Library -> LibraryScreen(library)
                         Tab.Settings -> SettingsScreen(library, camera, setup) { isSetupOpen = true }
                     }
-                }
+                } }
             }
             if (isWide) {
                 Row {
                     if (showsNavigation) {
                         NavigationRail {
+                            Spacer(Modifier.weight(1f))
                             Tab.entries.forEach {
                                 NavigationRailItem(
                                     selected = tab == it,
@@ -181,6 +187,7 @@ fun CompanionApp(
                                     label = { Text(stringResource(it.title)) },
                                 )
                             }
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                     Box(Modifier.weight(1f)) { content() }

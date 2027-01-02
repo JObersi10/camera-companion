@@ -117,6 +117,11 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A Sony camera often reports only what it tracks (`Tracking`), and no faces. Whatever waits for somebody has to look by itself (`seesSomebody`).
 - A page that hides itself while the gimbal moves looks like a crash where no live picture is. The bar for stopping has to be somewhere (`RunningMotion`).
 - Through a wide lens a turn moves the picture little, so speeds of the gimbal say nothing by themselves. Think in pictures a second (`reach`).
+- Never draw a preview with `collectLatest` or `produceState` keyed by the value: each movement of the finger ends the drawing before it, so
+  nothing is seen until it rests. `conflate().collect` finishes what it began, and then takes the newest.
+- A page that slides is measured once before it has a width. Sizes that are worked out from it need a lower limit.
+- A live view of 3 to 10 pictures a second with a good signal was a crowded 2.4 GHz band, not the app. `Live view:` in the log tells.
+- Whoever leaves at a corner of the picture went sideways and down. Both axes have to go after them.
 - Development builds tell their commit in the text of the release `dev` ("Built from …"), which `Updates` reads. The job `dev-release` signs them with the key of releases. Every release names its `Certificate`, which the app compares with its own.
 - Android starts an app again after an update with the intent of before, without a word about it. What that points to may be gone (`isStillThere`).
 - A slider's end is stronger than its number (`heavier`), but never warmth and tint, which have to make a picked white exactly white.

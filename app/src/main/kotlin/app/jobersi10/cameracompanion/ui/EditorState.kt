@@ -135,14 +135,29 @@ class EditorState(record: PhotoRecord?) {
     }
 
     /** The parts are worked in one after the other, so each sees what those before it did. */
-    fun moveLocal(by: Int) {
-        val from = edits.locals.indexOfFirst { it.id == selected }
+    fun moveLocal(by: Int) = selected?.let { moveLocal(it, by) } == true
+
+    /** Returns whether there was a place to go to. */
+    fun moveLocal(id: String, by: Int): Boolean {
+        val from = edits.locals.indexOfFirst { it.id == id }
         val to = from + by
-        if (from < 0 || to !in edits.locals.indices) return
+        if (from < 0 || to !in edits.locals.indices) return false
         change(R.string.part_moved_order, edits.copy(locals = edits.locals.toMutableList().apply { add(to, removeAt(from)) }))
+        return true
     }
 
     val record get() = PhotoRecord(versions.toList(), version)
+
+    /** How it was when the editor was opened, or when it was last decided to keep it. */
+    private var kept = this.record
+    val hasNews get() = record.versions != kept.versions
+
+    fun keep() {
+        kept = record
+    }
+
+    /** As if nothing had been done since. Returns what is left. */
+    fun discard(): PhotoRecord = kept
 
     private companion object {
         const val SAME_MOVE_MILLIS = 900

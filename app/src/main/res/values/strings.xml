@@ -230,6 +230,10 @@
     <string name="share_jpeg">Share as JPEG</string>
     <string name="share_jpeg_failed">The photo could not be converted.</string>
     <string name="edit">Edit</string>
+    <string name="edit_leave">Keep your edits?</string>
+    <string name="edit_leave_body">Kept edits stay with this photo, and can be changed later. The original file is never touched.</string>
+    <string name="edit_leave_keep">Keep</string>
+    <string name="edit_leave_discard">Discard</string>
     <string name="edit_saved">Saved as a new JPEG. The original is unchanged.</string>
     <string name="edit_failed">The copy could not be saved.</string>
     <string name="edit_auto">Auto</string>
@@ -467,6 +471,10 @@
     <string name="gimbal_calibration_start">Start</string>
     <string name="gimbal_calibrating">Calibrating, %1$d%%</string>
     <string name="gimbal_calibrating_body">Do not touch the camera or the gimbal.</string>
+    <string name="sign_place">Keep my position</string>
+    <string name="sign_place_body">After a peace sign, you stay where you are in the picture instead of moving to the chosen spot.</string>
+    <string name="settings_transfer">Transfer</string>
+    <string name="live_view_slow">The 2.4 GHz Wi-Fi is busy, so the live view is not smooth. Turn on Prefer 5 GHz in Settings, Import and gallery.</string>
     <string name="hand_title">Hand signs</string>
     <string name="hand_body">Palm: steer the gimbal. Fist: stop. Peace sign: follow you, again to pause.</string>
     <string name="hand_seen">Peace sign seen. Following you.</string>
@@ -618,7 +626,6 @@
     <string name="preset_save">Save as preset</string>
     <string name="preset_name">Name</string>
     <string name="preset_delete">Delete “%1$s”?</string>
-    <string name="preset_import_body">Also Lightroom presets (XMP, lrtemplate). They look similar, not the same.</string>
     <string name="preset_import">Import presets</string>
     <string name="preset_export">Export presets</string>
     <string name="preset_import_failed">This file holds no presets.</string>
@@ -669,14 +676,11 @@
     <string name="part_invert">Invert</string>
     <string name="part_earlier">Apply earlier</string>
     <string name="part_later">Apply later</string>
-    <string name="part_order">Applied from left to right. Change the order in a part’s menu.</string>
+    <string name="part_order">Applied from left to right. Hold one and drag it to change the order.</string>
     <string name="part_moved_order">Order changed</string>
     <string name="part_duplicate">Duplicate</string>
     <string name="part_delete">Delete part</string>
     <string name="part_feather">Softness</string>
-    <string name="part_reach">Range</string>
-    <string name="part_light_from">From</string>
-    <string name="part_light_until">Until</string>
     <string name="export_format">Format</string>
     <string name="export_quality">Quality</string>
     <string name="export_size">Longest side</string>
@@ -791,14 +795,17 @@
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
     <string name="part_hint">Tap an object, or swipe across several, to edit only that area</string>
-    <string name="part_tap_more">Tap or swipe to add more. Use + Add to paint.</string>
+    <string name="part_tap_more">Tap or swipe to add more</string>
     <string name="part_select">Tap to select</string>
     <string name="part_more">More</string>
+    <string name="part_add_hint">Tap or swipe over what should be added</string>
+    <string name="part_remove_hint">Tap or swipe over what should be removed</string>
+    <string name="part_paint">Paint</string>
+    <string name="part_erase">Erase</string>
     <string name="part_plus">+ Add</string>
     <string name="part_minus">− Remove</string>
     <string name="part_options">Options for this part</string>
     <string name="part_changed">Selection changed</string>
-    <string name="part_tap_or_paint">Tap an object, or paint with one finger</string>
     <string name="part_paint_only">Paint with one finger</string>
     <string name="quick_subject">Brighten subject</string>
     <string name="quick_sky">Stronger sky</string>
@@ -1180,6 +1187,7 @@
     <string name="trouble_picture">There is no live view</string>
     <string-array name="trouble_picture_steps">
         <item>Wait until an import is finished. The live view pauses meanwhile.</item>
+        <item>If it stutters, turn on Prefer 5 GHz in Settings, Import and gallery. 2.4 GHz is often busy.</item>
         <item>Leave the menu and the playback on the camera.</item>
         <item>Switch off PC Remote or USB streaming on the camera.</item>
         <item>Disconnect and connect again.</item>
@@ -1187,7 +1195,7 @@
     <string name="trouble_picture_note">Over Bluetooth alone, such as with Blackmagic, a camera sends no picture.</string>
     <string name="trouble_import">Importing is slow or stops</string>
     <string-array name="trouble_import_steps">
-        <item>Turn on Prefer 5 GHz on the Import page, and stay close to the camera.</item>
+        <item>Turn on Prefer 5 GHz in Settings, Import and gallery, and stay close to the camera.</item>
         <item>Check that the phone has enough free storage.</item>
         <item>Exclude the app from battery saving in the phone’s settings.</item>
         <item>For many large files, connect the camera with a USB cable.</item>
