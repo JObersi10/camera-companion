@@ -113,6 +113,10 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Somebody who sits down is out of the late picture before the gimbal turned. `SubjectTracker.afterThem` goes after them, looks there for some seconds, and returns. Before, it searched to the side, where nobody was.
 - A head that was measured too small for a moment made the real one look impossible, forever. Limits on what somebody can look like have to end after a while.
 - Never keep somebody at the lower edge of the picture because they happened to be there (`inside`). Sitting down then counts as being in the right place.
+- While it records, a Sony camera that is set to photos counts 0 photos left. That is no full card.
+- A Sony camera often reports only what it tracks (`Tracking`), and no faces. Whatever waits for somebody has to look by itself (`seesSomebody`).
+- A page that hides itself while the gimbal moves looks like a crash where no live picture is. The bar for stopping has to be somewhere (`RunningMotion`).
+- Through a wide lens a turn moves the picture little, so speeds of the gimbal say nothing by themselves. Think in pictures a second (`reach`).
 - Development builds tell their commit in the text of the release `dev` ("Built from …"), which `Updates` reads. The job `dev-release` signs them with the key of releases. Every release names its `Certificate`, which the app compares with its own.
 - Android starts an app again after an update with the intent of before, without a word about it. What that points to may be gone (`isStillThere`).
 - A slider's end is stronger than its number (`heavier`), but never warmth and tint, which have to make a picked white exactly white.

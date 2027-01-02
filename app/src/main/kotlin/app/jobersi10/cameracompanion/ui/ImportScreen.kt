@@ -267,10 +267,10 @@ private fun ImportHeader(viewModel: ImportViewModel) = Column {
     }
     Surface(Modifier.padding(12.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, viewModel::setAutoImport)
-            SwitchRow(R.string.fast_wifi, R.string.fast_wifi_body, isFast, viewModel::setFastWifiPreferred)
+            SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, R.drawable.ic_import, viewModel::setAutoImport)
+            SwitchRow(R.string.fast_wifi, R.string.fast_wifi_body, isFast, R.drawable.ic_wifi, viewModel::setFastWifiPreferred)
             val returns by viewModel.returnsToOldBand.collectAsStateWithLifecycle()
-            if (!isFast) SwitchRow(R.string.band_returns, R.string.band_returns_body, returns, viewModel::setReturnsToOldBand)
+            if (!isFast) SwitchRow(R.string.band_returns, R.string.band_returns_body, returns, R.drawable.ic_undo, viewModel::setReturnsToOldBand)
         }
     }
     Text(
@@ -279,15 +279,25 @@ private fun ImportHeader(viewModel: ImportViewModel) = Column {
     )
 }
 
+/** The sign at the beginning of a row. In colour while what it stands for counts. */
 @Composable
-fun SwitchRow(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> Unit) {
+fun RowIcon(icon: Int, isOn: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.padding(end = 16.dp).size(40.dp).background(if (isOn) colors.primary else colors.surfaceContainerHighest, CircleShape), Alignment.Center) {
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (isOn) colors.onPrimary else colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun SwitchRow(title: Int, body: Int, isOn: Boolean, icon: Int? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+        if (icon != null) RowIcon(icon, isOn)
+        Column(Modifier.weight(1f).padding(end = 20.dp), Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             Text(
                 stringResource(body),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

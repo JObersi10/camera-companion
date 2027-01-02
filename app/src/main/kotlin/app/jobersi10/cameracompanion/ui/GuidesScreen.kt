@@ -53,7 +53,13 @@ import kotlinx.coroutines.launch
 
 /** [steps] is a list of texts, in order. [note] says what to do when it does not work. */
 /** [help] is the page of the maker with pictures and instructions for every model. They belong to them, so they are not part of this app. */
-private enum class Guide(val icon: Int, @get:StringRes val title: Int, val steps: Int, @get:StringRes val note: Int, val help: String? = null) {
+private enum class Guide(val icon: Int, @get:StringRes val title: Int, val steps: Int, @get:StringRes val note: Int, val help: String? = null, val isTrouble: Boolean = false) {
+    NoCamera(R.drawable.ic_camera, R.string.trouble_camera, R.array.trouble_camera_steps, R.string.trouble_camera_note, isTrouble = true),
+    NoPicture(R.drawable.ic_monitor, R.string.trouble_picture, R.array.trouble_picture_steps, R.string.trouble_picture_note, isTrouble = true),
+    SlowImport(R.drawable.ic_import, R.string.trouble_import, R.array.trouble_import_steps, R.string.trouble_import_note, isTrouble = true),
+    NoGimbal(R.drawable.ic_gimbal, R.string.trouble_gimbal, R.array.trouble_gimbal_steps, R.string.trouble_gimbal_note, isTrouble = true),
+    LosesMe(R.drawable.ic_person, R.string.trouble_follow, R.array.trouble_follow_steps, R.string.trouble_follow_note, isTrouble = true),
+    NoPhotos(R.drawable.ic_library, R.string.trouble_gallery, R.array.trouble_gallery_steps, R.string.trouble_gallery_note, isTrouble = true),
     Sony(R.drawable.ic_camera, R.string.guide_sony, R.array.guide_sony_steps, R.string.guide_sony_note, "https://www.sony.com/electronics/support"),
     Cable(R.drawable.ic_import, R.string.guide_cable, R.array.guide_cable_steps, R.string.guide_cable_note, "https://www.libraw.org/supported-cameras"),
     GoPro(R.drawable.ic_camera, R.string.guide_gopro, R.array.guide_gopro_steps, R.string.guide_gopro_note, "https://community.gopro.com/"),
@@ -67,7 +73,20 @@ private enum class Guide(val icon: Int, @get:StringRes val title: Int, val steps
 
 /** How to use what is more than connecting a camera, step by step. */
 @Composable
-fun GuidesScreen(onClose: () -> Unit) = GuideList(R.string.guides, Guide.entries.filter { it.help == null }, onClose) { }
+fun GuidesScreen(onClose: () -> Unit) = GuideList(R.string.guides, Guide.entries.filter { it.help == null && !it.isTrouble }, onClose) { }
+
+/** What to try when something does not work, and where to ask if that does not help. */
+@Composable
+fun TroubleScreen(onClose: () -> Unit) = GuideList(R.string.trouble, Guide.entries.filter { it.isTrouble }, onClose) {
+    val links = LocalUriHandler.current
+    Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.trouble_more), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.trouble_more_body), style = MaterialTheme.typography.bodyMedium)
+            QuietButton({ links.openUri("$SOURCE_URL/issues/new/choose") }) { Text(stringResource(R.string.report_problem)) }
+        }
+    }
+}
 
 /** Every kind of camera with how to connect it, and what those who have another one can do. */
 @Composable

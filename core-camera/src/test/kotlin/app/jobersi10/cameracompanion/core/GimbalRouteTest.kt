@@ -66,10 +66,10 @@ class GimbalRouteTest {
     }
 
     @Test
-    fun `a preview stays nowhere and is brisk, and a new place gets a calm time of its own`() {
-        val route = listOf(Waypoint(GimbalAngles(0f, 0f), 30, 30), Waypoint(GimbalAngles(52f, 0f), 30, 30), Waypoint(GimbalAngles(0f, 0f), 30, 30))
-        assertEquals(4f, movementThrough(route, isPreview = true).seconds, 0.01f)
-        assertEquals(4, usualSeconds(GimbalAngles(0f, 0f), GimbalAngles(40f, 5f)))
-        assertEquals(2, usualSeconds(GimbalAngles(0f, 0f), GimbalAngles(3f, 0f)))
+    fun `a preview stays nowhere, and the times of the places do not matter to it`() {
+        val route = listOf(Waypoint(GimbalAngles(0f, 0f), 30, 30), Waypoint(GimbalAngles(57f, 0f), 30, 30), Waypoint(GimbalAngles(0f, 0f), 30, 30))
+        assertEquals(3f, movementThrough(route, isPreview = true).seconds, 0.01f)
+        val close = route.mapIndexed { index, place -> place.copy(angles = GimbalAngles(index * 3f, 0f)) }
+        assertEquals(1f, movementThrough(close, isPreview = true).seconds, 0.01f)
     }
 }

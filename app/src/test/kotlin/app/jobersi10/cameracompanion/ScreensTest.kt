@@ -11,6 +11,9 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import app.jobersi10.cameracompanion.core.Shortcut
+import app.jobersi10.cameracompanion.core.ShortcutStep
+import app.jobersi10.cameracompanion.core.StepAction
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -973,9 +976,13 @@ class ScreensTest {
         add.performScrollTo().performClick()
         gimbal.report.value = GimbalReport(GimbalAngles(40f, 5f))
         add.performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Move time").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.onNodeWithContentDescription("Move from position 1").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
         gimbal.report.value = GimbalReport(GimbalAngles(-20f, 14f))
         waitFor("Start, 2 s")
+        compose.onNodeWithContentDescription("Position 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Hold time").assertExists()
+        compose.onNodeWithContentDescription("Move to position 2").performScrollTo()
+        save("gimbal-path-times")
         compose.onNodeWithText("Start, 2 s").performScrollTo()
         save("gimbal-path")
         compose.onNodeWithText("Start, 2 s").performClick()
@@ -1242,6 +1249,52 @@ class ScreensTest {
     }
 
     @Test
+    fun `holding a button beside the stick shows its options, and another one can stand there`() {
+        connect()
+        val repository = show()
+        gimbal.state.value = GimbalState.Ready
+        openGimbal()
+        compose.onNodeWithText("Use phone").performTouchInput { longClick() }
+        waitFor("Movement ratio")
+        save("gimbal-tile")
+        compose.onNodeWithText("Record move").performClick()
+        until("is replaced") { compose.onAllNodesWithText("Use phone").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Record move").assertExists()
+        openPage("Setup")
+        compose.onNodeWithText("Buttons beside the stick").performScrollTo()
+        finish { repository.preferences.setGimbalTiles("") }
+    }
+
+    @Test
+    fun `a shortcut has a step that keeps the subject at a spot, and asks before it is deleted`() {
+        client.boxes = emptyList()
+        connect()
+        val repository = show()
+        gimbal.state.value = GimbalState.Ready
+        gimbal.report.value = GimbalReport(GimbalAngles(0f, 0f), batteryPercent = 76)
+        waitForPicture()
+        finish { repository.preferences.changeShortcuts { listOf(Shortcut("1", "Spot", listOf(ShortcutStep(StepAction.Place(app.jobersi10.cameracompanion.core.Framing(0.3f, 0.5f)))))) } }
+        compose.onNodeWithContentDescription("Shortcuts").performClick()
+        compose.onNodeWithText("Spot").performScrollTo().performClick()
+        compose.onNodeWithText("Keep the subject at a spot").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Position of the subject", substring = true).performScrollTo()
+        save("shortcut-place")
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        compose.onNodeWithText("Really delete?").performScrollTo()
+        save("shortcut-delete")
+    }
+
+    @Test
+    fun `troubleshooting says what to try`() {
+        show()
+        openSettings("About and help")
+        compose.onNodeWithText("Troubleshooting").performScrollTo().performClick()
+        compose.onNodeWithText("The gimbal loses the subject").performScrollTo().performClick()
+        waitFor("Choose Responsive")
+        save("troubleshooting")
+    }
+
+    @Test
     fun `gimbal says when it does not move`() {
         connect()
         show()
@@ -1489,7 +1542,7 @@ class ScreensTest {
         compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
         save("gimbal")
         assertTrue(gimbal.moves.none { it.first < 0f })
-        compose.onNodeWithText("Stop following").performScrollTo().performClick()
+        compose.onNodeWithText("Stop").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0f to 0f, gimbal.moves.last())
     }
@@ -2066,10 +2119,8 @@ class ScreensTest {
         save("settings")
         openSettings("Background activity")
         save("settings-background")
-        compose.onNodeWithText("Background import").assertExists()
         compose.onNodeWithText("Off").performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Off") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Background import").assertDoesNotExist()
         openSettings("Import and gallery")
         save("settings-import")
         compose.onNodeWithText("HIF and JPEG").performScrollTo().performClick()

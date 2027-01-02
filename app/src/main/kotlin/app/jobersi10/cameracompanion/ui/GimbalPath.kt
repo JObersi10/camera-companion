@@ -40,6 +40,7 @@ import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.GimbalAngles
 import app.jobersi10.cameracompanion.core.Waypoint
 import app.jobersi10.cameracompanion.core.durationOf
+import app.jobersi10.cameracompanion.core.realSeconds
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -56,7 +57,7 @@ fun GimbalPath(viewModel: CameraViewModel, expansion: () -> Float = { 0f }) = Co
     PathMap(points, index, report.angles, 140.dp + 120.dp * growth(expansion)) { chosen = it }
     Stations(
         points.size, index.takeIf { points.isNotEmpty() }, points.indexOfFirst { point -> report.angles?.let { abs(it.pan - point.angles.pan) < 2 && abs(it.tilt - point.angles.tilt) < 2 } == true }.takeIf { it >= 0 },
-        way = { points[it].moveSeconds.toFloat() }, nameOf = { stringResource(R.string.gimbal_path_place, it + 1) }, onChoose = { chosen = it },
+        way = { realSeconds(points[it - 1].angles, points[it]).toFloat() }, nameOf = { stringResource(R.string.gimbal_path_place, it + 1) }, onChoose = { chosen = it },
         addName = stringResource(R.string.gimbal_path_add), isAddable = !isOnRoute,
     ) { viewModel.addWaypoint()?.let { chosen = it } }
     val point = points.getOrNull(index)
@@ -71,9 +72,15 @@ fun GimbalPath(viewModel: CameraViewModel, expansion: () -> Float = { 0f }) = Co
                 QuietButton({ viewModel.goTo(point) }, enabled = !isOnRoute) { Text(stringResource(R.string.focus_go)) }
                 IconButton({ viewModel.removeWaypoint(index) }, enabled = !isOnRoute) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.gimbal_path_delete, index + 1), Modifier.size(20.dp)) }
             }
-            // Nothing turns towards the first place as part of the way.
-            if (index > 0) TimeStepper(stringResource(R.string.gimbal_path_move), point.moveSeconds.toFloat(), 1f..60f, 1f) { value -> viewModel.changeWaypoint(index) { it.copy(moveSeconds = value.roundToInt()) } }
             TimeStepper(stringResource(R.string.gimbal_path_stay), point.staySeconds.toFloat(), 0f..30f, 1f) { value -> viewModel.changeWaypoint(index) { it.copy(staySeconds = value.roundToInt()) } }
+            // The way on from here. At the last place there is only the way that led to it.
+            val until = if (index < points.lastIndex) index + 1 else index
+            if (until > 0) {
+                val from = points[until - 1].angles
+                val title = if (until == index) stringResource(R.string.gimbal_path_move_from, index) else stringResource(R.string.gimbal_path_move_to, until + 1)
+                val least = realSeconds(from, points[until].copy(moveSeconds = 1)).toFloat()
+                TimeStepper(title, realSeconds(from, points[until]).toFloat(), least..60f, 1f) { value -> viewModel.changeWaypoint(until) { it.copy(moveSeconds = value.roundToInt()) } }
+            }
             QuietButton({ viewModel.setWaypointHere(index) }, enabled = !isOnRoute) { Text(stringResource(R.string.gimbal_path_here)) }
         }
     }

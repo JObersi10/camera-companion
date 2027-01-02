@@ -83,9 +83,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    val isBackgroundImportOn = repository.preferences.isBackgroundImportOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    fun setBackgroundImport(isOn: Boolean) {
-        viewModelScope.launch { repository.preferences.setBackgroundImport(isOn) }
+    val isAutoImportOn = repository.preferences.isAutoImportOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setAutoImport(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setAutoImport(isOn) }
     }
 
     val wantsLocation = repository.preferences.locationCameras.map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, false)

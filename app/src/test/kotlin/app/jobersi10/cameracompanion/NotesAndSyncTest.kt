@@ -79,6 +79,8 @@ class NotesAndSyncTest {
     @Test
     fun `warnings name what ends the shoot soonest, and only what matters in this mode`() {
         assertEquals(emptyList<Warning>(), warningsOf(CameraStatus(batteryPercent = 80, photosLeft = 500, videoSecondsLeft = 20), isMovie = false, 70, 90, false))
+        // As it was with a camera set to photos, which counts none while it records.
+        assertEquals(emptyList<Warning>(), warningsOf(CameraStatus(batteryPercent = 80, photosLeft = 0, videoSecondsLeft = 0, isRecording = true), isMovie = false, null, 90, false))
         assertEquals(listOf(Warning.CardFull), warningsOf(CameraStatus(batteryPercent = 80, photosLeft = 500, videoSecondsLeft = 20), isMovie = true, null, null, false))
         assertEquals(
             listOf(Warning.CameraTooHot, Warning.GimbalBatteryEmpty, Warning.CameraBatteryLow),

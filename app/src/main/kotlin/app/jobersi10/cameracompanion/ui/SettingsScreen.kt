@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,14 +23,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -47,6 +50,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -65,8 +70,6 @@ import app.jobersi10.cameracompanion.ImportChoice
 import app.jobersi10.cameracompanion.ImportSize
 import app.jobersi10.cameracompanion.LeaveMode
 import app.jobersi10.cameracompanion.R
-import java.text.DateFormat
-import java.util.Date
 import app.jobersi10.cameracompanion.SOURCE_URL
 import app.jobersi10.cameracompanion.ShutterMode
 import app.jobersi10.cameracompanion.Theme
@@ -78,16 +81,18 @@ import app.jobersi10.cameracompanion.saveOriginalTo
 import app.jobersi10.cameracompanion.shareableUri
 import app.jobersi10.cameracompanion.writeLogFile
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.launch
 
 /** What belongs together in the settings. Each has a page of its own. */
-private enum class SettingsPage(val icon: Int, val title: Int, val body: Int) {
-    Import(R.drawable.ic_import, R.string.settings_page_import, R.string.settings_page_import_body),
-    Shooting(R.drawable.ic_aperture, R.string.settings_page_shooting, R.string.settings_page_shooting_body),
-    Controls(R.drawable.ic_shortcut, R.string.settings_page_controls, R.string.settings_page_controls_body),
-    Background(R.drawable.ic_bell, R.string.settings_background, R.string.settings_page_background_body),
-    Looks(R.drawable.ic_tune, R.string.settings_page_looks, R.string.settings_page_looks_body),
-    About(R.drawable.ic_heart, R.string.settings_about, R.string.settings_page_about_body),
+private enum class SettingsPage(val icon: Int, val color: Color, val title: Int, val body: Int) {
+    Import(R.drawable.ic_import, Color(0xff2f7de1), R.string.settings_page_import, R.string.settings_page_import_body),
+    Shooting(R.drawable.ic_aperture, Color(0xffe5682b), R.string.settings_page_shooting, R.string.settings_page_shooting_body),
+    Controls(R.drawable.ic_shortcut, Color(0xff8a5be0), R.string.settings_page_controls, R.string.settings_page_controls_body),
+    Background(R.drawable.ic_bell, Color(0xff1f9d6b), R.string.settings_background, R.string.settings_page_background_body),
+    Looks(R.drawable.ic_tune, Color(0xffd6457f), R.string.settings_page_looks, R.string.settings_page_looks_body),
+    About(R.drawable.ic_heart, Color(0xffd9473f), R.string.settings_about, R.string.settings_page_about_body),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +105,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
     var areGuidesOpen by rememberSaveable { mutableStateOf(false) }
     if (isAutomationOpen) return AutomationScreen(camera.preferences) { isAutomationOpen = false }
     if (areGuidesOpen) return GuidesScreen { areGuidesOpen = false }
+    var isTroubleOpen by rememberSaveable { mutableStateOf(false) }
+    if (isTroubleOpen) return TroubleScreen { isTroubleOpen = false }
     if (areKeysOpen) return KeysScreen(camera) { areKeysOpen = false }
     val opened = page
     BackHandler(opened != null) { page = null }
@@ -118,14 +125,14 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                     SettingsPage.Shooting -> ShootingSettings(viewModel, camera)
                     SettingsPage.Controls -> {
                         Card {
-                            LinkRow(R.string.keys_open, R.string.keys_open_body) { areKeysOpen = true }
-                            LinkRow(R.string.automation, R.string.automation_body) { isAutomationOpen = true }
+                            LinkRow(R.drawable.ic_accessories, R.string.keys_open, R.string.keys_open_body) { areKeysOpen = true }
+                            LinkRow(R.drawable.ic_repeat, R.string.automation, R.string.automation_body) { isAutomationOpen = true }
                         }
                         VolumeKeySettings(camera)
                     }
                     SettingsPage.Background -> Card { BackgroundSettings(viewModel) }
                     SettingsPage.Looks -> LooksSettings(viewModel, camera)
-                    SettingsPage.About -> AboutSettings(viewModel, connection) { areGuidesOpen = true }
+                    SettingsPage.About -> AboutSettings(viewModel, connection, { isTroubleOpen = true }) { areGuidesOpen = true }
                 }
             }
         }
@@ -137,9 +144,9 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
 private fun Overview(setup: SetupViewModel, onOpenSetup: () -> Unit, onOpen: (SettingsPage) -> Unit) {
     val cameras by setup.cameras.collectAsStateWithLifecycle()
     Card {
-        if (cameras.size < 2) PageRow(R.drawable.ic_camera, setupTitle(null), stringResource(R.string.setup_summary), onOpenSetup)
+        if (cameras.size < 2) PageRow(R.drawable.ic_camera, CAMERA_COLOR, setupTitle(null), stringResource(R.string.setup_summary), onOpenSetup)
         else cameras.forEach { device ->
-            PageRow(R.drawable.ic_camera, setupTitle(device), stringResource(R.string.setup_summary)) {
+            PageRow(R.drawable.ic_camera, CAMERA_COLOR, setupTitle(device), stringResource(R.string.setup_summary)) {
                 setup.choose(device)
                 onOpenSetup()
             }
@@ -147,88 +154,92 @@ private fun Overview(setup: SetupViewModel, onOpenSetup: () -> Unit, onOpen: (Se
     }
     // What is changed often comes first, and what is only read at the end.
     for (group in listOf(SettingsPage.entries.take(4), SettingsPage.entries.drop(4))) Card {
-        group.forEach { page -> PageRow(page.icon, stringResource(page.title), stringResource(page.body)) { onOpen(page) } }
+        group.forEach { page -> PageRow(page.icon, page.color, stringResource(page.title), stringResource(page.body)) { onOpen(page) } }
     }
 }
 
 @Composable
-private fun PageRow(icon: Int, title: String, body: String, onClick: () -> Unit) = Row(
+private fun PageRow(icon: Int, color: Color, title: String, body: String, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
-        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-    }
+    Box(Modifier.size(44.dp).background(color, RoundedCornerShape(14.dp)), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(24.dp), tint = Color.White) }
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+/** One colour for each page, so that it is found without reading. */
+private val CAMERA_COLOR = Color(0xff4a5568)
 
 @Composable
 private fun ImportSettings(viewModel: LibraryViewModel) {
     val choice by viewModel.importChoice.collectAsStateWithLifecycle()
     val importSize by viewModel.importSize.collectAsStateWithLifecycle()
-    Group(R.string.settings_gallery) {
+    Section(R.string.settings_gallery) {
         val gallery by viewModel.galleryMode.collectAsStateWithLifecycle()
         Choices(GalleryMode.entries, gallery ?: GalleryMode.Nothing, viewModel::setGalleryMode) {
             when (it) {
-                GalleryMode.Nothing -> R.string.gallery_nothing to R.string.gallery_nothing_body
-                GalleryMode.Jpeg -> R.string.gallery_jpeg to R.string.gallery_jpeg_body
-                GalleryMode.Originals -> R.string.gallery_originals to R.string.gallery_originals_body
+                GalleryMode.Nothing -> Option(R.string.gallery_nothing, R.string.gallery_nothing_body, R.drawable.ic_buttons_hide)
+                GalleryMode.Jpeg -> Option(R.string.gallery_jpeg, R.string.gallery_jpeg_body, R.drawable.ic_library)
+                GalleryMode.Originals -> Option(R.string.gallery_originals, R.string.gallery_originals_body, R.drawable.ic_camera)
             }
         }
     }
-    Group(R.string.settings_import) {
+    Section(R.string.settings_import) {
         Choices(ImportChoice.entries, choice, viewModel::setImportChoice) {
             when (it) {
-                ImportChoice.All -> R.string.import_all to R.string.import_all_body
-                ImportChoice.Photos -> R.string.import_photos to R.string.import_photos_body
-                ImportChoice.Raw -> R.string.import_raw to R.string.import_raw_body
+                ImportChoice.All -> Option(R.string.import_all, R.string.import_all_body, R.drawable.ic_card)
+                ImportChoice.Photos -> Option(R.string.import_photos, R.string.import_photos_body, R.drawable.ic_library)
+                ImportChoice.Raw -> Option(R.string.import_raw, R.string.import_raw_body, R.drawable.ic_aperture)
             }
         }
     }
-    Group(R.string.settings_size) {
+    Section(R.string.settings_size) {
         Choices(ImportSize.entries, importSize, viewModel::setImportSize) {
             when (it) {
-                ImportSize.Full -> R.string.size_full to R.string.size_full_body
-                ImportSize.Preview -> R.string.size_preview to R.string.size_preview_body
+                ImportSize.Full -> Option(R.string.size_full, R.string.size_full_body, R.drawable.ic_full_screen)
+                ImportSize.Preview -> Option(R.string.size_preview, R.string.size_preview_body, R.drawable.ic_single)
             }
         }
     }
-    Group(R.string.settings_import_page) {
+    Section(R.string.settings_import_page) {
         val areGrouped by viewModel.areBurstsGrouped.collectAsStateWithLifecycle()
-        SwitchRow(R.string.group_bursts, R.string.group_bursts_body, areGrouped, viewModel::setBurstsGrouped)
+        SwitchRow(R.string.group_bursts, R.string.group_bursts_body, areGrouped, R.drawable.ic_burst, viewModel::setBurstsGrouped)
         val areMomentsGrouped by viewModel.areMomentsGrouped.collectAsStateWithLifecycle()
         val verifies by viewModel.verifiesImports.collectAsStateWithLifecycle()
-        SwitchRow(R.string.verify_imports, R.string.verify_imports_body, verifies, viewModel::setVerifiesImports)
-        SwitchRow(R.string.group_moments, R.string.group_moments_body, areMomentsGrouped, viewModel::setMomentsGrouped)
+        val imports by viewModel.isAutoImportOn.collectAsStateWithLifecycle()
+        SwitchRow(R.string.auto_import, R.string.auto_import_body, imports, R.drawable.ic_import, viewModel::setAutoImport)
+        SwitchRow(R.string.verify_imports, R.string.verify_imports_body, verifies, R.drawable.ic_save, viewModel::setVerifiesImports)
+        SwitchRow(R.string.group_moments, R.string.group_moments_body, areMomentsGrouped, R.drawable.ic_scene, viewModel::setMomentsGrouped)
     }
 }
 
 @Composable
 private fun ShootingSettings(viewModel: LibraryViewModel, camera: CameraViewModel) {
     val shutterMode by viewModel.shutterMode.collectAsStateWithLifecycle()
-    Group(R.string.settings_shutter) {
+    Section(R.string.settings_shutter) {
         Choices(ShutterMode.entries, shutterMode, viewModel::setShutterMode) {
             when (it) {
-                ShutterMode.Click -> R.string.shutter_click to R.string.shutter_click_body
-                ShutterMode.Focus -> R.string.shutter_focus to R.string.shutter_focus_body
-                ShutterMode.Burst -> R.string.shutter_burst to R.string.shutter_burst_body
+                ShutterMode.Click -> Option(R.string.shutter_click, R.string.shutter_click_body, R.drawable.ic_tap)
+                ShutterMode.Focus -> Option(R.string.shutter_focus, R.string.shutter_focus_body, R.drawable.ic_focus)
+                ShutterMode.Burst -> Option(R.string.shutter_burst, R.string.shutter_burst_body, R.drawable.ic_burst)
             }
         }
     }
-    Group(R.string.settings_following) {
+    Section(R.string.settings_following) {
         val isLocked by camera.isSubjectLocked.collectAsStateWithLifecycle()
-        SwitchRow(R.string.subject_lock, R.string.subject_lock_body, isLocked, camera::setSubjectLocked)
+        SwitchRow(R.string.subject_lock, R.string.subject_lock_body, isLocked, R.drawable.ic_lock, camera::setSubjectLocked)
     }
-    Group(R.string.settings_leave) {
+    Section(R.string.settings_leave) {
         val leave by camera.leaveMode.collectAsStateWithLifecycle()
         Choices(LeaveMode.entries, leave, camera::setLeaveMode) {
             when (it) {
-                LeaveMode.Stop -> R.string.leave_stop to R.string.leave_stop_body
-                LeaveMode.Window -> R.string.leave_window to R.string.leave_window_body
-                LeaveMode.KeepGoing -> R.string.leave_go_on to R.string.leave_go_on_body
+                LeaveMode.Stop -> Option(R.string.leave_stop, R.string.leave_stop_body, R.drawable.ic_stop)
+                LeaveMode.Window -> Option(R.string.leave_window, R.string.leave_window_body, R.drawable.ic_monitor)
+                LeaveMode.KeepGoing -> Option(R.string.leave_go_on, R.string.leave_go_on_body, R.drawable.ic_person)
             }
         }
     }
@@ -236,13 +247,13 @@ private fun ShootingSettings(viewModel: LibraryViewModel, camera: CameraViewMode
 
 @Composable
 private fun VolumeKeySettings(camera: CameraViewModel) {
-    Group(R.string.settings_volume_keys) {
+    Section(R.string.settings_volume_keys) {
         val keys by camera.volumeKeys.collectAsStateWithLifecycle()
         Choices(VolumeKeys.entries, keys, camera::setVolumeKeys) {
             when (it) {
-                VolumeKeys.Shutter -> R.string.volume_shutter to R.string.volume_shutter_body
-                VolumeKeys.Follow -> R.string.volume_follow to R.string.volume_follow_body
-                VolumeKeys.Volume -> R.string.volume_volume to R.string.volume_volume_body
+                VolumeKeys.Shutter -> Option(R.string.volume_shutter, R.string.volume_shutter_body, R.drawable.ic_camera)
+                VolumeKeys.Follow -> Option(R.string.volume_follow, R.string.volume_follow_body, R.drawable.ic_person)
+                VolumeKeys.Volume -> Option(R.string.volume_volume, R.string.volume_volume_body, R.drawable.ic_bell)
             }
         }
     }
@@ -251,7 +262,7 @@ private fun VolumeKeySettings(camera: CameraViewModel) {
 @Composable
 private fun LooksSettings(viewModel: LibraryViewModel, camera: CameraViewModel) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
-    Group(R.string.settings_theme) {
+    Section(R.string.settings_theme) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
             Theme.entries.forEachIndexed { index, option ->
                 SegmentedButton(
@@ -269,15 +280,15 @@ private fun LooksSettings(viewModel: LibraryViewModel, camera: CameraViewModel) 
             }
         }
     }
-    Group(R.string.settings_feedback) {
+    Section(R.string.settings_feedback) {
         val (sound, vibration) = camera.feedbackOptions.collectAsStateWithLifecycle().value
-        SwitchRow(R.string.feedback_sound, R.string.feedback_sound_body, sound, camera::setSound)
-        SwitchRow(R.string.feedback_vibration, R.string.feedback_vibration_body, vibration, camera::setVibration)
+        SwitchRow(R.string.feedback_sound, R.string.feedback_sound_body, sound, R.drawable.ic_bell, camera::setSound)
+        SwitchRow(R.string.feedback_vibration, R.string.feedback_vibration_body, vibration, R.drawable.ic_phone_steer, camera::setVibration)
     }
 }
 
 @Composable
-private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionState, onGuides: () -> Unit) {
+private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionState, onTrouble: () -> Unit, onGuides: () -> Unit) {
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val version = remember { installedVersion(context) }
@@ -287,19 +298,20 @@ private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionSta
         Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
         val wantsBetas by viewModel.wantsBetas.collectAsStateWithLifecycle()
         val found = update.news
-        if (found == null) LinkRow(R.string.update_look, update.text) { viewModel.lookForUpdate() }
+        if (found == null) LinkRow(R.drawable.ic_redo, R.string.update_look, update.text) { viewModel.lookForUpdate() }
         else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(found.first, style = MaterialTheme.typography.bodyLarge)
             if (update.hasOtherKey) Text(stringResource(R.string.update_other_key), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button({ links.openUri(found.second) }) { Text(stringResource(R.string.update_open)) }
         }
-        SwitchRow(R.string.update_beta, R.string.update_beta_body, wantsBetas, viewModel::setWantsBetas)
-        SwitchRow(R.string.update_automatic, R.string.update_automatic_body, isAutomatic, viewModel::setLooksForUpdates)
+        SwitchRow(R.string.update_beta, R.string.update_beta_body, wantsBetas, R.drawable.ic_bulb, viewModel::setWantsBetas)
+        SwitchRow(R.string.update_automatic, R.string.update_automatic_body, isAutomatic, R.drawable.ic_interval, viewModel::setLooksForUpdates)
     }
     Card {
-        LinkRow(R.string.report_problem, R.string.report_problem_body) { links.openUri("$SOURCE_URL/issues/new/choose") }
+        LinkRow(R.drawable.ic_inspect, R.string.trouble, R.string.trouble_body, onTrouble)
+        LinkRow(R.drawable.ic_share, R.string.report_problem, R.string.report_problem_body) { links.openUri("$SOURCE_URL/issues/new/choose") }
         LogRow(connection)
-        LinkRow(R.string.guides, R.string.guides_body, onGuides)
+        LinkRow(R.drawable.ic_library, R.string.guides, R.string.guides_body, onGuides)
     }
     Card {
         listOf(R.string.about_body, R.string.about_libraries).forEach {
@@ -330,16 +342,14 @@ private val UpdateState.text
 private fun BackgroundSettings(viewModel: LibraryViewModel) {
     val context = LocalContext.current
     val mode by viewModel.backgroundMode.collectAsStateWithLifecycle()
-    val imports by viewModel.isBackgroundImportOn.collectAsStateWithLifecycle()
     val wantsLocation by viewModel.wantsLocation.collectAsStateWithLifecycle()
     Choices(listOf(BackgroundMode.Dynamic, BackgroundMode.Always, BackgroundMode.Never), mode, viewModel::setBackgroundMode) {
         when (it) {
-            BackgroundMode.Always -> R.string.background_always to R.string.background_always_body
-            BackgroundMode.Dynamic -> R.string.background_dynamic to R.string.background_dynamic_body
-            BackgroundMode.Never -> R.string.background_never to R.string.background_never_body
+            BackgroundMode.Always -> Option(R.string.background_always, R.string.background_always_body, R.drawable.ic_battery)
+            BackgroundMode.Dynamic -> Option(R.string.background_dynamic, R.string.background_dynamic_body, R.drawable.ic_clock)
+            BackgroundMode.Never -> Option(R.string.background_never, R.string.background_never_body, R.drawable.ic_reject)
         }
     }
-    if (mode == BackgroundMode.Dynamic) SwitchRow(R.string.background_import, R.string.background_import_body, imports, viewModel::setBackgroundImport)
     var isAllowed by remember { mutableStateOf(BackgroundCameras.canLocateInBackground(context)) }
     LifecycleResumeEffect(Unit) {
         isAllowed = BackgroundCameras.canLocateInBackground(context)
@@ -349,39 +359,45 @@ private fun BackgroundSettings(viewModel: LibraryViewModel) {
     // Before Android 12, looking for Bluetooth devices counts as location too.
     val needsIt = wantsLocation || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     if (mode != BackgroundMode.Never && needsIt && !isAllowed) {
-        LinkRow(R.string.background_location, R.string.background_location_body) { request.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+        LinkRow(R.drawable.ic_location, R.string.background_location, R.string.background_location_body) { request.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
     }
 }
 
-/** Options of which one is always chosen, each with a title and an explanation. */
+private class Option(val title: Int, val body: Int, val icon: Int)
+
+/** Options of which one is always chosen. Only the chosen one explains itself, so that a page does not become a wall of text. */
 @Composable
-private fun <T> Choices(options: List<T>, chosen: T, onChoose: (T) -> Unit, texts: (T) -> Pair<Int, Int>) =
-    Column(Modifier.selectableGroup()) {
+private fun <T> Choices(options: List<T>, chosen: T, onChoose: (T) -> Unit, looks: (T) -> Option) =
+    Column(Modifier.selectableGroup().padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp)) {
+        val colors = MaterialTheme.colorScheme
         options.forEach { option ->
-            val (title, body) = texts(option)
+            val look = looks(option)
+            val isChosen = option == chosen
             Row(
-                Modifier.fillMaxWidth().selectable(option == chosen, role = Role.RadioButton) { onChoose(option) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (isChosen) colors.secondaryContainer else Color.Transparent)
+                    .selectable(isChosen, role = Role.RadioButton) { onChoose(option) }.animateContentSize().padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(option == chosen, onClick = null)
-                Column(Modifier.padding(start = 16.dp)) {
-                    Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(body),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                RowIcon(look.icon, isChosen)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(look.title), style = MaterialTheme.typography.titleMedium, color = if (isChosen) colors.onSecondaryContainer else colors.onSurface)
+                    if (isChosen) Text(stringResource(look.body), style = MaterialTheme.typography.bodyMedium, color = colors.onSecondaryContainer)
                 }
+                if (isChosen) Icon(Icons.Default.Check, null, Modifier.padding(horizontal = 8.dp), tint = colors.primary)
             }
         }
     }
 
 @Composable
-private fun LinkRow(title: Int, body: Int, onClick: () -> Unit) = Column(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+private fun LinkRow(icon: Int, title: Int, body: Int, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-    Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    RowIcon(icon, false)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -402,8 +418,13 @@ private fun LogRow(connection: ConnectionState) {
         }
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(stringResource(R.string.log_title), style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(R.string.log_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RowIcon(R.drawable.ic_takes, false)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.log_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.log_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuietButton({ saver.launch("camera-companion-log.txt") }) { Text(stringResource(R.string.save)) }
             QuietButton({
@@ -419,7 +440,7 @@ private fun LogRow(connection: ConnectionState) {
 
 /** Things that belong together, on one rounded card. */
 @Composable
-private fun Group(title: Int, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: Int, content: @Composable ColumnScope.() -> Unit) {
     SectionHeading(title)
     Card(0.dp, content)
 }

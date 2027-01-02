@@ -298,7 +298,7 @@ private fun Progress(state: ConnectionState, onCancel: () -> Unit) = BoxWithCons
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
-        QuietButton(onCancel) { Text(stringResource(R.string.cancel)) }
+        Button(onCancel) { Text(stringResource(R.string.cancel)) }
     }
     // Beside each other there is no room for the page as it will be.
     if (maxHeight < maxWidth * 1.4f) CenteredMessage {

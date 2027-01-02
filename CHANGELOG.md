@@ -18,7 +18,12 @@ imported.
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
 - Movements of the gimbal can be recorded. Their places and pauses appear on a line, where all of it can be changed, turned around, saved and loaded. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
-- Shortcuts can be started from the gimbal page
+- Shortcuts can be started from the gimbal page. New steps: keep the subject at a spot, how eagerly it is followed, push mode, and sleep. Focus points are marked right there, in the live picture
+- The buttons beside the stick have options when they are held, and others can stand there
+- *Troubleshooting* says what to try when something does not work
+- Every position of a movement shows how long the gimbal stays and how long it takes to the next one. A preview goes through all of them as fast as it can
+- Whoever walks out of the picture is chased faster through a wide lens, and the gimbal waits where they went
+- One switch imports new photos by itself, while connected and in the background
 - The gimbal page lies below the live picture, which stays in use, and moves with your finger: pulled up it fills the screen, and pulled down it is gone. *Control*, *Follow*, *Movements* and *Setup* lie side by side
 - The stick for the gimbal has a speed of its own for panning, tilting and rotating, and smoothing, with which it starts softly and comes to rest slowly. The recording button is beside it
 - The right stick of a game controller rotates the picture

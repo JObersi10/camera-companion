@@ -196,7 +196,9 @@ class SubjectTrackerTest {
         repeat(12) { assertTrue(follow(frames = 1).pan > 0.3f) }
         // Then back again, slowly, and at last it rests.
         assertTrue(follow(frames = 16).pan in -0.21f..-0.1f)
-        assertEquals(GimbalSpeed.Stop, follow(frames = 75))
+        follow(frames = 75)
+        // To where they went, and there it waits.
+        assertEquals(GimbalSpeed.Stop, follow(frames = 95))
         tracker.choose(0.8f, 0.5f)
         // Chosen again, it is followed as before.
         assertTrue(follow(box(0.8f), frames = 3).pan > 0.1f)
@@ -427,6 +429,29 @@ class SubjectTrackerTest {
         val gone = rises(0.44f, isMissed = { it > 2.7f }) { if (it < 2f) 0.45f else 0.85f }
         assertTrue("goes after them: ${gone.minOf { it.second }}", gone.minOf { it.second } in -0.9f..-0.3f)
         assertTrue("and back: ${gone.last()}", gone.last().second > -0.25f)
+    }
+
+    /** Somebody at [placeOf] the second in a room, through a wide lens that turns 0.65 pictures a second. Returns where they are in the picture each time. */
+    private fun throughWideLens(place: Float, placeOf: (Float) -> Float): List<Float> {
+        val tracker = SubjectTracker().apply { vigour = 0.5f; maxSpeed = 0.5f; framing = Framing(place, 0.5f); onLens(13f) }
+        val seen = ArrayDeque(List(21) { place })
+        var aim = 0f
+        return (0 until 16 * 30).map { frame ->
+            val now = placeOf(frame / 30f) - aim
+            seen.addLast(now)
+            val x = seen.removeFirst()
+            aim += tracker.follow(FocusBox(BoxKind.Tracking, true, x, 0.5f, 0.25f, 0.4f).takeIf { x in 0.02f..0.98f }, 1_000L + frame * 33).pan * 0.65f / 30
+            now
+        }
+    }
+
+    @Test
+    fun `whoever walks out quickly is caught up with, also from a place close to that side`() {
+        for (place in listOf(0.5f, 2f / 3)) {
+            // Out of the picture within a second, and then they stand still.
+            val places = throughWideLens(place) { place + ((it - 2) * 0.9f).coerceIn(0f, 1f) }
+            assertTrue("$place: ${places.filterIndexed { i, _ -> i % 15 == 0 }}", places.takeLast(60).all { it in place - 0.12f..place + 0.12f })
+        }
     }
 
     /** Somebody at [placeOf] the second in a room, and a gimbal that turns 2.5 pictures a second. Returns where they are in the picture, and how the gimbal turned. */

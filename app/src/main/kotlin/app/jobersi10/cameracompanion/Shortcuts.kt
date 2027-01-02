@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion
 
 import app.jobersi10.cameracompanion.core.CameraClient
 import app.jobersi10.cameracompanion.core.CaptureResult
+import app.jobersi10.cameracompanion.core.Framing
 import app.jobersi10.cameracompanion.core.Gimbal
 import app.jobersi10.cameracompanion.core.GimbalAngles
 import app.jobersi10.cameracompanion.core.GimbalState
@@ -37,6 +38,13 @@ interface StepHost {
     fun mark(kind: MarkerKind): Boolean
     fun beep() = Unit
     fun follow(isOn: Boolean) = Unit
+
+    /** Returns once whoever is followed is there, or after some seconds. */
+    suspend fun place(framing: Framing, isFree: Boolean): StepProblem? = StepProblem.NeedsScreen
+    fun respond(level: Int): StepProblem? = StepProblem.NeedsScreen
+
+    /** Null if there is no open app that shows it. */
+    fun push(isOn: Boolean): Unit? = null
     suspend fun pull(point: Int, seconds: Float): StepProblem? = StepProblem.NoFocusPoint
 
     /** Returns once it happened. */
@@ -51,7 +59,7 @@ class ShortcutSteps(private val client: CameraClient, private val gimbal: Gimbal
     fun obstacle(shortcut: Shortcut, focusPoints: Int): Pair<Int, StepProblem>? = shortcut.steps.withIndex().firstNotNullOfOrNull { (index, step) ->
         val action = step.action
         when {
-            action.device == StepDevice.Gimbal && action != StepAction.Follow(false) && !canTurn -> index to StepProblem.NoGimbal
+            action.device == StepDevice.Gimbal && action != StepAction.Follow(false) && !canTurn && !(gimbal.state.value == GimbalState.Ready && shortcut.steps.take(index + 1).any { it.action == StepAction.Sleep(false) }) -> index to StepProblem.NoGimbal
             action is StepAction.Focus && action.point >= focusPoints -> index to StepProblem.NoFocusPoint
             else -> null
         }
@@ -85,6 +93,15 @@ class ShortcutSteps(private val client: CameraClient, private val gimbal: Gimbal
             StepProblem.Refused.takeIf { gimbal.report.value.refusedCenter }
         }
         is StepAction.Follow -> if (action.isOn) onGimbal { host.follow(true); null } else null.also { host.follow(false) }
+        is StepAction.Place -> onGimbal { host.place(action.framing, action.isFree) }
+        is StepAction.Response -> onGimbal { host.respond(action.level) }
+        is StepAction.Push -> onGimbal { host.push(action.isOn) ?: gimbal.setPushMode(action.isOn); null }
+        is StepAction.Sleep -> if (gimbal.state.value != GimbalState.Ready) StepProblem.NoGimbal else null.also {
+            host.follow(false)
+            gimbal.setAsleep(action.isOn)
+            // It takes a moment to lift the camera, and says so only once a second.
+            withTimeoutOrNull(WAKE_MILLIS) { gimbal.report.first { it.isAsleep == action.isOn } }
+        }
         is StepAction.Focus -> host.pull(action.point, action.seconds)
         is StepAction.Zoom -> zoom(action)
     }
@@ -181,6 +198,7 @@ class ShortcutSteps(private val client: CameraClient, private val gimbal: Gimbal
         const val RECORD_MILLIS = 5_000L
         const val FOCUS_MILLIS = 800L
         const val CENTER_MILLIS = 2_500L
+        const val WAKE_MILLIS = 5_000L
     }
 }
 
@@ -210,6 +228,10 @@ private fun ShortcutStep.toJson() = JSONObject().apply {
         is StepAction.Turn -> put("do", "turn").put("pan", action.angles.pan.toDouble()).put("tilt", action.angles.tilt.toDouble()).also { seconds(action.seconds) }
         StepAction.Center -> put("do", "center")
         is StepAction.Follow -> put("do", "follow").put("on", action.isOn)
+        is StepAction.Place -> put("do", "place").put("x", action.framing.x.toDouble()).put("y", action.framing.y.toDouble()).put("free", action.isFree)
+        is StepAction.Response -> put("do", "response").put("level", action.level)
+        is StepAction.Push -> put("do", "push").put("on", action.isOn)
+        is StepAction.Sleep -> put("do", "sleep").put("on", action.isOn)
         is StepAction.Focus -> put("do", "focus").put("point", action.point).also { seconds(action.seconds) }
         is StepAction.Zoom -> put("do", "zoom").put("in", action.isIn).also { seconds(action.seconds) }
     }
@@ -270,6 +292,10 @@ private fun stepOf(json: JSONObject): ShortcutStep? {
         "turn" -> StepAction.Turn(GimbalAngles(json.getDouble("pan").toFloat(), json.getDouble("tilt").toFloat()), seconds)
         "center" -> StepAction.Center
         "follow" -> StepAction.Follow(json.getBoolean("on"))
+        "place" -> StepAction.Place(Framing(json.getDouble("x").toFloat(), json.getDouble("y").toFloat()), json.optBoolean("free"))
+        "response" -> StepAction.Response(json.getInt("level").coerceIn(0, 2))
+        "push" -> StepAction.Push(json.getBoolean("on"))
+        "sleep" -> StepAction.Sleep(json.getBoolean("on"))
         "focus" -> StepAction.Focus(json.getInt("point"), seconds)
         "zoom" -> StepAction.Zoom(json.getBoolean("in"), seconds)
         else -> null

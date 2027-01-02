@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion
 
 import android.graphics.Bitmap
 import android.view.KeyEvent
+import app.jobersi10.cameracompanion.core.Framing
 import app.jobersi10.cameracompanion.core.CameraSetting
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.SettingOption
@@ -69,7 +70,7 @@ class RemoteKeysTest {
             StepAction.Setting(SettingKind.Iso, "800"), StepAction.Photo, StepAction.Record(true), StepAction.Record(false), StepAction.Wait(2.5f), StepAction.Turn(GimbalAngles(-30.5f, 4f), 6f),
             StepAction.Center, StepAction.Follow(true), StepAction.Focus(1, 3f), StepAction.Zoom(true, 0.5f), StepAction.Nudge(SettingKind.Iso, true),
             StepAction.Ramp(SettingKind.Aperture, "f/4", 9f), StepAction.Photos(5, 1.5f), StepAction.Autofocus, StepAction.Mark(MarkerKind.Good), StepAction.Beep, StepAction.Countdown(3), StepAction.WaitFor(Cue.Somebody),
-            StepAction.TurnBy(-30f, 5f, 2f), StepAction.Move(movement, 6f, isBackwards = true), StepAction.Repeat(4, 3),
+            StepAction.TurnBy(-30f, 5f, 2f), StepAction.Move(movement, 6f, isBackwards = true), StepAction.Repeat(4, 3), StepAction.Push(true), StepAction.Sleep(false), StepAction.Response(2), StepAction.Place(Framing(0.25f, 0.5f), isFree = true),
         )
         assertEquals("a new step needs a line here", StepAction::class.java.declaredClasses.size, actions.map { it.javaClass }.toSet().size)
         val all = listOf(Shortcut("1", "Reveal \u201cone\u201d", actions.mapIndexed { index, action -> ShortcutStep(action, isTogether = index == 5, afterSeconds = if (index == 5) 1.5f else 0f) }, times = 3), Shortcut("2", "", times = Shortcut.ENDLESS))

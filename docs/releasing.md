@@ -7,8 +7,9 @@ Nothing has to be done for that. Pull requests from other people's copies of the
 
 They are signed with the key of real releases, so a development build and a release can update each other. The job `dev-release` does that.
 It never runs code of the project, and is the only one that sees the key besides the release itself. As long as there is no key, or in a
-copy of the repository, development builds keep the test key `TEST_SIGNING_KEY`. Going from one key to another means uninstalling the app
-once. The text of every release names its certificate, and the app warns if it has another one.
+copy of the repository, development builds keep the test key `TEST_SIGNING_KEY`. The old test key vouches for
+the new one (`apksigner rotate`), so test builds from before can be updated without uninstalling them. Keep `TEST_SIGNING_KEY` for that.
+The text of every release names the certificates it can update, and the app warns if it has another one.
 
 ## A real release
 

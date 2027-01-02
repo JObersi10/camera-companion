@@ -35,6 +35,13 @@ internal class DelayedAxis {
     /** From 0 to 1, how eagerly it goes after the subject. The less eager, the softer it also starts and stops. */
     var vigour = 1f
 
+    /** How far it is from the place of the subject to the edges of the picture, in both directions. Close to one, there is less time to react. */
+    var roomAhead = 0.5f
+    var roomBehind = 0.5f
+
+    /** 1 in the middle of the picture, and less for somebody whose place is closer to the edge that they move to. */
+    private fun nearness(away: Float) = ((if (away > 0) roomAhead else roomBehind) / 0.5f).coerceIn(0.4f, 1f)
+
     /** Goes after every movement at full speed, without room, patience or a soft start. */
     var isDirect = false
 
@@ -206,7 +213,7 @@ internal class DelayedAxis {
         if (lowSince >= 0f && time - lowSince < fallPatience) return towards(0f, time, SPEEDING_UP)
         if (abs(still) < room) outsideSince = -1f else if (outsideSince < 0f) outsideSince = time
         // Close to the edge there is no time to wait.
-        val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < URGENT
+        val isInRoom = outsideSince < 0f || time - outsideSince < patience && abs(still) < URGENT * nearness(still)
         if (isResting) isResting = isInRoom && abs(usual) < max(DEAD_ZONE, room * 0.6f)
         else if (abs(now) < DEAD_ZONE && abs(own) < WALKING) {
             isResting = true
@@ -219,7 +226,7 @@ internal class DelayedAxis {
         val error = if (freedom > 0f) max(0f, abs(now) - freedom * 0.4f) * sign(now) else if (isResting) 0f else max(0f, abs(now) - CENTRED) * sign(now)
         // Whoever was just found again is approached softly, in case it was somebody else.
         // Too little force at the edge, and somebody who sits down is gone before the picture shows that the gimbal follows.
-        val force = vigour + (1f - vigour) * EDGE_FORCE * ((abs(still) - FAR_OUT) / FAR_OUT_ROOM).coerceIn(0f, 1f)
+        val force = vigour + (1f - vigour) * EDGE_FORCE * ((abs(still) / nearness(still) - FAR_OUT) / FAR_OUT_ROOM).coerceIn(0f, 1f)
         val calm = hurried(limit, now) * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
         // By its force alone it would creep over the last bit.
         val finish = min(FINISH, abs(error) * 2.5f) * sign(error)
@@ -234,7 +241,7 @@ internal class DelayedAxis {
     }
 
     /** Whoever is about to leave the picture is worth more than a calm turn. Close to the camera, a single step is enough for that. */
-    private fun hurried(limit: Float, now: Float) = limit + (1f - limit) * ((abs(now) - FAR_OUT) / FAR_OUT_ROOM).coerceIn(0f, 1f) * (0.4f + 0.6f * vigour)
+    private fun hurried(limit: Float, now: Float) = limit + (1f - limit) * ((abs(now) / nearness(now) - FAR_OUT) / FAR_OUT_ROOM).coerceIn(0f, 1f) * (0.4f + 0.6f * vigour)
 
     /**
      * From 0 to 1, how sure it is that the subject goes on the way it does. Somebody who turns round or stops again and

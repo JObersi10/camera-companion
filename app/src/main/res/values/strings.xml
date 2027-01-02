@@ -157,12 +157,12 @@
     <string name="framing_place">Row %1$d, column %2$d</string>
     <string name="gimbal_manual">Move by hand</string>
     <string name="gimbal_center">Centre</string>
-    <string name="speed_title">How it follows</string>
+    <string name="speed_title">Response</string>
     <string name="speed_slow">Smooth</string>
     <string name="speed_normal">Normal</string>
     <string name="speed_fast">Responsive</string>
     <string name="auto_import">Import new photos automatically</string>
-    <string name="auto_import_body">While connected. Pauses the live view.</string>
+    <string name="auto_import_body">While connected, and in the background at most every 30 minutes. Pauses the live view.</string>
     <string name="preview_import">Import this photo</string>
     <string name="preview_import_video">Import this video</string>
     <string name="camera_video_original">The original, because the camera recorded no small version (proxy). It may stop now and then.</string>
@@ -816,8 +816,6 @@
     <string name="background_always_body">Fastest connection, highest battery use</string>
     <string name="background_never">Off</string>
     <string name="background_never_body">Stops shortly after you leave the app</string>
-    <string name="background_import">Background import</string>
-    <string name="background_import_body">Checks at most every 30 minutes</string>
     <string name="background_location">Background location</string>
     <string name="background_location_body">Requires “Allow all the time”</string>
     <string name="background_import_running">Looking for new photos</string>
@@ -894,7 +892,8 @@
     <string name="gimbal_path_empty">Tap + to add the current position, or record while you move the gimbal.</string>
     <string name="gimbal_path_add">Add the current position</string>
     <string name="gimbal_path_delete">Delete position %1$d</string>
-    <string name="gimbal_path_move">Move time</string>
+    <string name="gimbal_path_move_to">Move to position %1$d</string>
+    <string name="gimbal_path_move_from">Move from position %1$d</string>
     <string name="gimbal_path_stay">Hold time</string>
     <string name="gimbal_path_here">Update position</string>
     <string name="gimbal_path_start">Start, %1$d s</string>
@@ -1160,11 +1159,64 @@
     <string name="step_follow_stop">Stop following</string>
     <string name="step_focus">Focus on point %1$d</string>
     <string name="step_needs_gimbal">Connect a gimbal to add its movements.</string>
-    <string name="step_needs_focus">To add a focus pull, mark focus points first: choose manual focus, tap Focus, then the three dots.</string>
+    <string name="step_needs_focus">Focus steps need manual focus.</string>
     <string name="step_refused">The camera did not accept it.</string>
     <string name="step_not_offered">The camera does not offer this now.</string>
     <string name="step_no_gimbal">The gimbal is not connected, or asleep.</string>
     <string name="step_no_focus">This focus point is not marked. Points are lost when the app closes or autofocus is used.</string>
+    <string name="trouble">Troubleshooting</string>
+    <string name="trouble_body">Connection, picture, import, gimbal</string>
+    <string name="trouble_more">Still not working?</string>
+    <string name="trouble_more_body">Report it on GitHub, and attach the diagnostic log from About and help.</string>
+    <string name="trouble_camera">The camera does not connect</string>
+    <string-array name="trouble_camera_steps">
+        <item>Turn the camera on and keep it within a few metres.</item>
+        <item>Close Sony’s, GoPro’s and DJI’s own apps on every phone. A camera serves one app at a time.</item>
+        <item>On the camera, check that Bluetooth is on and that it is not in airplane mode.</item>
+        <item>Forget any saved Wi-Fi network that begins with “DIRECT-” in the phone’s Wi-Fi settings.</item>
+        <item>Turn the camera off and on, then connect again.</item>
+    </string-array>
+    <string name="trouble_camera_note">If the camera was paired with another phone before, pair it again in its Bluetooth menu.</string>
+    <string name="trouble_picture">There is no live view</string>
+    <string-array name="trouble_picture_steps">
+        <item>Wait until an import is finished. The live view pauses meanwhile.</item>
+        <item>Leave the menu and the playback on the camera.</item>
+        <item>Switch off PC Remote or USB streaming on the camera.</item>
+        <item>Disconnect and connect again.</item>
+    </string-array>
+    <string name="trouble_picture_note">Over Bluetooth alone, such as with Blackmagic, a camera sends no picture.</string>
+    <string name="trouble_import">Importing is slow or stops</string>
+    <string-array name="trouble_import_steps">
+        <item>Turn on Prefer 5 GHz on the Import page, and stay close to the camera.</item>
+        <item>Check that the phone has enough free storage.</item>
+        <item>Exclude the app from battery saving in the phone’s settings.</item>
+        <item>For many large files, connect the camera with a USB cable.</item>
+    </string-array>
+    <string name="trouble_import_note">An interrupted import continues where it stopped.</string>
+    <string name="trouble_gimbal">The gimbal does not connect or move</string>
+    <string-array name="trouble_gimbal_steps">
+        <item>Close DJI’s app on every phone.</item>
+        <item>Unlock all three axes and balance the camera.</item>
+        <item>Check that the gimbal is awake and not at its limit.</item>
+        <item>Turn the gimbal off and on, then search again under Accessories.</item>
+    </string-array>
+    <string name="trouble_gimbal_note">Tested with the RS 4 Mini. Other RS models should work.</string>
+    <string name="trouble_follow">The gimbal loses the subject</string>
+    <string-array name="trouble_follow_steps">
+        <item>Choose Responsive under Follow on the gimbal page.</item>
+        <item>Keep the subject close to the middle, so that there is room on both sides.</item>
+        <item>Step back or use a wider lens.</item>
+        <item>Make sure the face is well lit and visible.</item>
+        <item>Turn on Lock on subject in Settings, Shooting, if other people are in the picture.</item>
+    </string-array>
+    <string name="trouble_follow_note">The picture arrives almost a second late, so quick movements close to the camera are the hardest.</string>
+    <string name="trouble_gallery">Photos are missing in the phone’s gallery</string>
+    <string-array name="trouble_gallery_steps">
+        <item>Open Settings, then Import and gallery.</item>
+        <item>Choose Show as JPEG or Show original files.</item>
+        <item>HIF photos only appear as JPEG copies, because most galleries cannot display them.</item>
+    </string-array>
+    <string name="trouble_gallery_note">Photos you already imported keep the setting they were imported with.</string>
     <string name="guide_shortcuts">Shortcuts</string>
     <string-array name="guide_shortcuts_steps">
         <item>Connect a camera, and tap Shortcuts below the picture.</item>
@@ -1205,10 +1257,35 @@
     <string name="automation_refused">An action was not possible</string>
     <!-- The gimbal page -->
     <string name="gimbal_short">Gimbal</string>
+    <string name="tile_options">Options</string>
+    <string name="tile_group">Buttons beside the stick</string>
+    <string name="tile_group_body">Tap one to change it. On the Control page, hold it.</string>
+    <string name="tile_replace">Replace with</string>
+    <string name="tile_center_one">Centre one axis only</string>
+    <string name="tile_phone_strength">Movement ratio</string>
+    <string name="tile_phone_lean_body">Rotating the phone also rotates the camera</string>
+    <string name="step_place">Keep the subject at a spot</string>
+    <string name="step_place_free">Let the subject move freely</string>
+    <string name="step_place_body">Counts while somebody is followed. Add a follow step first.</string>
+    <string name="step_response">Response: %1$s</string>
+    <string name="step_push_on">Push mode on</string>
+    <string name="step_push_off">Push mode off</string>
+    <string name="step_sleep">Put the gimbal to sleep</string>
+    <string name="step_wake">Wake up the gimbal</string>
     <string name="gimbal_record_tile">Record move</string>
     <string name="gimbal_tab_control">Control</string>
     <string name="gimbal_tab_follow">Follow</string>
     <string name="gimbal_tab_setup">Setup</string>
+    <string name="follow_ready">Follow a person or object</string>
+    <string name="follow_ready_body">Starts with the nearest face. Tap the live view to choose something else.</string>
+    <string name="follow_looking">Choose a subject</string>
+    <string name="follow_running_body">Tap the live view to switch to another subject.</string>
+    <string name="follow_paused_body">The gimbal stays where it is.</string>
+    <string name="follow_hand_body">Close your hand to stop.</string>
+    <string name="follow_go_on">Resume</string>
+    <string name="step_manual_focus">Switch to manual focus</string>
+    <string name="step_focus_body">Tap the picture or turn the ring until it is sharp, then add it.</string>
+    <string name="step_focus_add">Add this focus as a step</string>
     <string name="follow_begin">Start following</string>
     <string name="follow_tap">Tap the subject in the live view.</string>
     <string name="place_fixed">Keep in place</string>
@@ -1243,7 +1320,7 @@
     <string name="movement_seconds">%1$s s</string>
     <string name="movement_saved">Movement saved</string>
     <string name="movement_nothing">The gimbal did not move, so nothing was recorded.</string>
-    <string name="movement_backwards">Backwards</string>
+    <string name="movement_backwards">Reverse</string>
     <string name="movement_open">Change %1$s</string>
     <!-- More steps of a shortcut -->
     <string name="step_group_camera">Camera</string>
@@ -1287,7 +1364,6 @@
     <string name="shortcut_round_endless">Round %1$d · %2$s</string>
     <string name="shortcut_copy">Duplicate</string>
     <string name="shortcut_example_timer">Group photo</string>
-    <string name="shortcut_example_bracket">Dark, normal, bright</string>
     <string name="shortcut_example_turntable">All around</string>
     <string name="shortcut_example_visitor">Record when somebody comes</string>
     <!-- How large the live picture is -->

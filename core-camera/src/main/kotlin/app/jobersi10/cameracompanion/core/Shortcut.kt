@@ -43,6 +43,14 @@ sealed interface StepAction {
     data object Center : StepAction { override val device get() = StepDevice.Gimbal }
     data class Follow(val isOn: Boolean) : StepAction { override val device get() = StepDevice.Gimbal }
 
+    /** Whoever is followed moves to this place in the picture, or may be anywhere. */
+    data class Place(val framing: Framing, val isFree: Boolean = false) : StepAction { override val device get() = StepDevice.Gimbal }
+
+    /** How eagerly the gimbal follows, from 0 for smooth to 2 for responsive. */
+    data class Response(val level: Int) : StepAction { override val device get() = StepDevice.Gimbal }
+    data class Push(val isOn: Boolean) : StepAction { override val device get() = StepDevice.Gimbal }
+    data class Sleep(val isOn: Boolean) : StepAction { override val device get() = StepDevice.Gimbal }
+
     /** To the focus point with this number, which begins at 0. */
     data class Focus(val point: Int, val seconds: Float) : StepAction { override val device get() = StepDevice.Focus }
     data class Zoom(val isIn: Boolean, val seconds: Float) : StepAction { override val device get() = StepDevice.Zoom }

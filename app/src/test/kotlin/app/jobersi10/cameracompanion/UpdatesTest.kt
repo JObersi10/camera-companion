@@ -83,6 +83,7 @@ class UpdatesTest {
         suspend fun found(reply: String, own: String = mine) = Updates(preferences, InstalledBuild("1.0.0", certificate = own)) { reply }.run { look(); state.value.hasOtherKey }
         assertFalse(found(release(mine)))
         assertTrue(found(release("d".repeat(64))))
+        assertFalse("the new key was vouched for by this one", found(release("d".repeat(64) + "`, `" + mine)))
         assertFalse("an older release says nothing about it", found("""{"tag_name":"v2.0.0","html_url":"$SOURCE_URL/releases/tag/v2.0.0"}"""))
     }
 }

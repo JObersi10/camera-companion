@@ -55,15 +55,28 @@ jobs:
           ./gradlew --no-configuration-cache :app:assembleRelease :wear:assembleRelease
       - name: Prepare the draft
         env:
+          KEY: ${{ secrets.SIGNING_KEY }}
+          OLD_KEY: ${{ secrets.TEST_SIGNING_KEY }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           GH_TOKEN: ${{ github.token }}
         run: |
           mv app/build/outputs/apk/release/app-release.apk "camera-companion-${GITHUB_REF_NAME#v}.apk"
           mv wear/build/outputs/apk/release/wear-release.apk "camera-companion-watch-${GITHUB_REF_NAME#v}.apk"
-          sha256sum camera-companion-*.apk > SHA256SUMS.txt
           awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on = ($2 == version); next} on' RELEASE_NOTES.md > notes.md
           TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          # The key of older test builds vouches for this one, so that they can be updated. See docs/releasing.md.
+          trap 'rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/old.jks"' EXIT
+          (umask 077; echo "$KEY" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "$OLD_KEY" | base64 -d > "$RUNNER_TEMP/old.jks")
+          NEW=(--ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$SIGNING_KEY_ALIAS" --ks-pass env:SIGNING_PASSWORD)
+          "$TOOLS/apksigner" rotate --out "$RUNNER_TEMP/lineage" --old-signer --ks "$RUNNER_TEMP/old.jks" --ks-pass pass:android --new-signer "${NEW[@]}"
+          for apk in camera-companion-*.apk; do
+            "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/old.jks" --ks-pass pass:android --next-signer "${NEW[@]}" --lineage "$RUNNER_TEMP/lineage" --rotation-min-sdk-version 28 "$apk"
+          done
+          OLD_CERTIFICATE="$("$TOOLS/apksigner" lineage --in "$RUNNER_TEMP/lineage" --print-certs | grep -m 1 'certificate SHA-256 digest' | sed 's/.*: //')"
           CERTIFICATE="$("$TOOLS/apksigner" verify --print-certs "camera-companion-${GITHUB_REF_NAME#v}.apk" | grep -m 1 'certificate SHA-256 digest' | sed 's/.*: //')"
           test -s notes.md || { echo "::error::RELEASE_NOTES.md says nothing about this version"; exit 1; }
           # The app compares this with its own, to tell whether it can be updated.
-          printf '\nCertificate: `%s`\n' "$CERTIFICATE" >> notes.md
+          printf '\nCertificate: `%s`, `%s`\n' "$CERTIFICATE" "$OLD_CERTIFICATE" >> notes.md
+          sha256sum camera-companion-*.apk > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Camera Companion ${GITHUB_REF_NAME#v}" --notes-file notes.md camera-companion-*.apk SHA256SUMS.txt

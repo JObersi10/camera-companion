@@ -93,8 +93,10 @@ class Updates(private val preferences: AppPreferences, private val installed: In
 
     /** Every release says in its text with which certificate it was signed. If it does not, nobody is warned for nothing. */
     private fun hasOtherKey(release: JSONObject): Boolean {
-        val theirs = Regex("Certificate: `?([0-9a-f]{64})").find(release.optString("body"))?.groupValues?.get(1) ?: return false
-        return installed.certificate.isNotEmpty() && theirs != installed.certificate
+        // The first is its own. The others belong to older versions that it can update as well.
+        val line = release.optString("body").lineSequence().firstOrNull { "Certificate:" in it }?.substringAfter("Certificate:") ?: return false
+        val accepted = Regex("[0-9a-f]{64}").findAll(line).map { it.value }.toList()
+        return installed.certificate.isNotEmpty() && accepted.isNotEmpty() && installed.certificate !in accepted
     }
 
     private companion object {

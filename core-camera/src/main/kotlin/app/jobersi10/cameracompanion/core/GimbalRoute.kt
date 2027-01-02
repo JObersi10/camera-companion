@@ -15,8 +15,13 @@ fun secondsFor(from: GimbalAngles?, to: Waypoint): Float {
 }
 
 /** How long a turn takes that begins and ends softly. In its middle, it is half as fast again as on average. */
-fun softSeconds(from: GimbalAngles, to: Waypoint): Float =
-    max(max(1f, to.moveSeconds.toFloat()), max(abs(turnBetween(from.pan, to.angles.pan)), max(abs(to.angles.tilt - from.tilt), abs(to.angles.roll - from.roll))) / SOFT_DEGREES)
+fun softSeconds(from: GimbalAngles, to: Waypoint): Float = max(max(1f, to.moveSeconds.toFloat()), quickestSeconds(from, to, SOFT_DEGREES))
+
+/** What a turn really takes in whole seconds. A long one needs more than it may have been given. */
+fun realSeconds(from: GimbalAngles, to: Waypoint): Int = ceil(softSeconds(from, to) - 0.05f).toInt()
+
+private fun quickestSeconds(from: GimbalAngles, to: Waypoint, degrees: Float) =
+    max(abs(turnBetween(from.pan, to.angles.pan)), max(abs(to.angles.tilt - from.tilt), abs(to.angles.roll - from.roll))) / degrees
 
 /** One flowing movement through all places. It only comes to rest where it stays or turns back. A preview stays nowhere and takes no longer than it has to. */
 fun movementThrough(route: List<Waypoint>, isPreview: Boolean = false): Movement {
@@ -25,7 +30,7 @@ fun movementThrough(route: List<Waypoint>, isPreview: Boolean = false): Movement
         val last = points.lastOrNull()
         if (last == null) points += MovementPoint(0, place.angles)
         else points += MovementPoint(
-            last.atMillis + (softSeconds(last.angles, if (isPreview) place.copy(moveSeconds = 1) else place) * 1000).toLong(),
+            last.atMillis + ((if (isPreview) max(0.5f, quickestSeconds(last.angles, place, PREVIEW_DEGREES)) else softSeconds(last.angles, place)) * 1000).toLong(),
             place.angles.copy(pan = last.angles.pan + turnBetween(last.angles.pan, place.angles.pan)),
         )
         if (!isPreview && place.staySeconds > 0) points += points.last().run { copy(atMillis = atMillis + place.staySeconds * 1000L) }
@@ -88,8 +93,8 @@ private fun cornersOf(way: List<MovementPoint>, tolerance: Float): List<Movement
 /** The same way from its end to its beginning. */
 fun reversed(route: List<Waypoint>): List<Waypoint> = route.indices.reversed().map { index -> route[index].copy(moveSeconds = route.getOrNull(index + 1)?.moveSeconds ?: route[index].moveSeconds) }
 
-/** A calm speed for a turn of this size, which can be changed afterwards. */
-fun usualSeconds(from: GimbalAngles, to: GimbalAngles): Int = ceil(max(abs(turnBetween(from.pan, to.pan)), abs(to.tilt - from.tilt)) / USUAL_DEGREES).toInt().coerceIn(2, 30)
+/** What a new place begins with, unless the one before it was given another time. */
+const val NEW_PLACE_SECONDS = 3
 
 /** The whole way in seconds, beginning at the first place. */
 fun durationOf(route: List<Waypoint>): Int = movementThrough(route).seconds.roundToInt()
@@ -97,7 +102,9 @@ fun durationOf(route: List<Waypoint>): Int = movementThrough(route).seconds.roun
 /** Per second. */
 private const val FASTEST_DEGREES = 60f
 private const val SOFT_DEGREES = 26f
-private const val USUAL_DEGREES = 12f
+
+/** Only to see the places, so it need not look good. */
+private const val PREVIEW_DEGREES = 38f
 private const val RESTING = 1f
 
 /** More could not be set up by hand any more. */

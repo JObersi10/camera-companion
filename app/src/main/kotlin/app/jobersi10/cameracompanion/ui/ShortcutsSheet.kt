@@ -33,6 +33,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -50,6 +53,7 @@ import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.CameraSetting
 import app.jobersi10.cameracompanion.core.CameraStatus
 import app.jobersi10.cameracompanion.core.Cue
+import app.jobersi10.cameracompanion.core.Framing
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.Shortcut
@@ -132,10 +136,6 @@ private val EXAMPLES = listOf(
     Triple(R.string.shortcut_example_center, steps(StepAction.Center, StepAction.Follow(true), StepAction.Wait(2f), StepAction.Record(true)), 1),
     Triple(R.string.shortcut_example_turntable, steps(StepAction.Photo, StepAction.TurnBy(30f, 0f, 2f), StepAction.Wait(1f), StepAction.Repeat(3, 12)), 1),
     Triple(R.string.shortcut_example_visitor, steps(StepAction.WaitFor(Cue.Somebody), StepAction.Record(true), StepAction.WaitFor(Cue.Nobody), StepAction.Record(false)), Shortcut.ENDLESS),
-    Triple(
-        R.string.shortcut_example_bracket,
-        SettingKind.ExposureCompensation.let { steps(StepAction.Nudge(it, false), StepAction.Photo, StepAction.Nudge(it, true), StepAction.Photo, StepAction.Nudge(it, true), StepAction.Photo, StepAction.Nudge(it, false)) }, 1,
-    ),
 )
 
 @Composable
@@ -170,12 +170,9 @@ private fun ShortcutEditor(viewModel: CameraViewModel, status: CameraStatus, sho
     QuietButton(onDone, Modifier.fillMaxWidth()) { Text(stringResource(R.string.done)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuietButton({ viewModel.saveShortcut(shortcut.copy(id = UUID.randomUUID().toString())); onDone() }, Modifier.weight(1f)) { Text(stringResource(R.string.shortcut_copy)) }
-        QuietButton({
-            if (isDeleting) {
-                viewModel.deleteShortcut(shortcut.id)
-                onDone()
-            } else isDeleting = true
-        }, Modifier.weight(1f)) { Text(stringResource(if (isDeleting) R.string.shortcut_delete_sure else R.string.delete)) }
+        // In the main colour, so that it is clear that the next tap counts.
+        if (isDeleting) Button({ viewModel.deleteShortcut(shortcut.id); onDone() }, Modifier.weight(1f)) { Text(stringResource(R.string.shortcut_delete_sure)) }
+        else QuietButton({ isDeleting = true }, Modifier.weight(1f)) { Text(stringResource(R.string.delete)) }
     }
 }
 
@@ -247,6 +244,12 @@ private fun StepCard(
                     FilterChip(action.isBackwards, { change(action.copy(isBackwards = !action.isBackwards)) }, { Text(stringResource(R.string.movement_backwards)) })
                 }
                 is StepAction.WaitFor -> if (action.cue != Cue.Tap) Quiet(stringResource(R.string.step_wait_faces))
+                is StepAction.Place -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PlaceInPicture(action.framing, action.isFree, null, Modifier.fillMaxWidth(0.8f), viewModel) { change(StepAction.Place(it)) }
+                    Segments(listOf(stringResource(R.string.place_fixed), stringResource(R.string.place_free)), if (action.isFree) 1 else 0) { change(action.copy(isFree = it == 1)) }
+                    Quiet(stringResource(R.string.step_place_body))
+                }
+                is StepAction.Response -> Segments(TrackingSpeed.entries.map { stringResource(it.title) }, action.level) { change(StepAction.Response(it)) }
                 StepAction.Beep -> Quiet(stringResource(R.string.step_beep_body))
                 is StepAction.Turn -> {
                     Seconds(R.string.step_within, action.seconds, 1f..60f) { change(action.copy(seconds = it)) }
@@ -331,7 +334,7 @@ private fun StepPicker(viewModel: CameraViewModel, status: CameraStatus, hasStep
                     val angles = report.angles
                     if (gimbal == GimbalState.Ready) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (angles != null) Add(StepAction.Turn(angles, 5f))
-                        Add(StepAction.TurnBy(30f, 0f, 3f), StepAction.Center, StepAction.Follow(true), StepAction.Follow(false))
+                        Add(StepAction.TurnBy(30f, 0f, 3f), StepAction.Center, StepAction.Follow(true), StepAction.Follow(false), StepAction.Place(Framing(1f / 3, 0.5f)), StepAction.Response(1), StepAction.Push(true), StepAction.Push(false), StepAction.Sleep(true), StepAction.Sleep(false))
                         movements.forEach { Add(StepAction.Move(it, max(it.seconds, it.leastSeconds))) }
                     } else Quiet(stringResource(R.string.step_needs_gimbal))
                     if (gimbal == GimbalState.Ready) MoveRecorder(viewModel, movements.size) { onAdd(listOf(it)) }
@@ -341,11 +344,31 @@ private fun StepPicker(viewModel: CameraViewModel, status: CameraStatus, hasStep
                         points.indices.forEach { Add(StepAction.Focus(it, 2f)) }
                         if (status.zoom != null) Add(StepAction.Zoom(true, 2f), StepAction.Zoom(false, 2f))
                     }
-                    if (points.isEmpty()) Quiet(stringResource(R.string.step_needs_focus))
+                    FocusMarker(viewModel, status) { onAdd(listOf(StepAction.Focus(points.size, 2f))) }
                 }
             }
         }
     }
+}
+
+/** Finds a focus with a tap into the live picture or with the ring, and adds the pull to it as a step. [onMarked] is called right after it was marked. */
+@Composable
+private fun FocusMarker(viewModel: CameraViewModel, status: CameraStatus, onMarked: () -> Unit) {
+    if (!status.canTurnFocus) {
+        val mode = status.settings.firstOrNull { it.kind == SettingKind.FocusMode }
+        val manual = mode?.options?.firstOrNull { it.label == "MF" }
+        Quiet(stringResource(R.string.step_needs_focus))
+        if (manual != null) QuietButton({ viewModel.change(SettingKind.FocusMode, manual) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.step_manual_focus)) }
+        return
+    }
+    val frame by viewModel.liveView.collectAsStateWithLifecycle(null)
+    val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    val options by viewModel.monitor.collectAsStateWithLifecycle()
+    var tapped by remember { mutableStateOf<Offset?>(null) }
+    Quiet(stringResource(R.string.step_focus_body))
+    frame?.let { now -> Box(Modifier.fillMaxWidth().heightIn(max = 240.dp), Alignment.Center) { MonitorView(now, options, tracking, tapped, status.focus, null, onTap = { tapped = it; viewModel.focusAt(it.x, it.y) }, Modifier.clip(MaterialTheme.shapes.medium)) } }
+    FocusRing(false, isFine = false, Modifier.fillMaxWidth().height(64.dp)) { viewModel.turnFocus(it, false) }
+    Button({ viewModel.addFocusMark(); onMarked() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.step_focus_add)) }
 }
 
 /** First which setting, then what to do with it. */
@@ -390,6 +413,10 @@ private fun iconOf(action: StepAction) = when (action) {
     is StepAction.Wait, is StepAction.Countdown -> R.drawable.ic_timer
     is StepAction.Turn, is StepAction.TurnBy, is StepAction.Follow -> R.drawable.ic_gimbal
     StepAction.Center -> R.drawable.ic_center
+    is StepAction.Place -> R.drawable.ic_person
+    is StepAction.Response -> R.drawable.ic_tune
+    is StepAction.Push -> R.drawable.ic_tap
+    is StepAction.Sleep -> R.drawable.ic_pause
     is StepAction.Focus -> R.drawable.ic_scene
     is StepAction.Zoom -> R.drawable.ic_zoom
 }
@@ -424,6 +451,10 @@ internal fun textOf(action: StepAction): String = when (action) {
     is StepAction.Wait -> stringResource(R.string.step_wait)
     is StepAction.Turn -> stringResource(R.string.step_turn, action.angles.pan.roundToInt(), action.angles.tilt.roundToInt())
     StepAction.Center -> stringResource(R.string.key_center)
+    is StepAction.Place -> stringResource(if (action.isFree) R.string.step_place_free else R.string.step_place)
+    is StepAction.Response -> stringResource(R.string.step_response, stringResource(TrackingSpeed.entries[action.level].title))
+    is StepAction.Push -> stringResource(if (action.isOn) R.string.step_push_on else R.string.step_push_off)
+    is StepAction.Sleep -> stringResource(if (action.isOn) R.string.step_sleep else R.string.step_wake)
     is StepAction.Follow -> stringResource(if (action.isOn) R.string.step_follow else R.string.step_follow_stop)
     is StepAction.Focus -> stringResource(R.string.step_focus, action.point + 1)
     is StepAction.Zoom -> stringResource(if (action.isIn) R.string.key_zoom_in else R.string.key_zoom_out)

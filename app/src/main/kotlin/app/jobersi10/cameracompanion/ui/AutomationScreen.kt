@@ -69,7 +69,7 @@ fun AutomationScreen(preferences: AppPreferences, onClose: () -> Unit) = Page(R.
 private fun AutomationSwitch(preferences: AppPreferences) {
     val scope = rememberCoroutineScope()
     val isOn by preferences.isAutomationOn.collectAsState(false)
-    SoftCard(Modifier.fillMaxWidth()) { SwitchRow(R.string.automation_allow, R.string.automation_allow_body, isOn) { scope.launch { preferences.setAutomation(it) } } }
+    SoftCard(Modifier.fillMaxWidth()) { SwitchRow(R.string.automation_allow, R.string.automation_allow_body, isOn, R.drawable.ic_repeat) { scope.launch { preferences.setAutomation(it) } } }
 }
 
 @Composable

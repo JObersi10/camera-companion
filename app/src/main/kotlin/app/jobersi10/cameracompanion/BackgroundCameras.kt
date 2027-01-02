@@ -224,7 +224,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
         var isFeeding = GpsTaggingService.states.value.isNotEmpty()
         if (wantsLocation && !isFeeding && canLocateInBackground(context)) isFeeding = start(Intent(context, GpsTaggingService::class.java))
         val now = System.currentTimeMillis()
-        if (isNew && isVisible?.value != true && preferences.isBackgroundImportOn.first() && isImportDue(now, preferences.lastImportTry.first())) {
+        if (isNew && isVisible?.value != true && preferences.isAutoImportOn.first() && isImportDue(now, preferences.lastImportTry.first())) {
             preferences.setLastImportTry(now)
             if (start(ConnectionService.importIntent(context, id))) return
         }

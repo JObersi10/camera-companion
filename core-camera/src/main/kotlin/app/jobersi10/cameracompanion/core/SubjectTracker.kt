@@ -27,6 +27,10 @@ class SubjectTracker {
             // Otherwise the subject would seem to have jumped.
             panAxis.forgetSubject()
             tiltAxis.forgetSubject()
+            panAxis.roomAhead = 1 - value.x
+            panAxis.roomBehind = value.x
+            tiltAxis.roomAhead = value.y
+            tiltAxis.roomBehind = 1 - value.y
         }
 
     /** The highest speed used, from 0 to 1. */
@@ -219,6 +223,12 @@ class SubjectTracker {
             } else if (lostSide != 0 && missingMillis in PURSUE_MILLIS..SEARCH_MILLIS) {
                 // Not where they went, so back again, slowly enough to be recognised, to a bit beyond where they were lost.
                 speed = GimbalSpeed(panAxis.speedTowards(-lostSide * min(maxSpeed, searchSpeed(panAxis)), nowMillis), 0f)
+            } else if (lostSide != 0 && missingMillis in SEARCH_MILLIS..RETURN_MILLIS) {
+                // On neither side. Whoever comes back mostly does so where they went.
+                val left = panAxis.turnedUntil(lastSeenMillis) - panAxis.turnedUntil(nowMillis)
+                val most = searchSpeed(panAxis)
+                speed = GimbalSpeed(if (abs(left) * panAxis.reach < 0.02f) 0f else panAxis.speedTowards((left * 4).coerceIn(-most, most), nowMillis), 0f)
+                subject = null
             } else if (missingMillis >= LOST_MILLIS) {
                 // Turning further without seeing anything could swing the camera into something.
                 subject = null
@@ -253,7 +263,7 @@ class SubjectTracker {
     }
 
     /** Slowly enough to recognise somebody on the way, also through a long lens. */
-    private fun searchSpeed(axis: DelayedAxis) = min(SEARCH_SPEED, SEARCH_PACE / axis.reach)
+    private fun searchSpeed(axis: DelayedAxis) = min(if (axis.reach < WIDE) WIDE_SEARCH_SPEED else SEARCH_SPEED, SEARCH_PACE / axis.reach)
 
     /** With a long lens, the same turn goes much further in the picture, and soon passes somebody who only leaned out of it. */
     private fun isFarBehind(nowMillis: Long) =
@@ -349,8 +359,10 @@ class SubjectTracker {
         if (last.width > 0.7f || pan == 0f) return null
         // Whoever just stepped out stands right beside the picture, and turning quickly would pass them by.
         // The picture is late, so whatever is too quick for the lens swings back once they are seen again.
-        val most = min(PURSUIT_SPEED, max(PURSUIT_PACE / panAxis.reach, abs(panAxis.walkSpeed)))
-        val pace = min(maxSpeed, min(most, max(abs(panAxis.walkSpeed), abs(velocityX) / panAxis.reach) + STEP_OUT_SPEED))
+        val isWide = panAxis.reach < WIDE
+        val most = min(if (isWide) WIDE_PURSUIT_SPEED else PURSUIT_SPEED, max(PURSUIT_PACE / panAxis.reach, abs(panAxis.walkSpeed)))
+        // Through a wide lens, the same turn moves the picture so little that the chosen speed would never catch up.
+        val pace = min(if (isWide) max(maxSpeed, WIDE_PURSUIT_SPEED) else maxSpeed, min(most, max(abs(panAxis.walkSpeed), abs(velocityX) / panAxis.reach) + if (isWide) PURSUIT_PACE else STEP_OUT_SPEED))
         return GimbalSpeed(pan * pace, 0f)
     }
 
@@ -453,6 +465,12 @@ class SubjectTracker {
         const val PURSUE_MILLIS = 1_500L
         const val SEARCH_MILLIS = 6_000L
         const val SEARCH_SPEED = 0.2f
+        const val RETURN_MILLIS = 11_000L
+
+        /** A lens that shows so much that a full turn for a second moves less than one picture. */
+        const val WIDE = 1f
+        const val WIDE_SEARCH_SPEED = 0.45f
+        const val WIDE_PURSUIT_SPEED = 0.8f
         const val BEFORE_MILLIS = 1_500L
         const val PURSUIT_SPEED = 0.5f
         const val STEP_OUT_SPEED = 0.2f

@@ -14,6 +14,7 @@ fun warningsOf(camera: CameraStatus, isMovie: Boolean, gimbalPercent: Int?, phon
     if (isPhoneHot) add(Warning.PhoneTooHot)
     if (camera.isCardReady == false) add(Warning.NoCard)
     // Only what counts in this mode. A card without room for photos can be fine for videos of another card.
-    else if (isMovie) camera.videoSecondsLeft?.let { if (it < 60) add(Warning.CardFull) else if (it < 300) add(Warning.CardAlmostFull) }
+    // While it records, a camera often counts no photos at all, and nobody could record to a full card.
+    else if (isMovie || camera.isRecording) camera.videoSecondsLeft?.takeIf { it > 0 || !camera.isRecording }?.let { if (it < 60) add(Warning.CardFull) else if (it < 300) add(Warning.CardAlmostFull) }
     else camera.photosLeft?.let { if (it < 5) add(Warning.CardFull) else if (it < 30) add(Warning.CardAlmostFull) }
 }.sorted()

@@ -144,10 +144,14 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         ImportChoice.entries.firstOrNull { it.name == saved[IMPORT_CHOICE] } ?: ImportChoice.All
     }
 
-    val isAutoImportOn: Flow<Boolean> = store.data.map { it[AUTO_IMPORT] == true }
+    /** Also for the background, which had a switch of its own once. */
+    val isAutoImportOn: Flow<Boolean> = store.data.map { it[AUTO_IMPORT] == true || it[BACKGROUND_IMPORT] == true }
 
     suspend fun setAutoImport(isOn: Boolean) {
-        store.edit { it[AUTO_IMPORT] = isOn }
+        store.edit {
+            it[AUTO_IMPORT] = isOn
+            it.remove(BACKGROUND_IMPORT)
+        }
     }
 
     val backgroundMode: Flow<BackgroundMode> = store.data.map { saved ->
@@ -156,13 +160,6 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
 
     suspend fun setBackgroundMode(mode: BackgroundMode) {
         store.edit { it[BACKGROUND_MODE] = mode.name }
-    }
-
-    /** Whether new photos are fetched as soon as the camera is switched on, without opening the app. */
-    val isBackgroundImportOn: Flow<Boolean> = store.data.map { it[BACKGROUND_IMPORT] == true }
-
-    suspend fun setBackgroundImport(isOn: Boolean) {
-        store.edit { it[BACKGROUND_IMPORT] = isOn }
     }
 
     /** When the newest photo was taken that an import in the background has fetched from this camera. */
@@ -373,6 +370,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[FRAMING] = "${framing.x} ${framing.y}" }
     }
 
+    /** The names of the buttons beside the stick, or null if they were never changed. */
+    val gimbalTiles: Flow<String?> = store.data.map { it[GIMBAL_TILES] }
+    suspend fun setGimbalTiles(names: String) {
+        store.edit { it[GIMBAL_TILES] = names }
+    }
+
     val stickFeel: Flow<StickFeel> = store.data.map(::stickFeelIn)
     private fun stickFeelIn(saved: androidx.datastore.preferences.core.Preferences) =
         saved[STICK_FEEL]?.split(' ')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 4 && it.all { value -> value in 0..100 } }?.let { (pan, tilt, roll, smoothing) -> StickFeel(pan, tilt, roll, smoothing) } ?: StickFeel()
@@ -504,6 +507,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val FAST_WIFI = booleanPreferencesKey("fast_wifi")
         val TRACKING_SPEED = stringPreferencesKey("tracking_speed")
         val FRAMING = stringPreferencesKey("framing")
+        val GIMBAL_TILES = stringPreferencesKey("gimbal_tiles")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val RAISED_HAND = booleanPreferencesKey("raised_hand")

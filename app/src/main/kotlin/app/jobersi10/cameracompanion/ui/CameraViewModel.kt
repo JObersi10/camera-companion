@@ -62,6 +62,7 @@ import app.jobersi10.cameracompanion.core.HandSign
 import app.jobersi10.cameracompanion.core.HandSigns
 import app.jobersi10.cameracompanion.core.LiveViewFrame
 import app.jobersi10.cameracompanion.core.Movement
+import app.jobersi10.cameracompanion.core.NEW_PLACE_SECONDS
 import app.jobersi10.cameracompanion.core.MovementPoint
 import app.jobersi10.cameracompanion.core.MovementRecorder
 import app.jobersi10.cameracompanion.core.OptionSymbol
@@ -83,6 +84,7 @@ import app.jobersi10.cameracompanion.core.StickGlide
 import app.jobersi10.cameracompanion.core.SubjectTracker
 import app.jobersi10.cameracompanion.core.TrackingPicture
 import app.jobersi10.cameracompanion.core.VisualTracker
+import app.jobersi10.cameracompanion.core.Warning
 import app.jobersi10.cameracompanion.core.Waypoint
 import app.jobersi10.cameracompanion.core.ZoomWatch
 import app.jobersi10.cameracompanion.core.colorGroup
@@ -95,7 +97,6 @@ import app.jobersi10.cameracompanion.core.secondsFor
 import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import app.jobersi10.cameracompanion.core.timeLapse
 import app.jobersi10.cameracompanion.core.turnBetween
-import app.jobersi10.cameracompanion.core.usualSeconds
 import app.jobersi10.cameracompanion.core.warningsOf
 import app.jobersi10.cameracompanion.handsNear
 import app.jobersi10.cameracompanion.outlinesOf
@@ -426,6 +427,15 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         .map { (status, gimbalPercent) ->
             val mode = status.settings.firstOrNull { it.kind == SettingKind.ExposureMode }?.current?.symbol
             warningsOf(status, isMovie = mode == OptionSymbol.Movie || mode == OptionSymbol.SlowMotion, gimbalPercent, repository.phonePercent, repository.isHot)
+        }.distinctUntilChanged()
+        // Around the beginning and the end of a recording, the camera counts anew for a moment.
+        .transformLatest { found ->
+            if (Warning.CardFull in found || Warning.CardAlmostFull in found) {
+                emit(found - setOf(Warning.CardFull, Warning.CardAlmostFull))
+                delay(CARD_WARNING_MILLIS)
+                client.status.value.run { Log.i("Warnings", "Card: $photosLeft photos and $videoSecondsLeft s left, records $isRecording") }
+            }
+            emit(found)
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val isCleanOutputOn = repository.preferences.isCleanOutputOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -542,6 +552,21 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             override fun mark(kind: MarkerKind) = repository.takes.mark(kind) != null
             override fun beep() = signal(Signal.Step)
             override fun follow(isOn: Boolean) { if (isOn != mutableTracking.value.isOn) toggleFollowing() }
+            override fun push(isOn: Boolean) = setPushMode(isOn)
+            override fun respond(level: Int): StepProblem? {
+                // Only for now. What was chosen on the page of the gimbal stays as it is.
+                mutableTracking.update { it.copy(speed = TrackingSpeed.entries[level]) }
+                return null
+            }
+            override suspend fun place(framing: Framing, isFree: Boolean): StepProblem? {
+                composingSince = 0L
+                mutableTracking.update { it.copy(framing = framing, isFree = isFree) }
+                withTimeoutOrNull(PLACE_MILLIS) {
+                    delay(300)
+                    tracking.first { state -> !state.isOn || isFree || (state.eyes ?: state.subject?.let { Framing(it.centerX, it.centerY) })?.let { hypot(it.x - framing.x, it.y - framing.y) < PLACE_REACHED } == true }
+                }
+                return null
+            }
             override suspend fun await(cue: Cue) = awaitCue(cue)
         })
     }
@@ -567,9 +592,33 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         // Somebody passing by, or hidden for a moment, does not count.
         while (true) {
             val now = SystemClock.elapsedRealtime()
-            if (lastBoxes.any { it.kind == BoxKind.Face } != (cue == Cue.Somebody)) since = now
+            val isThere = withContext(Dispatchers.Default) { seesSomebody() }
+            if (isThere != (cue == Cue.Somebody)) since = now
             if (now - since >= if (cue == Cue.Somebody) SOMEBODY_MILLIS else NOBODY_MILLIS) return null
-            delay(100)
+            delay(250)
+        }
+    }
+
+    /** Many cameras show only what they track, and not that it is a face. So the phone looks as well. */
+    private fun seesSomebody(): Boolean = lastBoxes.any { it.kind == BoxKind.Face } || mutableTracking.value.run { isOn && subject != null } && visualTracker.isPerson || largestFace() != null
+
+    /** The largest face in the newest picture, the way the picture is shown. */
+    private fun largestFace(): FocusBox? {
+        val (picture, turn) = lastPicture ?: return null
+        val upright = picture.upright(turn)
+        return findCloseFaces(upright).ifEmpty { findBodies(upright)?.filter { it.hasFace }?.map { it.head }.orEmpty() }.ifEmpty { faceFinder.find(upright) }.maxByOrNull { it.height }
+    }
+
+    /** Follows whoever is closest. Without a face in the picture, it waits for a tap on what should be followed. */
+    fun startFollowing() {
+        setTracking(true)
+        viewModelScope.launch {
+            val face = lastBoxes.filter { it.kind == BoxKind.Face }.maxByOrNull { it.width * it.height }
+                ?: withContext(Dispatchers.Default) { largestFace() }?.inPicture(mutableTracking.value.turn) ?: return@launch
+            // Somebody may have tapped something meanwhile.
+            if (!mutableTracking.value.isOn || mutableTracking.value.subject != null || newChoice != null) return@launch
+            focusAt(face.centerX, face.centerY)
+            chosenFace = face
         }
     }
 
@@ -809,9 +858,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             tell(R.string.follow_no_gimbal)
             return
         }
-        setTracking(true)
-        val face = lastBoxes.filter { it.kind == BoxKind.Face }.maxByOrNull { it.width * it.height }
-        focusAt(face?.centerX ?: 0.5f, face?.centerY ?: 0.5f)
+        startFollowing()
     }
 
     private var steering: Job? = null
@@ -965,6 +1012,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Not after a refusal or without permission, because that would only happen again. */
     private val GimbalState.isIdle get() = this == GimbalState.Off || this == GimbalState.NotFound || this == GimbalState.Lost || this == GimbalState.Unreachable
     fun centerGimbal() {
+        if (mutableTracking.value.run { isOn && !isPaused }) tell(R.string.follow_centred)
         endFollowingUnlessPaused()
         stopMotion()
         gimbal.center()
@@ -1005,7 +1053,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Returns its number, or null while the gimbal does not say where it points. */
     fun addWaypoint(): Int? {
         val here = gimbal.report.value.angles ?: return null.also { tell(gimbalHindrance() ?: R.string.gimbal_hindrance_lost) }
-        mutableRoute.update { all -> all + Waypoint(here, all.lastOrNull()?.let { usualSeconds(it.angles, here) } ?: 5) }
+        mutableRoute.update { all -> all + Waypoint(here, if (all.size > 1) all.last().moveSeconds else NEW_PLACE_SECONDS) }
         return mutableRoute.value.lastIndex
     }
 
@@ -1156,7 +1204,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         endFollowingUnlessPaused()
         stopMotion()
         steeringByPhone = viewModelScope.launch {
-            mutablePhoneSteering.value = PhoneSteering(strength = lastStrength, leans = lastLeans)
+            mutablePhoneSteering.value = PhoneSteering(strength = phoneStrength.value, leans = phoneLeans.value)
             try {
                 // In a pocket or in another app, the phone would swing the camera about.
                 val isNotWanted = combine(repository.isVisible, gimbal.state, gimbal.report) { visible, state, report -> !visible || state != GimbalState.Ready || report.isAsleep }
@@ -1175,12 +1223,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         }
     }
 
-    private var lastStrength = 1f
-    private var lastLeans = true
+    private val mutablePhoneStrength = MutableStateFlow(1f)
+    private val mutablePhoneLeans = MutableStateFlow(true)
+
+    /** How the gimbal copies the phone, also for the next time. */
+    val phoneStrength = mutablePhoneStrength.asStateFlow()
+    val phoneLeans = mutablePhoneLeans.asStateFlow()
 
     /** Whether the picture leans with the phone. */
     fun setPhoneLeans(leans: Boolean) {
-        lastLeans = leans
+        mutablePhoneLeans.value = leans
         mutablePhoneSteering.update { it?.copy(leans = leans) }
     }
 
@@ -1226,7 +1278,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Paused, the phone can be held more comfortably before it goes on. */
     fun pausePhoneSteering(isPaused: Boolean) = mutablePhoneSteering.update { it?.copy(isPaused = isPaused) }
     fun setPhoneStrength(strength: Float) {
-        lastStrength = strength
+        mutablePhoneStrength.value = strength
         mutablePhoneSteering.update { it?.copy(strength = strength) }
     }
     fun stopPhoneSteering() {
@@ -1270,6 +1322,14 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     fun leanGimbal(speed: Float) = gimbal.lean(speed)
+
+    /** The four buttons beside the stick. */
+    val gimbalTiles = repository.preferences.gimbalTiles.map(GimbalTile::of).stateIn(viewModelScope, SharingStarted.Eagerly, GimbalTile.STANDARD)
+    fun replaceTile(old: GimbalTile, new: GimbalTile) {
+        // What is there already changes places with it.
+        val tiles = gimbalTiles.value.map { if (it == old) new else if (it == new) old else it }
+        viewModelScope.launch { repository.preferences.setGimbalTiles(tiles.joinToString(" ") { it.name }) }
+    }
 
     val stickFeel = repository.preferences.stickFeel.stateIn(viewModelScope, SharingStarted.Eagerly, StickFeel())
     fun changeStickFeel(change: (StickFeel) -> StickFeel) {
@@ -1344,7 +1404,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     /** Nobody means to stay at the lower edge. They would be gone as soon as they sit down, and the gimbal would believe that all is well. */
-    private fun Framing.inside() = Framing(x.coerceIn(0.2f, 0.8f), y.coerceIn(0.25f, 0.65f))
+    private fun Framing.inside() = Framing(x.coerceIn(0.28f, 0.72f), y.coerceIn(0.28f, 0.6f))
 
     fun setFollowingFree(isOn: Boolean) {
         mutableTracking.update { it.copy(isFree = isOn) }
@@ -2154,6 +2214,9 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         const val PREVIEW_LOOK_MILLIS = 700L
 
         /** The eyes belong a little above the middle. */
+        const val PLACE_MILLIS = 6_000L
+        const val PLACE_REACHED = 0.08f
+        const val CARD_WARNING_MILLIS = 4_000L
         val FREE_MIDDLE = Framing(0.5f, 0.45f)
 
         /** For buttons that are either pressed or not. */
