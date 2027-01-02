@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.jobersi10.cameracompanion.R
@@ -46,13 +47,13 @@ import kotlin.math.roundToInt
 
 /** Places for the gimbal on a map, with the way between them. A tapped place can be adjusted below. */
 @Composable
-fun GimbalPath(viewModel: CameraViewModel) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun GimbalPath(viewModel: CameraViewModel, expansion: () -> Float = { 0f }) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val points by viewModel.waypoints.collectAsStateWithLifecycle()
     val isOnRoute by viewModel.isOnRoute.collectAsStateWithLifecycle()
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
     var chosen by remember { mutableIntStateOf(0) }
     val index = chosen.coerceIn(0, max(0, points.lastIndex))
-    PathMap(points, index, report.angles) { chosen = it }
+    PathMap(points, index, report.angles, 140.dp + 120.dp * growth(expansion)) { chosen = it }
     Stations(
         points.size, index.takeIf { points.isNotEmpty() }, points.indexOfFirst { point -> report.angles?.let { abs(it.pan - point.angles.pan) < 2 && abs(it.tilt - point.angles.tilt) < 2 } == true }.takeIf { it >= 0 },
         way = { points[it].moveSeconds.toFloat() }, nameOf = { stringResource(R.string.gimbal_path_place, it + 1) }, onChoose = { chosen = it },
@@ -92,7 +93,7 @@ internal fun mapReach(places: List<GimbalAngles>): GimbalAngles {
 }
 
 @Composable
-private fun PathMap(points: List<Waypoint>, chosen: Int, here: GimbalAngles?, onChoose: (Int) -> Unit) {
+private fun PathMap(points: List<Waypoint>, chosen: Int, here: GimbalAngles?, height: Dp, onChoose: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val texts = rememberTextMeasurer()
     val small = MaterialTheme.typography.labelSmall
@@ -104,7 +105,7 @@ private fun PathMap(points: List<Waypoint>, chosen: Int, here: GimbalAngles?, on
     }
     val description = stringResource(R.string.gimbal_path_map, points.size)
     Canvas(
-        Modifier.fillMaxWidth().height(140.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).semantics { contentDescription = description }
+        Modifier.fillMaxWidth().height(height).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).semantics { contentDescription = description }
             .pointerInput(Unit) { detectTapGestures { latest(it, Size(size.width.toFloat(), size.height.toFloat()), 32.dp.toPx()) } },
     ) {
         val line = 1.dp.toPx()

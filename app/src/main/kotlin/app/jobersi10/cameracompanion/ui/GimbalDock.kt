@@ -46,6 +46,9 @@ class DockPull(private val goal: MutableIntState, private val scope: CoroutineSc
     val place get() = way.value
     val isOpen get() = goal.intValue != GONE
     val isFull get() = goal.intValue == FULL
+
+    /** 0 below the picture, 1 over everything. */
+    val expansion get() = (way.value - 1f).coerceIn(0f, 1f)
     val isVisible by derivedStateOf { isOpen || way.value > 0f }
 
     /** Whether nothing of what is behind it can be seen. */

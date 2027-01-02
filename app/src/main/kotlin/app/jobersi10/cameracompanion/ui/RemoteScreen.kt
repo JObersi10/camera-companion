@@ -387,8 +387,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 val tools = @Composable {
                     ToolRow(buttons.bar, viewModel, status, sheets, isCompact, onArrange)
                 }
-                // In place of the settings, so that the picture stays free and the shutter stays where it is.
-                val dockHeight = (if (isPictureWide) this@BoxWithConstraints.maxHeight - this@BoxWithConstraints.maxWidth * 2 / 3 - SHUTTER_ROOM else this@BoxWithConstraints.maxHeight * 0.45f).coerceIn(this@BoxWithConstraints.maxHeight * 0.4f, this@BoxWithConstraints.maxHeight * 0.6f)
+                // In place of everything below the picture, which stays free. The page has a button for recording of its own.
+                val dockHeight = (if (isPictureWide) this@BoxWithConstraints.maxHeight - this@BoxWithConstraints.maxWidth * 2 / 3 else this@BoxWithConstraints.maxHeight * 0.5f).coerceIn(this@BoxWithConstraints.maxHeight * 0.45f, this@BoxWithConstraints.maxHeight * 0.72f)
                 // Where the page of the gimbal lies below the picture.
                 val spot = Modifier.onGloballyPositioned { place -> self?.takeIf { it.isAttached }?.let { gimbalPull.spot = it.localBoundingBoxOf(place, clipBounds = false) } }
                 val shutter = @Composable { ShutterRow(viewModel, state, status, buttons.side.firstOrNull(), sheets, isCompact) }
@@ -401,20 +401,21 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                     if (status.isRecording) MarkRow(viewModel.takes)
                     if (gimbalPull.isVisible) {
                         Box(Modifier.fillMaxWidth().weight(1f).onSizeChanged { gimbalPull.half = it.height.toFloat() }.then(spot))
-                        shutter()
                     } else settings { tools(); shutter() }
-                } else Column(Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                } else {
                     gimbalPull.half = with(LocalDensity.current) { dockHeight.toPx() }
-                    Box(Modifier.fillMaxWidth().then(spot).behind(gimbalPull)) { if (!gimbalPull.isCovering) Column((if (gimbalPull.isOpen) Modifier.clearAndSetSemantics { } else Modifier).fillMaxWidth().then(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().then(spot).behind(gimbalPull)) { if (!gimbalPull.isCovering) Column((if (gimbalPull.isOpen) Modifier.clearAndSetSemantics { } else Modifier).fillMaxWidth().padding(bottom = if (isCompact) 8.dp else 16.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                        Column(Modifier.fillMaxWidth().then(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
                         if (status.isRecording) MarkRow(viewModel.takes)
                         settings(null)
                         tools()
+                        }
+                        shutter()
                     } }
-                    shutter()
                 }
             }
         }
-        Dock(gimbalPull) { GimbalDock(viewModel, tracking, gimbalPage, gimbalPull, Modifier.fillMaxSize()) }
+        Dock(gimbalPull) { GimbalDock(viewModel, tracking, gimbalPage, gimbalPull, isLow = isWide && !gimbalPull.isFull && maxHeight < 480.dp, Modifier.fillMaxSize()) }
     }
 
     if (areAccessoriesOpen) {
@@ -474,9 +475,6 @@ private fun AroundPicture(isWide: Boolean, isFitted: Boolean, picture: @Composab
     }
 
 private val LEAST_NOTICES = 300.dp
-
-/** What the row with the shutter takes, with a little air. */
-private val SHUTTER_ROOM = 120.dp
 
 /** What the finger did on the picture. The picture and the buttons over it both need to know. */
 class LiveTouch(point: MutableState<Offset?>, tapped: MutableState<Boolean>) {
@@ -654,12 +652,12 @@ private fun ShutterRow(
 private val RecordRed = Color(0xffe5342b)
 
 @Composable
-fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
+fun RecordButton(isRecording: Boolean, size: Dp = 56.dp, onClick: () -> Unit) {
     val label = stringResource(if (isRecording) R.string.record_stop else R.string.record_start)
-    val side by animateDpAsState(if (isRecording) 22.dp else 40.dp, bouncy(), label = "record size")
-    val corner by animateDpAsState(if (isRecording) 6.dp else 20.dp, label = "record shape")
+    val side by animateDpAsState(size * if (isRecording) 0.4f else 0.72f, bouncy(), label = "record size")
+    val corner by animateDpAsState(if (isRecording) size * 0.1f else size * 0.36f, label = "record shape")
     Box(
-        Modifier.size(56.dp).border(3.dp, Color.White, CircleShape).clip(CircleShape)
+        Modifier.size(size).border(size / 19, Color.White, CircleShape).clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         Alignment.Center,
     ) { Box(Modifier.size(side).background(RecordRed, RoundedCornerShape(corner))) }

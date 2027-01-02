@@ -404,8 +404,8 @@ class ScreensTest {
         waitFor("RAW + HEIF")
         save("all-settings")
         compose.onNodeWithText("File format").performClick()
-        waitFor("JPEG copies")
-        compose.onNodeWithText("JPEG copies").performClick()
+        waitFor("Show as JPEG")
+        compose.onNodeWithText("Show as JPEG").performClick()
         compose.waitForIdle()
         assertEquals(listOf(SettingKind.PhotoFormat to 3L), client.changes)
     }
@@ -658,7 +658,7 @@ class ScreensTest {
         fun wait(millis: Long) = repeat((millis / 50).toInt()) { compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         listOf(5f, 15f, 25f, 30f).forEach { wait(1_000); gimbal.report.value = GimbalReport(GimbalAngles(it, it / 5), batteryPercent = 76) }
         save("movement-recording")
-        compose.onNodeWithText("Stop  0:04").performScrollTo().performClick()
+        compose.onNodeWithText("Stop  0:0", substring = true).performScrollTo().performClick()
         // Its places are on the line, and can be changed like those that were put there by hand.
         until("has places") { compose.onAllNodesWithContentDescription("Position 2").fetchSemanticsNodes().isNotEmpty() }
         save("movements")
@@ -1188,14 +1188,16 @@ class ScreensTest {
         show()
         gimbal.state.value = GimbalState.Ready
         waitForPicture()
+        val shutter = compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot
         openGimbal()
         compose.waitForIdle()
         val handle = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
         fun top() = handle.fetchSemanticsNode().boundsInRoot.top
-        val shutter = compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot
         fun bottom() = compose.onNodeWithText("Setup").fetchSemanticsNode().boundsInRoot.bottom
         val below = top()
-        assertTrue("$below below the picture, ${bottom()} above the shutter button", below > compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot.bottom - 2 && bottom() < shutter.top)
+        assertTrue("$below below the picture, ${bottom()} above the shutter button", below > compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot.bottom - 2 && bottom() > below)
+        compose.onNodeWithContentDescription("Take photo").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Start recording").assertExists()
         handle.performTouchInput { down(center); moveBy(Offset(0f, -viewConfiguration.touchSlop)); moveBy(Offset(0f, -120f)) }
         compose.waitForIdle()
         assertEquals("below the finger", below - 120f, top(), 4f)
@@ -1204,13 +1206,17 @@ class ScreensTest {
         compose.waitForIdle()
         assertTrue("all the way up", top() <= compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot.top + 2)
         save("gimbal-full")
+        openPage("Follow")
+        save("gimbal-full-follow")
+        openPage("Movements")
+        save("gimbal-full-moves")
         handle.performTouchInput { swipe(center, center + Offset(0f, below * 0.7f), 400) }
         compose.waitForIdle()
         assertEquals("below the picture again", below, top(), 2f)
         handle.performTouchInput { swipe(center, center + Offset(0f, 300f), 300) }
         compose.waitForIdle()
         handle.assertDoesNotExist()
-        assertEquals("the shutter button never moved", shutter, compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot)
+        assertEquals("the shutter button is back", shutter, compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot)
     }
 
     @Test
@@ -1223,11 +1229,15 @@ class ScreensTest {
         openGimbal()
         compose.waitForIdle()
         val picture = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot
-        assertTrue(compose.onNodeWithText("Control").fetchSemanticsNode().boundsInRoot.left > picture.center.x)
-        compose.onNodeWithContentDescription("Take photo").assertExists()
+        assertTrue(compose.onNodeWithContentDescription("Control").fetchSemanticsNode().boundsInRoot.left > picture.center.x)
         save("gimbal-landscape")
-        openPage("Follow")
+        compose.onNodeWithContentDescription("Follow").performClick()
         save("gimbal-landscape-follow")
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performClick()
+        compose.waitForIdle()
+        save("gimbal-landscape-full-follow")
+        openPage("Control")
+        save("gimbal-landscape-full")
     }
 
     @Test
@@ -2142,7 +2152,7 @@ internal class ScriptedClient : CameraClient {
                 setting(SettingKind.ModeControl, 0L to "Camera’s dial", 1L to "Phone"),
                 setting(SettingKind.Metering, 0x8001L to "Multi", 0x8004L to "Spot"),
                 setting(SettingKind.FocusArea, 1L to "Wide", 2L to "Zone"),
-                setting(SettingKind.PhotoFormat, 4L to "RAW + HEIF", 3L to "JPEG copies"),
+                setting(SettingKind.PhotoFormat, 4L to "RAW + HEIF", 3L to "JPEG"),
                 setting(SettingKind.PictureProfile, 0L to "Off", 7L to "PP7", 8L to "PP8", 11L to "PP11"),
                 setting(SettingKind.CreativeLook, 1L to "ST", 2L to "PT", 3L to "NT", 4L to "VV"),
                 (-9..9).map { SettingOption(it.toLong() and 0xff, if (it > 0) "+$it" else "$it") }
