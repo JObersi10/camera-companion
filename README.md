@@ -33,7 +33,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 | **Let it do the move** | **Give every button a job** |
 | [<img src="docs/images/shortcuts.webp" alt="A shortcut that records while the gimbal turns and the focus is pulled" width="300">](docs/images/shortcuts.webp) | [<img src="docs/images/controller.webp" alt="A drawn game controller with a symbol on each button for what it does" width="300">](docs/images/controller.webp) |
 | **Turn the gimbal** | **From your wrist** |
-| [<img src="docs/images/gimbal.webp" alt="A large stick in a ring that shows where the gimbal points, with buttons to follow, use the phone, centre and record a movement" width="300">](docs/images/gimbal.webp) | [<img src="docs/images/watch.webp" alt="A round watch with the live picture and one button, its menu, and a stick for the gimbal" width="300">](docs/watch.md) |
+| [<img src="docs/images/gimbal.webp" alt="The live picture, and below it a stick in a ring that shows where the gimbal points, with buttons to follow, use the phone, centre and make movements" width="300">](docs/images/gimbal.webp) | [<img src="docs/images/watch.webp" alt="A round watch with the live picture and one button, its menu, and a stick for the gimbal" width="300">](docs/watch.md) |
 | **Edit** | **Tap what you want to change** |
 | [<img src="docs/images/editor.webp" alt="Photo editor with automatic changes and presets" width="300">](docs/images/editor.webp) | [<img src="docs/images/editor-select.webp" alt="Cut-outs of the subject, the background and the sky to choose from" width="300">](docs/images/editor-select.webp) |
 
@@ -55,7 +55,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 
 ### ⚡ Automate
 - **[Shortcuts](docs/shortcuts.md)** do several things by themselves, one after the other or at the same time: record, turn the gimbal, pull the focus, change settings, repeat, or wait until somebody comes
-- **Record a movement of the gimbal** and let it repeat it, slower, faster or backwards
+- **Record a movement of the gimbal**, change its places and pauses, and let it repeat it while the camera records
 - Start one on the screen, with a button of a controller, or from **[Tasker, MacroDroid](docs/automation.md)** and other apps, which can also react to the camera
 
 ### 🎯 Follow

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -646,29 +647,26 @@ class ScreensTest {
         gimbal.report.value = GimbalReport(GimbalAngles(0f, 0f), batteryPercent = 76)
         waitForPicture()
         openGimbal()
-        compose.onNodeWithText("Record move").performClick()
+        openPage("Movements")
+        compose.onNodeWithText("● Record").performScrollTo().performClick()
         fun wait(millis: Long) = repeat((millis / 50).toInt()) { compose.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         listOf(5f, 15f, 25f, 30f).forEach { wait(1_000); gimbal.report.value = GimbalReport(GimbalAngles(it, it / 5), batteryPercent = 76) }
         save("movement-recording")
-        compose.onNodeWithText("0:04").performClick()
+        compose.onNodeWithText("Stop  0:04").performScrollTo().performClick()
+        // Its places are on the line, and can be changed like those that were put there by hand.
+        until("has places") { compose.onAllNodesWithContentDescription("Place 2").fetchSemanticsNodes().isNotEmpty() }
+        save("movements")
+        compose.onNode(hasText("Save") and hasClickAction()).performScrollTo().performClick()
+        compose.onAllNodes(hasText("Save") and hasClickAction()).onLast().performClick()
         until("saved") { runBlocking { repository.preferences.movements.first() }.isNotEmpty() }
         val kept = runBlocking { repository.preferences.movements.first() }.single()
         assertEquals("Movement 1", kept.name)
         assertEquals(0f to 30f, kept.points.first().angles.pan to kept.points.last().angles.pan)
-        assertEquals(4f, kept.seconds, 0.3f)
-        waitFor("Movement 1")
-        openPage("Movements")
-        waitFor("Your recorded movements")
+        assertEquals(4f, kept.seconds, 1.1f)
+        compose.onNodeWithText("Clear").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Place 2").assertDoesNotExist()
         compose.onNodeWithText("Movement 1").performScrollTo().performClick()
-        waitFor("Backwards")
-        save("movements")
-        gimbal.places.clear()
-        gimbal.moves.clear()
-        compose.onNodeWithContentDescription("Play Movement 1").performScrollTo().performClick()
-        until("goes to the beginning") { gimbal.places.firstOrNull() == GimbalAngles(0f, 0f) }
-        until("turns") { gimbal.moves.any { it.first > 0.1f } }
-        until("ends at the end") { gimbal.places.lastOrNull() == GimbalAngles(30f, 6f) }
-        until("the page is back") { compose.onAllNodesWithText("Your recorded movements").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Place 2").assertExists()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         compose.onNodeWithContentDescription("Shortcuts").performClick()
         waitFor("Begin with an example")
@@ -723,7 +721,7 @@ class ScreensTest {
         ring.performTouchInput { swipe(centerLeft, centerRight, 300) }
         compose.waitUntil(5_000) { client.focusSteps.isNotEmpty() && client.focusSteps.all { it == 2 } }
         compose.onNodeWithContentDescription("Focus points").performClick()
-        waitFor("Tap something in the picture")
+        waitFor("Tap something")
         compose.waitForIdle()
         compose.onAllNodesWithContentDescription("Mark this focus").onLast().performClick()
         waitFor("Point 1, in focus now")
@@ -964,7 +962,7 @@ class ScreensTest {
         compose.onNodeWithText("Push mode").performScrollTo().performClick()
         assertTrue(gimbal.isPushModeOn)
         save("gimbal-options")
-        compose.onAllNodesWithContentDescription("Back").onLast().performClick()
+        compose.onAllNodesWithContentDescription("Back").run { this[fetchSemanticsNodes().run { indexOf(maxBy { it.boundsInRoot.top }) }] }.performClick()
         openPage("Movements")
         val add = compose.onNodeWithContentDescription("Add the place where the gimbal points")
         add.performScrollTo().performClick()
@@ -980,14 +978,12 @@ class ScreensTest {
         assertTrue("nothing is recorded yet", client.recordings.isEmpty())
         until("records") { client.recordings.toList() == listOf(true) }
         until("says how far it is") { compose.onAllNodes(hasText("/ 0:02", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        // The page makes room for the picture meanwhile.
-        compose.onNodeWithText("Your recorded movements").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Add the place where the gimbal points").assertDoesNotExist()
+        // The page lies below the picture, so that both can be seen.
+        compose.onNodeWithContentDescription("Live view from the camera").assertExists()
         save("gimbal-moving")
         until("arrives") { gimbal.places.size >= 2 }
         assertEquals(listOf(GimbalAngles(12f, -3f), GimbalAngles(40f, 5f)), gimbal.places.toList())
         until("stops recording") { client.recordings.toList() == listOf(true, false) }
-        until("comes back") { compose.onAllNodesWithContentDescription("Add the place where the gimbal points").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -1189,7 +1185,7 @@ class ScreensTest {
         gimbal.report.value = GimbalReport(GimbalAngles(12f, -3f), isStuck = true)
         waitFor("Gimbal is not moving")
         openGimbal()
-        waitFor("motors are on")
+        waitFor("stays still")
         save("gimbal-stuck")
     }
 

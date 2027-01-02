@@ -4,6 +4,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +13,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -37,14 +42,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.GimbalAngles
+import app.jobersi10.cameracompanion.core.GimbalAxis
 import app.jobersi10.cameracompanion.core.turnBetween
 import kotlin.math.PI
 import kotlin.math.abs
@@ -70,7 +77,7 @@ private const val EDGE = 0.24f
  * horizon moves like it would for somebody who looks through the camera, and a mark on its rim shows how far it turned.
  */
 @Composable
-internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Unit, onLean: (Float) -> Unit, onLevel: () -> Unit) {
+internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Unit, onLean: (Float) -> Unit, onLevel: () -> Unit, onCenter: ((GimbalAxis) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     var knob by remember { mutableStateOf(Offset.Zero) }
     var lean by remember { mutableFloatStateOf(0f) }
@@ -169,10 +176,10 @@ internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: 
             // For people who cannot see the curve.
             Box(Modifier.align(Alignment.BottomCenter).size(160.dp, 40.dp).semantics { contentDescription = leanDescription; stateDescription = "${(angles?.roll ?: 0f).roundToInt()}°" })
         }
-        if (angles != null) Row(Modifier.clearAndSetSemantics { }, Arrangement.spacedBy(28.dp)) {
-            Reading(R.string.gimbal_pan, angles.pan)
-            Reading(R.string.gimbal_tilt, angles.tilt)
-            Reading(R.string.gimbal_lean, angles.roll)
+        if (angles != null && onCenter != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Reading(R.string.gimbal_pan, angles.pan) { onCenter(GimbalAxis.Pan) }
+            Reading(R.string.gimbal_tilt, angles.tilt) { onCenter(GimbalAxis.Tilt) }
+            Reading(R.string.gimbal_lean, angles.roll) { onCenter(GimbalAxis.Roll) }
         }
     }
 }
@@ -206,8 +213,22 @@ private fun DrawScope.chevron(at: Offset, degrees: Float, color: androidx.compos
     drawPath(Path().apply { moveTo(at.x - arm / 2, at.y - arm); lineTo(at.x + arm / 2, at.y); lineTo(at.x - arm / 2, at.y + arm) }, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
+/** How far one direction is from its middle. A tap brings it back there. */
 @Composable
-private fun Reading(title: Int, degrees: Float) = Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Text("${degrees.roundToInt()}°", style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(title), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Reading(title: Int, degrees: Float, onCenter: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val name = stringResource(title)
+    val description = stringResource(R.string.center_axis, name)
+    Column(
+        Modifier.width(96.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).clickable(role = Role.Button, onClick = onCenter)
+            .semantics { contentDescription = description }.padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // In the middle there is nothing to bring back.
+            if (abs(degrees) >= 1f) Icon(painterResource(R.drawable.ic_center), null, Modifier.size(14.dp), tint = colors.primary)
+            Text("${degrees.roundToInt()}°", style = MaterialTheme.typography.titleMedium)
+        }
+        Text(name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+    }
 }

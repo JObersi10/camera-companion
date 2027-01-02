@@ -22,7 +22,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ⬜ Blackmagic over the network, with a picture
 - ✅ Receiving photos that were chosen on a Sony camera, with a notification
 - 🔄 The camera ends such a transfer by itself, and hears of it when the phone cancels
-- ✅ Switching a Sony camera between 2.4 and 5 GHz, also by itself when connecting. 🔄 From the question before an import
+- ✅ Switching a Sony camera between 2.4 and 5 GHz, also by itself when connecting. ✅ From the question before an import, and back afterwards
 - 🔄 Waking up when a Sony camera is switched on nearby, and importing in the background
 - ⬜ The same for GoPro and Blackmagic
 - ✅ Sony over a USB cable: connecting and live view. 🔄 Everything after that, and copying photos from any brand at a cable
@@ -71,17 +71,19 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ DJI RS 4 Mini: turning, saved positions, sleep and wake, calibration, following a subject
 - ✅ Softer starts and stops, and speeds sent as often as DJI's app does
 - ✅ The gimbal copies how the phone is turned
-- ✅ Recording a movement of the gimbal and repeating it. 🔄 Slower, faster or backwards
+- ✅ Recording a movement of the gimbal. 🔄 As places that can be changed, saved and loaded
 - ✅ Pausing while somebody is followed, and going on from there
 - 🔄 Hand signs: an open hand steers the gimbal, a closed one stops it, a peace sign starts following
 - ✅ Following somebody who is so close that only the face is left
 - 🔄 A place in the picture of one's own, while the gimbal follows
-- 🔄 Following somebody who moves freely in the picture
+- ✅ Following somebody who moves freely in the picture
+- 🔄 Not taking whoever turned away for a stranger
+- 🔄 The gimbal page below the live picture, over all of it, or gone
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
-- 🔄 A speed of its own for panning, tilting and rotating, smoothing, and the right stick of a controller for rotating
+- ✅ A speed of its own for panning, tilting and rotating, and smoothing. 🔄 The right stick of a controller for rotating
 - 🔄 Places visited in one flowing movement, recorded if wanted, and each direction centred by itself
-- 🔄 Following tilts down sooner when a face is seen
+- ✅ Following tilts down sooner when a face is seen
 - ⬜ Limits: how far the gimbal may turn to each side, so that no cable is pulled and nothing bumps into the camera. For the stick, following, the phone and places alike
 - ⬜ A place also remembers the picture: focus, aperture, ISO, white balance and zoom. One tap brings all of it back
 - ⬜ Going round through places again and again, with a rest at each
@@ -110,7 +112,13 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Stacks of what belongs together, stars for the sharpest photos, looks taken from other photos, details to edit
 - 🔄 Two videos in step by timecode or sound
 
-### Later, for a better photo editor
+### Help
+
+- 🔄 Step-by-step guides where a camera is added, looking for updates, and a way to report problems
+- ⬜ A tutorial of its own in `docs/`: a picture of every page with what each part does, so that people can follow it and search in it. More detail than fits in the app
+- ⬜ More that happens by itself: opening the live view once the camera is connected, following as soon as the gimbal is, and a favourite preset for every import
+
+## Later, for a better photo editor
 
 Nobody works on these yet. Everything stays on the phone, so there will be no accounts, no cloud and no links to shared albums.
 

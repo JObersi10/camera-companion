@@ -17,13 +17,13 @@ location. When the camera is gone, location stops after 15 minutes and the rest 
 small and in the corner, zoom is a button like aperture, and tapping an on-or-off setting again switches it.
 
 **Following that keeps your eyes in the middle.** Choose smooth, normal or responsive. It follows you when you come so close that only
-your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, *move freely* anywhere in the picture, or turn
+your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, be *anywhere* in the picture, or turn
 the gimbal while it follows. One button starts, pauses or stops it.
 
 **Shortcuts for your camera.** Put steps in a list, and camera and gimbal do them by themselves: record, turn, pull the focus, stop. One after the other,
 or at the same time. Start one with a tap, a button of a controller, or from Tasker and MacroDroid.
 
-**Your phone is the camera.** Turn your phone, and the gimbal turns the same way. Record a movement once, and let the gimbal repeat it: slower, faster or backwards.
+**Your phone is the camera.** Turn your phone, and the gimbal turns the same way. Record a movement once, change its places and pauses, and let the gimbal repeat it.
 
 **A gimbal that moves softly.** It starts and stops without a jerk, and everything for it is on one clear page with a large stick. Choose how fast it pans, tilts and rotates, and how softly.
 

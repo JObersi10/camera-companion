@@ -7,6 +7,7 @@ import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -58,8 +59,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Android begins with the last intent again after the app was ended, and that photo may be gone by then. Turning the phone is no beginning.
+        // After an update it does not even say that it is an old one.
         val isTurned = lastNonConfigurationInstance != null
-        if (isTurned || savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openedPhotos = photosIn(intent)
+        if (isTurned || savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openedPhotos = photosIn(intent).filter { isStillThere(it, contentResolver::getType) }
         if (savedInstanceState == null) connectFrom(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { (application as CompanionApplication).cameras.resumeLocationTagging() }
@@ -203,3 +205,6 @@ class MainActivity : ComponentActivity() {
         const val DEAD_ZONE = 0.15f
     }
 }
+
+/** Whether the phone still knows this photo. Other apps may not tell the type of theirs, so only the phone's own list is asked. */
+internal fun isStillThere(photo: Uri, typeOf: (Uri) -> String?) = photo.authority != MediaStore.AUTHORITY || typeOf(photo) != null

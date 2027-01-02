@@ -1,6 +1,6 @@
 # Shortcuts
 
-✅ Started from the watch with a Sony α6700 and a DJI RS 4 Mini. Recorded movements of the gimbal play back exactly.
+✅ Started from the watch with a Sony α6700 and a DJI RS 4 Mini. Movements recorded in an earlier version played back exactly. 🔄 Turning them into places that can be changed.
 🔄 **Not every step has been tried for real**, such as waiting for somebody or changing a setting slowly.
 
 A shortcut is a list of steps that camera and gimbal do by themselves. Between two steps you choose **Then** or **At the same time**, and what
@@ -17,7 +17,7 @@ belongs together can begin a little later. That makes a camera move: the gimbal 
 | Change a setting slowly | Through all values in between, within up to ten minutes, such as for a sunset |
 | Turn the gimbal to a place | Aims at exact angles. Long ways take as long as is safe for the camera |
 | Turn by some degrees | From wherever it points by then |
-| Repeat a [recorded movement](#recorded-movements) | Slower, faster or backwards |
+| Repeat a [saved movement](#movements) | Slower, faster or backwards |
 | Centre the gimbal, follow somebody, stop following | |
 | Focus on a point | Mark the points first: manual focus, *Focus*, the three dots |
 | Zoom | Runs for a time, so it does not end at exactly the same place every time |
@@ -28,14 +28,17 @@ belongs together can begin a little later. That makes a camera move: the gimbal 
 
 The whole list can run up to 20 times, or until you stop it.
 
-## Recorded movements
+## Movements
 
-*Accessories → DJI Ronin Gimbal → Record move*, then move the gimbal: with the stick, by turning your phone, with a controller, or with your hands in push mode.
-While you put a shortcut together, *Gimbal → Record a movement with this phone* does it in one go and adds the movement as a step.
-Afterwards it can be played again, in more or less time, or backwards, and it appears under *Gimbal* when you add a step.
+*Gimbal → Movements* has one line of places, each with a time to get there and a time to stay. There are two ways to fill it:
 
-The gimbal says only once a second where it points. The app draws a smooth way through these points and corrects itself on the way, so quick shaking within a second
-is not kept. It ends at exactly the same place.
+- **By hand**: point the gimbal somewhere and press +
+- **● Record**: move the gimbal with the stick, your phone, a controller, or your hands in push mode. Its places and pauses then appear on the line
+
+Either way, everything can be changed afterwards, turned around, and saved. *Start* goes through all places in one flowing movement and records meanwhile, if that is on.
+*Preview* only shows the way. Saved movements are steps for shortcuts too, and *Gimbal → Record a movement with this phone* makes one while you put a shortcut together.
+
+The gimbal says only once a second where it points, so quick shaking within a second is not kept. Times are whole seconds.
 
 ## Starting one
 

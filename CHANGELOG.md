@@ -16,15 +16,18 @@ imported.
 - Tasker, MacroDroid and other apps can take photos, record and run shortcuts, and are told what happens. Off until you allow it
 - Shortcuts: camera and gimbal do several things by themselves, one after the other or at the same time, such as turning while the focus is pulled during a recording. With countdowns, repeats, series of photos, slow changes of a setting, and waiting for a tap or for somebody. Started on the screen, on the watch or with a button of a controller
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
-- Movements of the gimbal can be recorded and repeated, slower, faster or backwards. A shortcut can record one with the phone while you put it together
+- Movements of the gimbal can be recorded. Their places and pauses appear on a line, where all of it can be changed, turned around, saved and loaded. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
+- The gimbal page lies below the live picture, which stays in use. Pulled up it fills the screen, and pulled down it is gone
 - The stick for the gimbal has a speed of its own for panning, tilting and rotating, and smoothing, with which it starts softly and comes to rest slowly. The recording button is beside it
 - The right stick of a game controller rotates the picture
 - Places of the gimbal are visited in one flowing movement that starts and ends softly. The camera records meanwhile if you want, and the live picture stays visible
-- Pan, tilt and rotation can be centred one by one, and the dial shows the whole way round
+- A tap on the degrees of pan, tilt or rotation brings this one back to its middle, and the dial shows the whole way round
+- *Movements* has a small stick and push mode, to put places without leaving it
+- One question decides where you are in the picture while you are followed: at one place, where you are, or anywhere
 - Whatever cannot be done right now says why, in red and with a sign: a gimbal that sleeps, somebody who is being followed, a recording that did not start
 - After an import that switched the camera to 5 GHz, the app offers to go back to 2.4 GHz, or always does so by itself
-- In the editor, a tap on somebody selects this one person, and nobody beside or behind them
+- In the editor, a tap on somebody selects this one person, and nobody beside or behind them. Zoomed in, a tap selects something smaller, such as a shirt
 - What is selected stays red until you change something, and selections can be put in another order
 - Presets for Lightroom (XMP and lrtemplate) can be imported, several at once
 - Sliders in the editor are stronger towards their end. Curves are larger, and the grading wheels follow slowly, for exact work
@@ -36,7 +39,7 @@ imported.
 - A photo while a Sony camera is set to video is explained after a few seconds, and a time-lapse stops instead of counting photos that were never taken
 - RAW files of other makers: Canon (CR3, CR2), Nikon, Fujifilm, Panasonic, Olympus, Pentax and others, and DNG. They open, can be edited with all their shades, and are copied from a camera at a USB cable
 - A setting for what the phone’s gallery shows of imports: nothing, JPEG only, or the original files. With JPEG, every RAW and HIF gets a JPEG copy while the next file arrives
-- *Move freely*: whoever is followed may be anywhere in the picture, and the gimbal only turns when they are about to leave it
+- *Anywhere*: whoever is followed may be anywhere in the picture, and the gimbal only turns when they are about to leave it
 - In the editor, several things can be selected together by tapping them, and *− Remove* takes one away. On walls, trees or sky, a tap selects a zone around it that stops at edges and at other colours
 - Importing over 2.4 GHz asks first whether to switch the camera to 5 GHz. Afterwards the app connects again and the import starts by itself
 - The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
@@ -125,7 +128,6 @@ imported.
 ### Changed
 - One round pad for the gimbal, which shows the horizon and the direction like a look through the camera. The curve below it rotates the picture, two short taps make it level, and a finger that goes almost straight to a side turns only to that side
 - Focus points are made, chosen and played right below the live view, without a page that covers the picture
-- The movements of the gimbal have one page: the places it goes to, and below them what was recorded
 - Focus points and places of the gimbal are numbers on a line with the time between them, and shortcuts a list with one line for each step
 - The settings are sorted into pages, such as *Import and gallery*, *Shooting* and *Buttons and automation*, instead of one long list
 - Imports no longer show in the phone’s gallery, unless you choose it. The library offers to move earlier ones out of it, and their ratings and edits stay
@@ -151,6 +153,10 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- Somebody who turned away or leaned back was noted as a stranger and then refused for seconds, although nobody else was there
+- A camera that answered with an empty list once was said not to offer a choice of Wi-Fi band
+- After an update, the app no longer opens a photo again that is gone
+- The bar of a finished import no longer hides the button for the next one
 - Following took things on a table for the person it had lost. Now it needs to see a face, or somebody who moves
 - The gimbal went down right before and after it lost somebody, because it believed that they had dropped
 - Switching to 5 GHz before an import did nothing when the camera refused at first. Now it is asked again

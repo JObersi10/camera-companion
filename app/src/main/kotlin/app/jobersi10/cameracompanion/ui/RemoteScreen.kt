@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -337,7 +338,9 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var isMonitorOpen by remember { mutableStateOf(false) }
     var isLookOpen by remember { mutableStateOf(false) }
     var areAllSettingsOpen by remember { mutableStateOf(false) }
-    var isGimbalOpen by remember { mutableStateOf(false) }
+    var isGimbalOpen by rememberSaveable { mutableStateOf(false) }
+    var isGimbalFull by rememberSaveable { mutableStateOf(false) }
+    val gimbalPage = rememberSaveable { mutableStateOf(GimbalPage.Main) }
     var areAccessoriesOpen by remember { mutableStateOf(false) }
     var isTimeLapseOpen by remember { mutableStateOf(false) }
     var isFocusOpen by remember { mutableStateOf(false) }
@@ -348,7 +351,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val sheets = ButtonSheets(
         onMonitor = { isMonitorOpen = true }, onLook = { isLookOpen = true }, onMore = { areAllSettingsOpen = true }, onShortcuts = { areShortcutsOpen = true },
-        onAccessories = { areAccessoriesOpen = true }, onGimbal = { isGimbalOpen = true }, onFocus = { isFocusOpen = true },
+        onAccessories = { areAccessoriesOpen = true }, onGimbal = { isGimbalOpen = true; isGimbalFull = false }, onFocus = { isFocusOpen = true },
     )
     SideEffect { onSheets(sheets) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
@@ -381,6 +384,9 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 val tools = @Composable {
                     ToolRow(buttons.bar, viewModel, status, sheets, isCompact, onArrange)
                 }
+                // In place of the settings, so that the picture stays free and the shutter stays where it is.
+                val dockHeight = (if (isPictureWide) this@BoxWithConstraints.maxHeight - this@BoxWithConstraints.maxWidth * 2 / 3 - SHUTTER_ROOM else this@BoxWithConstraints.maxHeight * 0.45f).coerceIn(this@BoxWithConstraints.maxHeight * 0.4f, this@BoxWithConstraints.maxHeight * 0.6f)
+                val gimbal = @Composable { modifier: Modifier -> GimbalDock(viewModel, tracking, gimbalPage, isGimbalFull, { isGimbalFull = it }, { isGimbalOpen = false }, modifier) }
                 val shutter = @Composable { ShutterRow(viewModel, state, status, buttons.side.firstOrNull(), sheets, isCompact) }
                 if (isWide) Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -389,9 +395,12 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         Row { PictureButtons(viewModel, status, sheets) }
                     }
                     if (status.isRecording) MarkRow(viewModel.takes)
-                    settings { tools(); shutter() }
+                    if (isGimbalOpen && !isGimbalFull) {
+                        gimbal(Modifier.weight(1f))
+                        shutter()
+                    } else settings { tools(); shutter() }
                 } else Column(Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
-                    Column(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier, Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                    if (isGimbalOpen && !isGimbalFull) gimbal(Modifier.fillMaxWidth().height(dockHeight)) else Column(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier, Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
                         if (status.isRecording) MarkRow(viewModel.takes)
                         settings(null)
                         tools()
@@ -400,14 +409,14 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 }
             }
         }
+        if (isGimbalOpen && isGimbalFull) Surface(Modifier.fillMaxSize()) { GimbalDock(viewModel, tracking, gimbalPage, isFull = true, { isGimbalFull = it }, { isGimbalOpen = false }, Modifier.fillMaxSize()) }
     }
 
     if (areAccessoriesOpen) {
-        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; isGimbalOpen = true }) { areAccessoriesOpen = false }
+        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; isGimbalOpen = true; isGimbalFull = false }) { areAccessoriesOpen = false }
     }
     if (isTimeLapseOpen) TimeLapseSheet(viewModel) { isTimeLapseOpen = false }
     if (isPanoramaOpen) PanoramaSheet(viewModel, tracking.turn.isSideways) { isPanoramaOpen = false }
-    if (isGimbalOpen) GimbalSheet(viewModel, tracking) { isGimbalOpen = false }
     if (areAllSettingsOpen) {
         AllSettingsSheet(status.settings, onArrange = { areAllSettingsOpen = false; onArrange() }, onOpen = { listedSetting = it }, onClose = { areAllSettingsOpen = false })
     }
@@ -460,6 +469,9 @@ private fun AroundPicture(isWide: Boolean, isFitted: Boolean, picture: @Composab
     }
 
 private val LEAST_NOTICES = 300.dp
+
+/** What the row with the shutter takes, with a little air. */
+private val SHUTTER_ROOM = 120.dp
 
 /** What the finger did on the picture. The picture and the buttons over it both need to know. */
 class LiveTouch(point: MutableState<Offset?>, tapped: MutableState<Boolean>) {

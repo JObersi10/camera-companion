@@ -495,8 +495,15 @@ class CameraRepository(
             is ConnectionState.Failed -> device.id
         }
 
+    private val mutableChangingBand = MutableStateFlow<WifiBand?>(null)
+
+    /** The band that the camera is changed to right now, until it is connected again. */
+    val changingBand = mutableChangingBand.asStateFlow()
+
     /** The camera has to start its Wi-Fi anew, so an open connection is closed first and opened again afterwards. */
     suspend fun changeBand(device: CameraDevice, band: WifiBand): SetupResult {
+        mutableChangingBand.value = band
+        try {
         val wasConnected = client.state.value is ConnectionState.Connected && lastCamera.first()?.id == device.id
         if (wasConnected) {
             disconnect()
@@ -505,8 +512,15 @@ class CameraRepository(
         val result = setup.setWifiBand(device.id, band)
         // Preferring 5 GHz would change it back before connecting. What was chosen last counts.
         if (result == SetupResult.Done && band == WifiBand.Ghz24) preferences.setFastWifiPreferred(false)
-        if (wasConnected) connect(device)
+        if (wasConnected) {
+            connect(device)
+            // Until it is back, there is something to wait for.
+            withTimeoutOrNull(CONNECT_TIMEOUT_MILLIS) { client.state.first { it is ConnectionState.Connected || it is ConnectionState.Failed } }
+        }
         return result
+        } finally {
+            mutableChangingBand.value = null
+        }
     }
 
     fun disconnect() {

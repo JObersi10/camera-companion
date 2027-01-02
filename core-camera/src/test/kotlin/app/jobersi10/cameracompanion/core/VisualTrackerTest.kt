@@ -271,6 +271,20 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `whoever looks smaller for a moment, turned away or leaning back, is not noted as a stranger`() {
+        val tracker = VisualTracker().apply { isLocked = true }
+        fun person(x: Float, size: Float) = head(x, 90f, size).let { Body(it, it) }
+        // Their clothes lie in front of something that the smaller box takes for theirs.
+        fun scene() = Scene().put(other, 190f, 90f, 12f).put(other, 190f, 106f, 24f).putSomebody(150f, 90f, 80f).picture()
+        tracker.start(scene(), 150f / WIDTH, 138f / HEIGHT, 190f / WIDTH, 190f / HEIGHT, person(150f, 80f))
+        repeat(20) { tracker.update(scene(), people = people(person(150f, 80f))) }
+        repeat(8) { tracker.update(scene(), people = people(person(190f, 12f))) }
+        assertEquals("they are alone", 0, tracker.strangerCount)
+        tracker.update(scene(), people = people(person(150f, 80f), person(190f, 12f)))
+        assertEquals("now somebody else is beside them", 1, tracker.strangerCount)
+    }
+
+    @Test
     fun `whoever was once followed is never refused for having been left for something else`() {
         val tracker = startedOnSomebody(80f)
         fun me(x: Float) = Scene().put(subject, x, 100f).picture()

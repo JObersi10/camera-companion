@@ -13,7 +13,7 @@ edits them. Start here, then read [ROADMAP.md](ROADMAP.md) for what is open and
 | `camera-sony`, `camera-gopro`, `camera-blackmagic` | One brand each, behind `CameraClient` | `camera-link` |
 | `gimbal-dji` | DJI RS gimbals over Bluetooth | `core-camera` |
 | `tracking` | Neural networks on ONNX Runtime: finding the subject and the sky of a photo | `core-camera` |
-| `gestures` | MediaPipe: hand signs, finding people, selecting what was tapped. Google's statistics are removed here | `core-camera` |
+| `gestures` | MediaPipe: hand signs, finding people and cutting out one of them, selecting what was tapped. Google's statistics are removed here | `core-camera` |
 | `media` | JPEG, HIF and RAW decoding (C++ with libheif, libde265 and LibRaw), metadata | – |
 | `wear` | The app for watches. Shows what `WatchServer` in `app` sends, and asks it to do things. Both speak `WatchLink` from `core-camera` | `core-camera` |
 | `app` | Screens in Jetpack Compose, the photo editor in `edit/`, the video player in `video/` | all |
@@ -108,6 +108,9 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Right after a Bluetooth connection ended, a Sony camera's list of services can be empty once. `whileListIsEmpty` connects anew before believing that something is not offered.
 - The gimbal turns to an angle (`goTo`) at one constant speed, with a jerk at both ends. Movements that are filmed go through `Gimbal.play`, which steers by speed.
 - MediaPipe's interactive segmenter takes trousers that look alike along from other people. `PersonCutter` asks the network for bodies whose place it is.
+- Somebody is only a stranger if they and the subject are in the same picture. A head that turns away measures smaller, and was noted as somebody else in the very clothes of the subject.
+- The gimbal page is part of the live view's page (`GimbalDock`), not a sheet. In a test it stands beside the controls, so *Back* and *Close* exist more than once.
+- Android starts an app again after an update with the intent of before, without a word about it. What that points to may be gone (`isStillThere`).
 - A slider's end is stronger than its number (`heavier`), but never warmth and tint, which have to make a picked white exactly white.
 - DataStore before 1.3.0 can leave whoever begins to listen during a save with the old value until the next one. It looked like a flaky
   test for a while. `SavedForEveryoneTest` repeats that moment. Never go back to an older version.

@@ -263,6 +263,9 @@ class VisualTracker {
         if (strangers.size > MOST_STRANGERS) strangers.removeAt(0)
     }
 
+    /** Whether both may be the same head, found twice. */
+    private fun FocusBox.holds(other: FocusBox) = abs(other.centerX - centerX) < width / 2 && abs(other.centerY - centerY) < height / 2
+
     private fun isStranger(picture: TrackingPicture, place: Target): Boolean {
         if (strangers.isEmpty()) return false
         val colors = colorsOf(picture, whole(place))
@@ -486,7 +489,9 @@ class VisualTracker {
         // While the subject is in plain view, whoever cannot be them by their size is somebody else, and stays that wherever they are seen.
         if (isPerson && !isLost && proof == null && people != null && people.isNew && headFrame > frame - 15) {
             // But only smaller ones. If a small face is followed by mistake, the large one is the subject, and must not be refused later.
-            for (head in people.heads) if (!hasPossibleSize(head, picture) && head.height * picture.height < headHeight) Body.ofFace(head).chest.let {
+            // Alone in the picture it is them, turned away or leaning back, which also makes a head look smaller. Somebody else is seen beside them.
+            val own = people.heads.filter { hasPossibleSize(it, picture) }.minByOrNull { hypot(it.centerX * picture.width - current.x, it.centerY * picture.height - current.y) }
+            if (own != null) for (head in people.heads) if (!hasPossibleSize(head, picture) && head.height * picture.height < headHeight && !own.holds(head)) Body.ofFace(head).chest.let {
                 rememberColors(picture, Target(it.centerX * picture.width, it.centerY * picture.height, it.width * picture.width, it.height * picture.height))
             }
         }

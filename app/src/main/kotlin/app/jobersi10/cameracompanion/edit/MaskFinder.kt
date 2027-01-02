@@ -33,6 +33,9 @@ interface PartFinder : AutoCloseable {
 
     /** [x] and [y] are parts of the photo, from 0 to 1. */
     suspend fun thing(photo: Bitmap, x: Float, y: Float): MaskGrid?
+
+    /** Like [thing] for somebody who zoomed in, so that only these parts of the [width] and [height] of the photo are on the screen. They mean something smaller. */
+    suspend fun detail(photo: Bitmap, x: Float, y: Float, width: Float, height: Float): MaskGrid? = thing(photo, x, y)
 }
 
 class MaskFinder(context: Context) : PartFinder {
@@ -127,6 +130,30 @@ class MaskFinder(context: Context) : PartFinder {
         return best?.let { refine(photo, it, grid.first, grid.second) }?.takeIf { it.coverage > LEAST / 20 }
     }
 
+    /** Only what is on the screen counts. Somebody who does not fit there was not meant as a whole, but their shirt or their hand. */
+    override suspend fun detail(photo: Bitmap, x: Float, y: Float, width: Float, height: Float): MaskGrid? = work {
+        val part = PhotoPart.around(x, y, width, height)
+        val picture = part.of(photo).forNetwork()
+        val (insideX, insideY) = part.inside(x, y)
+        val grid = gridOf(photo, FINE_MASK)
+        fun finish(answer: FloatArray, answerWidth: Int) = refine(photo, part.spread(answer, answerWidth, grid.first, grid.second), grid.first, grid.second, FINE_MASK)
+        val everybody = persons.masks(picture).orEmpty()
+        val mine = everybody.maxByOrNull { it.at(insideX, insideY) }?.takeIf { it.at(insideX, insideY) > ON_SOMEBODY && !part.cutsOff(it) }
+        val seen = things.at(picture, insideX, insideY)
+        if (mine != null) return@work finish(onlyThem(mine, everybody - mine, seen), mine.width)
+        val thing = seen?.let { ThingMask(it.width, it.height, connectedWith(withoutSurroundings(picture, certain(it.values), it.width, insideX, insideY), it.width, insideX, insideY)) }
+        val holds = thing != null && thing.at(insideX, insideY) > 0.3f
+        if (holds && !part.cutsOff(thing)) return@work finish(thing.values, thing.width)
+        // It goes on beyond the screen, so it is only the place around the finger, up to the next edge.
+        val zone = zoneAround(picture, insideX, insideY)
+        val answer = FloatArray(zone.width * zone.height) { at ->
+            val column = (at % zone.width + 0.5f) / zone.width
+            val row = (at / zone.width + 0.5f) / zone.height
+            zone.at(column, row) * if (holds) thing.at(column, row) else 1f
+        }
+        finish(answer, zone.width)
+    }
+
     override suspend fun thing(photo: Bitmap, x: Float, y: Float): MaskGrid? = work {
         person(photo, x, y)?.let { return@work it }
         val found = things.at(photo.forNetwork(), x, y)?.let { refine(photo, connectedWith(withoutSurroundings(photo, certain(it.values), it.width, x, y), it.width, x, y), it.width, it.height) }
@@ -200,13 +227,13 @@ internal class PhotoPart(private val left: Float, private val top: Float, privat
     }
 
     companion object {
-        /** As much of both sides as [share], with this place as close to its middle as the edges allow. */
-        fun around(x: Float, y: Float, share: Float) = PhotoPart((x - share / 2).coerceIn(0f, 1 - share), (y - share / 2).coerceIn(0f, 1 - share), share, share)
+        /** A part of this size, with this place as close to its middle as the edges allow. */
+        fun around(x: Float, y: Float, width: Float, height: Float = width) = PhotoPart((x - width / 2).coerceIn(0f, 1 - width), (y - height / 2).coerceIn(0f, 1 - height), width, height)
     }
 }
 
-private fun gridOf(photo: Bitmap): Pair<Int, Int> {
-    val scale = min(1f, MASK_SIZE / max(photo.width, photo.height))
+private fun gridOf(photo: Bitmap, size: Float = MASK_SIZE): Pair<Int, Int> {
+    val scale = min(1f, size / max(photo.width, photo.height))
     return max(2, (photo.width * scale).roundToInt()) to max(2, (photo.height * scale).roundToInt())
 }
 
@@ -406,8 +433,8 @@ private fun Bitmap.forNetwork(): Bitmap {
  * Networks answer in coarse steps. This fits the edges of their [answer] to those in the photo, with a guided
  * filter: inside a small window, the mask may only change where the brightness of the photo does.
  */
-internal fun refine(photo: Bitmap, answer: FloatArray, answerWidth: Int, answerHeight: Int): MaskGrid {
-    val scale = min(1f, MASK_SIZE / max(photo.width, photo.height).toFloat())
+internal fun refine(photo: Bitmap, answer: FloatArray, answerWidth: Int, answerHeight: Int, size: Float = MASK_SIZE): MaskGrid {
+    val scale = min(1f, size / max(photo.width, photo.height).toFloat())
     val width = max(2, (photo.width * scale).roundToInt())
     val height = max(2, (photo.height * scale).roundToInt())
     val colors = photo.pixels(width, height)
@@ -448,6 +475,9 @@ private fun fitted(mask: FloatArray, planes: List<FloatArray>, width: Int, heigh
 
 private const val ROUNDS = 3
 private const val MASK_SIZE = 768f
+
+/** For small things, which would only be a few places large otherwise. */
+private const val FINE_MASK = 1280f
 private const val SMOOTHNESS = 0.0008f
 private const val WINDOW = 6
 

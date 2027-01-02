@@ -256,6 +256,7 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.preferences.setReturnsToOldBand(isOn) }
     }
     val asksForOldBand = repository.asksForOldBand
+    val changingBand = repository.changingBand
     fun stayOnFastBand() = repository.stayOnFastBand()
 
     /** Ends the connection for a moment. It comes back by itself. */

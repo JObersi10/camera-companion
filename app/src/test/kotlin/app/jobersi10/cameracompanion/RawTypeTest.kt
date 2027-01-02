@@ -5,6 +5,8 @@ import app.jobersi10.cameracompanion.core.CameraFile
 import app.jobersi10.cameracompanion.core.MediaKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,5 +25,13 @@ class RawTypeTest {
         assertNull(typeOf("IMG_1.CR3"))
         assertEquals("image/x-sony-arw", typeOf("DSC1.ARW"))
         assertEquals("image/jpeg", typeOf("A.JPG", MediaKind.Jpeg))
+    }
+
+    @Test
+    fun `a photo that is gone is not opened again after an update, but one of another app is`() {
+        val own = android.net.Uri.parse("content://media/external/file/1")
+        assertFalse(isStillThere(own) { null })
+        assertTrue(isStillThere(own) { "image/jpeg" })
+        assertTrue(isStillThere(android.net.Uri.parse("content://com.example.files/1")) { null })
     }
 }

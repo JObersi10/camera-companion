@@ -201,7 +201,6 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[MOVEMENTS] = change(it[MOVEMENTS]?.let(::movementsOf).orEmpty()).toJson() }
     }
 
-    /** Whether the phone records the live view whenever the camera records, and whether with the sound around the phone. */
     /** Whether the app asks once a day whether there is a newer version. */
     val looksForUpdates: Flow<Boolean> = store.data.map { it[LOOKS_FOR_UPDATES] == true }
     suspend fun setLooksForUpdates(isOn: Boolean) {
@@ -217,6 +216,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     suspend fun setFilmsMovements(isOn: Boolean) {
         store.edit { it[FILMS_MOVEMENTS] = isOn }
     }
+
+    /** Whether the phone records the live view whenever the camera records, and whether with the sound around the phone. */
     val recordsAlong: Flow<Boolean> = store.data.map { it[RECORDS_ALONG] == true }
     suspend fun setRecordsAlong(isOn: Boolean) {
         store.edit { it[RECORDS_ALONG] = isOn }

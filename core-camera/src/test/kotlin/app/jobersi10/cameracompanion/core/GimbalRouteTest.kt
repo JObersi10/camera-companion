@@ -36,6 +36,36 @@ class GimbalRouteTest {
     }
 
     @Test
+    fun `a recorded way becomes a few places with their pauses, that can be changed and saved`() {
+        // To the right for ten seconds, a rest of four, up for five, and back over the rear. One point for each second, a little shaky.
+        fun at(second: Int): GimbalAngles = when {
+            second <= 10 -> GimbalAngles(second * 4f, 0f)
+            second <= 14 -> GimbalAngles(40f, 0f)
+            second <= 19 -> GimbalAngles(40f, (second - 14) * 3f)
+            else -> GimbalAngles(40f + (second - 19) * 20f, 15f)
+        }
+        val way = (0..29).map { second -> MovementPoint(second * 1000L, at(second).run { copy(pan = pan + second % 2 * 0.3f) }) }
+        val places = placesOf(way)
+        assertTrue("$places", places.size in 4..7)
+        assertEquals(4, places.sumOf { it.staySeconds })
+        assertEquals("rests at the right place", 40f, places.single { it.staySeconds > 0 }.angles.pan, 1f)
+        assertEquals("takes as long as before", 29, places.drop(1).sumOf { it.moveSeconds } + places.sumOf { it.staySeconds })
+        assertTrue("all lie where the gimbal can go", places.all { it.angles.pan in -180f..180f })
+        // Played again, it goes the same way round.
+        assertEquals(240f, movementThrough(places).points.last().angles.pan, 2f)
+    }
+
+    @Test
+    fun `what was set up by hand comes back as it was, and can be turned around`() {
+        val route = listOf(Waypoint(GimbalAngles(0f, 0f), 5, 2), Waypoint(GimbalAngles(20f, 0f), 4), Waypoint(GimbalAngles(40f, 0f), 4, 3), Waypoint(GimbalAngles(60f, 10f), 6))
+        assertEquals(route, placesOf(movementThrough(route).points))
+        val back = reversed(route)
+        assertEquals(listOf(60f, 40f, 20f, 0f), back.map { it.angles.pan })
+        assertEquals(listOf(6, 4, 4), back.drop(1).map { it.moveSeconds })
+        assertEquals(route.sumOf { it.staySeconds }, back.sumOf { it.staySeconds })
+    }
+
+    @Test
     fun `a preview stays nowhere and is brisk, and a new place gets a calm time of its own`() {
         val route = listOf(Waypoint(GimbalAngles(0f, 0f), 30, 30), Waypoint(GimbalAngles(52f, 0f), 30, 30), Waypoint(GimbalAngles(0f, 0f), 30, 30))
         assertEquals(4f, movementThrough(route, isPreview = true).seconds, 0.01f)

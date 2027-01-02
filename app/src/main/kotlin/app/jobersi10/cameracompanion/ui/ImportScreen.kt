@@ -79,6 +79,7 @@ import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.CameraShot
 import app.jobersi10.cameracompanion.core.MediaKind
 import app.jobersi10.cameracompanion.core.SeriesKind
+import app.jobersi10.cameracompanion.core.WifiBand
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -102,7 +103,10 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
     var previewed by remember { mutableStateOf<Long?>(null) }
     val tiles by viewModel.tiles.collectAsStateWithLifecycle()
     val band by viewModel.bandChange.collectAsStateWithLifecycle()
+    val changing by viewModel.changingBand.collectAsStateWithLifecycle()
     val slow by viewModel.slowImport.collectAsStateWithLifecycle()
+    // Whoever selects again is done with the last import. Its bar would stand where the button for the next one belongs.
+    LaunchedEffect(selection) { if (selection.isNotEmpty() && progress.total > 0 && !progress.isRunning) viewModel.dismissProgress() }
     val sharpest by viewModel.sharpest.collectAsStateWithLifecycle()
     if ((card as? CardState.Listed)?.isComplete == true) LaunchedEffect(shots) { viewModel.comparePictures(shots) }
     var openedSeries by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -161,7 +165,7 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
         },
     ) { insets ->
         when (val state = card) {
-            CardState.NotConnected -> if (band.isRunning) Message(R.string.band_changing, insets, isBusy = true) else Message(R.string.import_connect_first, insets)
+            CardState.NotConnected -> if (changing == WifiBand.Ghz24) Message(R.string.band_changing_back, insets, isBusy = true) else if (band.isRunning || changing != null) Message(R.string.band_changing, insets, isBusy = true) else Message(R.string.import_connect_first, insets)
             CardState.Unsupported -> Message(R.string.import_unsupported, insets)
             CardState.NoCard -> Message(R.string.import_no_card, insets)
             CardState.Failed -> Message(R.string.import_failed, insets, viewModel::refresh)

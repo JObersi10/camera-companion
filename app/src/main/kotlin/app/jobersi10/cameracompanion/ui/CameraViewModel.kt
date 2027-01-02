@@ -62,6 +62,7 @@ import app.jobersi10.cameracompanion.core.HandSign
 import app.jobersi10.cameracompanion.core.HandSigns
 import app.jobersi10.cameracompanion.core.LiveViewFrame
 import app.jobersi10.cameracompanion.core.Movement
+import app.jobersi10.cameracompanion.core.MovementPoint
 import app.jobersi10.cameracompanion.core.MovementRecorder
 import app.jobersi10.cameracompanion.core.OptionSymbol
 import app.jobersi10.cameracompanion.core.People
@@ -87,7 +88,9 @@ import app.jobersi10.cameracompanion.core.ZoomWatch
 import app.jobersi10.cameracompanion.core.colorGroup
 import app.jobersi10.cameracompanion.core.movementThrough
 import app.jobersi10.cameracompanion.core.panorama
+import app.jobersi10.cameracompanion.core.placesOf
 import app.jobersi10.cameracompanion.core.play
+import app.jobersi10.cameracompanion.core.reversed
 import app.jobersi10.cameracompanion.core.secondsFor
 import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import app.jobersi10.cameracompanion.core.timeLapse
@@ -1027,7 +1030,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             stickRoll = 0f
         }
         route?.cancel()
-        playing?.cancel()
         steeringByPhone?.cancel()
     }
 
@@ -1038,9 +1040,20 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     val recordsMovementSince = mutableRecordsMovementSince.asStateFlow()
     private var movementRecording: Job? = null
 
-    /** However the gimbal is moved until [stopRecordingMovement]: by hand, by the stick, by a controller or by the phone. */
-    fun recordMovement(name: String, onSaved: (Movement) -> Unit = {}) {
+    /** Keeps a movement under this [name], however the gimbal is moved until [stopRecordingMovement]: by hand, by the stick, by a controller or by the phone. */
+    fun recordMovement(name: String, onSaved: (Movement) -> Unit = {}) = recordWay { points ->
+        val movement = Movement(UUID.randomUUID().toString(), name, points)
+        repository.preferences.changeMovements { it + movement }
+        onSaved(movement)
+        tell(R.string.movement_saved)
+    }
+
+    /** Puts the places of what is recorded on the line, with their pauses, where all of it can be changed. */
+    fun recordPlaces() = recordWay { mutableRoute.value = placesOf(it) }
+
+    private fun recordWay(onRecorded: suspend (List<MovementPoint>) -> Unit) {
         if (movementRecording?.isActive == true) return
+        gimbalHindrance()?.let { return tell(it) }
         val recorder = MovementRecorder()
         mutableRecordsMovementSince.value = SystemClock.elapsedRealtime()
         movementRecording = viewModelScope.launch {
@@ -1050,15 +1063,26 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     if (angles != null && !recorder.add(angles, SystemClock.elapsedRealtime())) break
                     delay(100)
                 }
-                val points = recorder.finish() ?: return@launch tell(R.string.movement_nothing)
-                val movement = Movement(UUID.randomUUID().toString(), name, points)
-                repository.preferences.changeMovements { it + movement }
-                onSaved(movement)
-                tell(R.string.movement_saved)
+                recorder.finish()?.let { onRecorded(it) } ?: tell(R.string.movement_nothing)
             } finally {
                 mutableRecordsMovementSince.value = null
             }
         }
+    }
+
+    fun saveRoute(name: String) {
+        val points = movementThrough(mutableRoute.value).points
+        if (points.size < 2) return tell(R.string.moves_too_few)
+        viewModelScope.launch { repository.preferences.changeMovements { it + Movement(UUID.randomUUID().toString(), name, points) } }
+    }
+
+    fun loadMovement(movement: Movement) {
+        mutableRoute.value = placesOf(movement.points)
+    }
+
+    fun turnRouteAround() = mutableRoute.update(::reversed)
+    fun clearRoute() {
+        mutableRoute.value = emptyList()
     }
 
     fun stopRecordingMovement() {
@@ -1075,25 +1099,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun deleteMovement(id: String) {
         viewModelScope.launch { repository.preferences.changeMovements { all -> all.filter { it.id != id } } }
-    }
-
-    private var playing: Job? = null
-    private val mutablePlayingMovement = MutableStateFlow<String?>(null)
-
-    /** The ID of the movement that the gimbal repeats right now. */
-    val playingMovement = mutablePlayingMovement.asStateFlow()
-    fun playMovement(movement: Movement, seconds: Float, isBackwards: Boolean) {
-        gimbalHindrance()?.let { return tell(it) }
-        pauseFollowingForMovement()
-        stopMotion()
-        playing = viewModelScope.launch {
-            mutablePlayingMovement.value = movement.id
-            try {
-                perform(if (isBackwards) movement.backwards() else movement, seconds, isFilmed = filmsMovements.value)
-            } finally {
-                mutablePlayingMovement.compareAndSet(movement.id, null)
-            }
-        }
     }
 
     /** A plan and following cannot both turn the gimbal. Whoever was followed stays in the frame, and following can go on afterwards. */
@@ -1134,10 +1139,6 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private val StepProblem.message get() = if (this == StepProblem.GimbalStuck) R.string.gimbal_stuck_short else R.string.step_no_gimbal
-
-    fun stopMovement() {
-        playing?.cancel()
-    }
 
     data class PhoneSteering(val isPaused: Boolean = false, val strength: Float = 1f, val leans: Boolean = true,
         /** While the gimbal goes back to its middle, the phone can be held anew. */

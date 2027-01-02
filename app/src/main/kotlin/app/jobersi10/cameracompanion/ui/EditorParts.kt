@@ -234,24 +234,30 @@ class PartTools {
                 else if (open != null) {
                     // More taps add more things. Only the button for removing takes something away.
                     asked = point
-                    val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
+                    val grid = working { find(finder, photo, x, y, zoom, state.edits) } ?: return tell(context, R.string.part_thing_none)
                     change(state, open, grid, isAdded = true)
                 } else {
                     asked = point
-                    val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
+                    val grid = working { find(finder, photo, x, y, zoom, state.edits) } ?: return tell(context, R.string.part_thing_none)
                     state.addLocal(R.string.part_thing, LocalEdit(newId(), MaskShape.Found(FoundKind.Object, grid)))
                 }
             }
             PartTool.Add, PartTool.Remove -> {
                 if (state.local?.shape !is MaskShape.Found) return
                 asked = point
-                val grid = working { finder.thing(photo, x, y) } ?: return tell(context, R.string.part_thing_none)
+                val grid = working { find(finder, photo, x, y, zoom, state.edits) } ?: return tell(context, R.string.part_thing_none)
                 state.local?.let { change(state, it, grid, isAdded = tool == PartTool.Add) }
                 return
             }
         }
         use(PartTool.None)
         flash()
+    }
+
+    /** Zoomed in, somebody means what they see, and not all of something that goes on beyond the screen. */
+    private suspend fun find(finder: PartFinder, photo: Bitmap, x: Float, y: Float, zoom: ZoomState, edits: PhotoEdits): MaskGrid? {
+        val share = zoom.shownShare.let { if (edits.turns % 2 == 0) it else androidx.compose.ui.geometry.Size(it.height, it.width) }
+        return if (zoom.scale < CLOSE) finder.thing(photo, x, y) else finder.detail(photo, x, y, share.width, share.height)
     }
 
     private fun change(state: EditorState, part: LocalEdit, grid: MaskGrid, isAdded: Boolean) {
@@ -321,6 +327,7 @@ class PartTools {
     companion object {
         const val MIDDLE = 99
         private const val NOTHING_LEFT = 0.0003f
+        private const val CLOSE = 1.6f
     }
 }
 

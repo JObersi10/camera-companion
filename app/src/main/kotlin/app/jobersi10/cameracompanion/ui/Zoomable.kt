@@ -89,6 +89,9 @@ class ZoomState {
         offset = Offset(moved.x.coerceIn(-limitX, limitX) / space.width, moved.y.coerceIn(-limitY, limitY) / space.height)
     }
 
+    /** How much of the width and the height of the photo is on the screen. */
+    val shownShare get() = if (fitted.width <= 0) Size(1f, 1f) else Size(min(1f, space.width / (fitted.width * scale)), min(1f, space.height / (fitted.height * scale)))
+
     suspend fun animateTo(wanted: Float, center: Offset = Offset(space.width / 2, space.height / 2)) {
         val animation = Animatable(scale)
         animation.animateTo(wanted.coerceIn(1f, largest)) { zoom(center, value / scale, Offset.Zero) }

@@ -33,6 +33,61 @@ fun movementThrough(route: List<Waypoint>, isPreview: Boolean = false): Movement
     return Movement("", "", points)
 }
 
+/**
+ * The places that make up a way, so that it can be changed afterwards: where it rested, turned back or changed its speed. What was recorded holds one
+ * point for each second, and most of them lie on the way between two others. Those are left out.
+ */
+fun placesOf(way: List<MovementPoint>): List<Waypoint> {
+    if (way.size < 2) return way.map { Waypoint(it.angles) }
+    var tolerance = 2f
+    var kept = if (way.size > MOST_PLACES * 2) cornersOf(way, tolerance) else way
+    while (kept.size > MOST_PLACES * 2 && tolerance < 30) {
+        tolerance *= 1.5f
+        kept = cornersOf(way, tolerance)
+    }
+    // Two within the same second would each be given one of their own.
+    val apart = kept.filterIndexed { index, point -> index == 0 || index == kept.lastIndex || kept.subList(0, index).last().second != point.second && point.second != kept.last().second }
+    val places = mutableListOf(Waypoint(kept.first().angles.straight))
+    // Whole seconds, counted from the beginning, so that rounding does not add up.
+    var second = 0
+    apart.zipWithNext { from, to ->
+        val next = max(second + 1, to.second)
+        val last = places.last()
+        if (wayBetween(from.angles, to.angles) < RESTING) places[places.lastIndex] = last.copy(staySeconds = last.staySeconds + next - second)
+        else places += Waypoint(to.angles.straight, next - second)
+        second = next
+    }
+    return places
+}
+
+private val MovementPoint.second get() = (atMillis / 1000f).roundToInt()
+private val GimbalAngles.straight get() = copy(pan = turnBetween(0f, pan))
+private fun wayBetween(from: GimbalAngles, to: GimbalAngles) = max(abs(to.pan - from.pan), max(abs(to.tilt - from.tilt), abs(to.roll - from.roll)))
+
+/** Leaves out every point that the time between two others explains to within [tolerance] degrees. */
+private fun cornersOf(way: List<MovementPoint>, tolerance: Float): List<MovementPoint> {
+    val kept = sortedSetOf(0, way.lastIndex)
+    fun look(first: Int, last: Int) {
+        if (last - first < 2) return
+        val (from, to) = way[first] to way[last]
+        fun off(index: Int): Float {
+            val share = (way[index].atMillis - from.atMillis) / (to.atMillis - from.atMillis).toFloat()
+            return wayBetween(way[index].angles, GimbalAngles(from.angles.pan + (to.angles.pan - from.angles.pan) * share, from.angles.tilt + (to.angles.tilt - from.angles.tilt) * share, from.angles.roll + (to.angles.roll - from.angles.roll) * share))
+        }
+        val worst = (first + 1 until last).maxBy(::off)
+        // Places are reached the short way round, so a long turn needs one in between.
+        val middle = if (off(worst) > tolerance) worst else if (abs(to.angles.pan - from.angles.pan) > 150) (first + last) / 2 else return
+        kept += middle
+        look(first, middle)
+        look(middle, last)
+    }
+    look(0, way.lastIndex)
+    return kept.map { way[it] }
+}
+
+/** The same way from its end to its beginning. */
+fun reversed(route: List<Waypoint>): List<Waypoint> = route.indices.reversed().map { index -> route[index].copy(moveSeconds = route.getOrNull(index + 1)?.moveSeconds ?: route[index].moveSeconds) }
+
 /** A calm speed for a turn of this size, which can be changed afterwards. */
 fun usualSeconds(from: GimbalAngles, to: GimbalAngles): Int = ceil(max(abs(turnBetween(from.pan, to.pan)), abs(to.tilt - from.tilt)) / USUAL_DEGREES).toInt().coerceIn(2, 30)
 
@@ -43,3 +98,7 @@ fun durationOf(route: List<Waypoint>): Int = movementThrough(route).seconds.roun
 private const val FASTEST_DEGREES = 60f
 private const val SOFT_DEGREES = 26f
 private const val USUAL_DEGREES = 12f
+private const val RESTING = 1f
+
+/** More could not be set up by hand any more. */
+private const val MOST_PLACES = 12
