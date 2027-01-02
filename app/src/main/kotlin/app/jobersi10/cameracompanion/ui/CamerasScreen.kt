@@ -165,6 +165,7 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
                 Card(cardModifier, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
                         Text(title, style = MaterialTheme.typography.titleMedium)
+                        if (update.hasOtherKey) Text(stringResource(R.string.update_other_key), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button({ links.openUri(page) }) { Text(stringResource(R.string.update_open)) }
                             QuietButton(viewModel::dismissUpdate) { Text(stringResource(R.string.update_later)) }

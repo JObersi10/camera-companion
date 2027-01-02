@@ -79,6 +79,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -106,7 +107,13 @@ fun SettingsPanel(
     focusDial: (@Composable (isUpright: Boolean) -> Unit)? = null,
 ) {
     val quick = status.settings.filter { status.quickKinds?.contains(it.kind) ?: it.kind.isQuick }
-    if (quick.isEmpty()) return beside?.invoke() ?: Unit
+    if (quick.isEmpty()) {
+        // A camera tells its settings within a few seconds, or has none.
+        var isWaiting by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) { delay(6_000); isWaiting = false }
+        if (beside != null) beside() else if (isWaiting) SettingsSkeleton(Modifier.padding(horizontal = 8.dp), isCompact)
+        return
+    }
     var isModeOpen by remember { mutableStateOf(false) }
     val modeControl = status.settings.firstOrNull { it.kind == SettingKind.ModeControl }
     val adjustable = quick.filter { it.kind != SettingKind.ExposureMode }

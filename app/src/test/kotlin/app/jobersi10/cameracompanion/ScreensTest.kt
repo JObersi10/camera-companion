@@ -63,6 +63,7 @@ import app.jobersi10.cameracompanion.core.CameraStatus
 import app.jobersi10.cameracompanion.core.CameraTilt
 import app.jobersi10.cameracompanion.core.CaptureResult
 import app.jobersi10.cameracompanion.core.ConnectionState
+import app.jobersi10.cameracompanion.core.ConnectionStep
 import app.jobersi10.cameracompanion.core.FocusBox
 import app.jobersi10.cameracompanion.core.FocusState
 import app.jobersi10.cameracompanion.core.Gimbal
@@ -1268,6 +1269,25 @@ class ScreensTest {
         openTab("Import")
         waitFor("HIF+RAW")
         compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("DSC0.HIF")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `while something loads, its shape is there already`() {
+        client.state.value = ConnectionState.Connecting(device, ConnectionStep.entries.last())
+        show()
+        waitFor("Starting remote control")
+        compose.onNodeWithText("Cancel").assertExists()
+        save("remote-connecting")
+    }
+
+    @Test
+    fun `photos that are still looked for stand as empty tiles`() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { androidx.compose.material3.MaterialTheme { androidx.compose.material3.Surface { app.jobersi10.cameracompanion.ui.PhotosSkeleton(androidx.compose.foundation.layout.PaddingValues(), 4.dp, "Reading the memory card…") } } }
+        compose.onNodeWithText("Reading the memory card…").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(700)
+        compose.onNodeWithText("Reading the memory card…").assertExists()
+        save("import-reading")
     }
 
     @Test

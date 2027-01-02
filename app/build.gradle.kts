@@ -19,7 +19,6 @@ android {
         val commit = providers.environmentVariable("BUILD_COMMIT").orNull ?: git("rev-parse", "HEAD")
         buildConfigField("String", "COMMIT", "\"${commit.takeIf { it.matches(Regex("[0-9a-f]{40}")) }.orEmpty()}\"")
         buildConfigField("long", "COMMIT_SECONDS", "${git("log", "-1", "--format=%ct").toLongOrNull() ?: 0}L")
-        buildConfigField("boolean", "IS_TEST_BUILD", "${providers.environmentVariable("SIGNING_KEY_FILE").orNull == null}")
     }
     // Only the release workflow knows the private key. See docs/releasing.md.
     val keyFile = providers.environmentVariable("SIGNING_KEY_FILE").orNull

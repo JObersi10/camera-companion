@@ -1012,7 +1012,7 @@
     <string name="update_beta">Beta updates</string>
     <string name="update_beta_body">Includes development builds, which may be unstable</string>
     <string name="update_beta_available">Beta build from %1$s is available</string>
-    <string name="update_beta_key">Beta builds are signed with a different key. Uninstall this version before installing one. Edits and settings in the app are lost, imported files stay.</string>
+    <string name="update_other_key">This version is signed with a different key. Uninstall the app first, then install the new one. Edits and settings are lost, imported photos stay.</string>
     <string name="update_automatic">Check automatically</string>
     <string name="update_automatic_body">Once a day</string>
     <string name="report_problem">Report a problem</string>

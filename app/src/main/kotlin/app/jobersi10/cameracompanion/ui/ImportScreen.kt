@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -190,7 +191,7 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
                 )
 
                 state.isComplete -> Message(R.string.import_empty, insets, viewModel::refresh)
-                else -> Message(R.string.import_reading, insets, isBusy = true)
+                else -> PhotosSkeleton(insets, 4.dp, stringResource(R.string.import_reading))
             }
         }
     }
@@ -383,7 +384,8 @@ private fun ShotCell(
     isSharpest: Boolean,
     onClick: () -> Unit,
 ) {
-    val thumbnail by produceState(viewModel.cachedThumbnail(shot), shot.id) { value = viewModel.thumbnail(shot) }
+    var isLooking by remember(shot.id) { mutableStateOf(true) }
+    val thumbnail by produceState(viewModel.cachedThumbnail(shot), shot.id) { value = viewModel.thumbnail(shot); isLooking = false }
     val inset by animateDpAsState(if (isSelected) 10.dp else 0.dp, bouncy(), label = "selected photo")
     Box(
         Modifier
@@ -400,6 +402,7 @@ private fun ShotCell(
             }
             .clickable(onClick = onClick),
     ) {
+        if (thumbnail == null && isLooking) Box(Modifier.fillMaxSize().skeleton(RectangleShape))
         thumbnail?.let {
             Image(
                 it.asImageBitmap(), shot.files.first().name,

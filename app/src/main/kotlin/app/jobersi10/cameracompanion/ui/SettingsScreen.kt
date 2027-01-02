@@ -64,7 +64,6 @@ import app.jobersi10.cameracompanion.GalleryMode
 import app.jobersi10.cameracompanion.ImportChoice
 import app.jobersi10.cameracompanion.ImportSize
 import app.jobersi10.cameracompanion.LeaveMode
-import app.jobersi10.cameracompanion.BuildConfig
 import app.jobersi10.cameracompanion.R
 import java.text.DateFormat
 import java.util.Date
@@ -291,8 +290,7 @@ private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionSta
         if (found == null) LinkRow(R.string.update_look, update.text) { viewModel.lookForUpdate() }
         else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(found.first, style = MaterialTheme.typography.bodyLarge)
-            // Android only updates an app with one that carries the same signature.
-            if (update is UpdateState.Beta && !BuildConfig.IS_TEST_BUILD) Text(stringResource(R.string.update_beta_key), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (update.hasOtherKey) Text(stringResource(R.string.update_other_key), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button({ links.openUri(found.second) }) { Text(stringResource(R.string.update_open)) }
         }
         SwitchRow(R.string.update_beta, R.string.update_beta_body, wantsBetas, viewModel::setWantsBetas)

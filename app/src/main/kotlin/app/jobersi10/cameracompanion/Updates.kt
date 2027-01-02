@@ -1,8 +1,10 @@
 package app.jobersi10.cameracompanion
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.util.Log
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.Dispatchers
@@ -21,14 +23,17 @@ sealed interface UpdateState {
     data object Unreachable : UpdateState
 
     /** [page] is where it can be read about and downloaded. */
-    data class Available(val version: String, val page: String) : UpdateState
+    data class Available(val version: String, val page: String, override val hasOtherKey: Boolean = false) : UpdateState
 
     /** A development build from [millis]. */
-    data class Beta(val millis: Long, val page: String) : UpdateState
+    data class Beta(val millis: Long, val page: String, override val hasOtherKey: Boolean = false) : UpdateState
+
+    /** Android only updates an app with one that was signed with the same key. Otherwise the old one has to go first. */
+    val hasOtherKey: Boolean get() = false
 }
 
-/** Which state of the code is installed, and when that was written. */
-class InstalledBuild(val version: String, val commit: String = "", val seconds: Long = 0)
+/** Which state of the code is installed, when that was written, and the fingerprint of the certificate that it was signed with. */
+class InstalledBuild(val version: String, val commit: String = "", val seconds: Long = 0, val certificate: String = "")
 
 /**
  * Asks GitHub for the newest release, and for the newest development build if the user wants those too. Nothing goes along, not even the version that is installed. By itself it only asks once a day, and only
@@ -66,7 +71,7 @@ class Updates(private val preferences: AppPreferences, private val installed: In
         val version = release.getString("tag_name").removePrefix("v")
         val page = release.getString("html_url")
         // The answer comes from elsewhere, so it may only lead to where this app comes from.
-        if (isNewer(version, installed.version) && page.startsWith("$SOURCE_URL/")) UpdateState.Available(version.take(20), page) else null
+        if (isNewer(version, installed.version) && page.startsWith("$SOURCE_URL/")) UpdateState.Available(version.take(20), page, hasOtherKey(release)) else null
     } catch (_: JSONException) {
         null
     }
@@ -79,11 +84,17 @@ class Updates(private val preferences: AppPreferences, private val installed: In
         val files = release.getJSONArray("assets")
         val made = (0 until files.length()).map(files::getJSONObject).firstOrNull { it.getString("name") == BETA_FILE }?.getString("updated_at")?.let { Instant.parse(it) }
         // Somebody who built the app themselves may have a newer one.
-        if (commit != null && made != null && commit != installed.commit && made.epochSecond > installed.seconds && page.startsWith("$SOURCE_URL/")) UpdateState.Beta(made.toEpochMilli(), page) else null
+        if (commit != null && made != null && commit != installed.commit && made.epochSecond > installed.seconds && page.startsWith("$SOURCE_URL/")) UpdateState.Beta(made.toEpochMilli(), page, hasOtherKey(release)) else null
     } catch (_: JSONException) {
         null
     } catch (_: DateTimeParseException) {
         null
+    }
+
+    /** Every release says in its text with which certificate it was signed. If it does not, nobody is warned for nothing. */
+    private fun hasOtherKey(release: JSONObject): Boolean {
+        val theirs = Regex("Certificate: `?([0-9a-f]{64})").find(release.optString("body"))?.groupValues?.get(1) ?: return false
+        return installed.certificate.isNotEmpty() && theirs != installed.certificate
     }
 
     private companion object {
@@ -105,6 +116,11 @@ internal fun isNewer(version: String, than: String): Boolean {
 }
 
 fun installedVersion(context: Context): String = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
+/** The SHA-256 of the certificate that the installed app was signed with. */
+fun installedCertificate(context: Context): String =
+    context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        ?.let { MessageDigest.getInstance("SHA-256").digest(it) }?.joinToString("") { "%02x".format(it) }.orEmpty()
 
 /** Null while there is no release. */
 private suspend fun newestRelease(): String? = withContext(Dispatchers.IO) { fetchOrNull("https://api.github.com/repos/JObersi10/camera-companion/releases/latest")?.decodeToString() }

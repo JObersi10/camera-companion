@@ -75,4 +75,14 @@ class UpdatesTest {
         assertEquals(UpdateState.Newest, found(null))
         assertEquals("a release comes first", UpdateState.Available("1.1.0", "$SOURCE_URL/releases/tag/v1.1.0"), found(dev(other), stable = release("v1.1.0")))
     }
+
+    @Test
+    fun `says when a version cannot be installed over this one`() = runBlocking {
+        val mine = "c".repeat(64)
+        fun release(certificate: String) = """{"tag_name":"v2.0.0","html_url":"$SOURCE_URL/releases/tag/v2.0.0","body":"New. Certificate: `$certificate`"}"""
+        suspend fun found(reply: String, own: String = mine) = Updates(preferences, InstalledBuild("1.0.0", certificate = own)) { reply }.run { look(); state.value.hasOtherKey }
+        assertFalse(found(release(mine)))
+        assertTrue(found(release("d".repeat(64))))
+        assertFalse("an older release says nothing about it", found("""{"tag_name":"v2.0.0","html_url":"$SOURCE_URL/releases/tag/v2.0.0"}"""))
+    }
 }

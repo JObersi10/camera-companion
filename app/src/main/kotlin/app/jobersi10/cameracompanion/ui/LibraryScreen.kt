@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -114,7 +115,7 @@ fun LibraryScreen(viewModel: LibraryViewModel) {
         },
     ) { insets ->
         val galleryMode by viewModel.galleryMode.collectAsStateWithLifecycle()
-        val saved = photos ?: return@Scaffold
+        val saved = photos ?: return@Scaffold PhotosSkeleton(insets, 2.dp)
         if (saved.isEmpty()) {
             Box(Modifier.padding(insets)) {
                 CenteredMessage {
@@ -193,12 +194,15 @@ private fun MoveCard(count: Int, viewModel: LibraryViewModel, onMove: () -> Unit
 
 @Composable
 private fun PhotoCell(photo: SavedPhoto, rating: Rating?, viewModel: LibraryViewModel, isChosen: Boolean, onHold: () -> Unit, count: Int = 1, onClick: () -> Unit) {
+    var isLooking by remember(photo.uri) { mutableStateOf(true) }
     val thumbnail by produceState(viewModel.cachedThumbnail(photo.uri), photo.uri) {
         value = viewModel.thumbnail(photo.uri, photo.isVideo)
+        isLooking = false
     }
     Box(
         Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickable(onLongClickLabel = stringResource(R.string.library_choose), onLongClick = onHold, onClick = onClick).semantics { selected = isChosen },
     ) {
+        if (thumbnail == null && isLooking) Box(Modifier.fillMaxSize().skeleton(RectangleShape))
         thumbnail?.let {
             Image(it.asImageBitmap(), photo.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }

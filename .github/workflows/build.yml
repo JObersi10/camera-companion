@@ -79,6 +79,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+    # Keeps the key of real releases, so that a development build and a release can update each other. Only this job sees it.
+    environment: beta
     concurrency:
       group: dev-release
     env:
@@ -90,10 +92,24 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: camera-companion-apk
-      - name: Publish as cc-debug.apk
+      - name: Sign and publish as cc-debug.apk
+        env:
+          KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           mv app/build/outputs/apk/release/app-release.apk cc-debug.apk
           mv wear/build/outputs/apk/release/wear-release.apk cc-watch-debug.apk
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          if [ -n "$KEY" ]; then
+            trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+            (umask 077; echo "$KEY" | base64 -d > "$RUNNER_TEMP/release.jks")
+            for apk in cc-debug.apk cc-watch-debug.apk; do
+              "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$SIGNING_KEY_ALIAS" --ks-pass env:SIGNING_PASSWORD "$apk"
+            done
+          fi
+          CERTIFICATE="$("$TOOLS/apksigner" verify --print-certs cc-debug.apk | grep -m 1 'certificate SHA-256 digest' | sed 's/.*: //')"
+          test -n "$CERTIFICATE"
           cat > notes.md <<END
           The newest build of Camera Companion, replaced after every change. It passed the automated tests, but nobody may have tried it on a camera yet.
 
@@ -105,6 +121,7 @@ jobs:
 
           Built from $COMMIT in [this run]($RUN).
           SHA-256: \`$(sha256sum cc-debug.apk | cut -d ' ' -f 1)\`
+          Certificate: \`$CERTIFICATE\`
           END
           gh api --silent -X PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$COMMIT" -F force=true ||
             gh api --silent -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/dev -f sha="$COMMIT"

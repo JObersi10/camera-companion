@@ -61,5 +61,9 @@ jobs:
           mv wear/build/outputs/apk/release/wear-release.apk "camera-companion-watch-${GITHUB_REF_NAME#v}.apk"
           sha256sum camera-companion-*.apk > SHA256SUMS.txt
           awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on = ($2 == version); next} on' RELEASE_NOTES.md > notes.md
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          CERTIFICATE="$("$TOOLS/apksigner" verify --print-certs "camera-companion-${GITHUB_REF_NAME#v}.apk" | grep -m 1 'certificate SHA-256 digest' | sed 's/.*: //')"
           test -s notes.md || { echo "::error::RELEASE_NOTES.md says nothing about this version"; exit 1; }
+          # The app compares this with its own, to tell whether it can be updated.
+          printf '\nCertificate: `%s`\n' "$CERTIFICATE" >> notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Camera Companion ${GITHUB_REF_NAME#v}" --notes-file notes.md camera-companion-*.apk SHA256SUMS.txt

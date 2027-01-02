@@ -5,8 +5,10 @@
 Every change that passes the tests replaces `cc-debug.apk` in the [dev release](https://github.com/JObersi10/camera-companion/releases/tag/dev).
 Nothing has to be done for that. Pull requests from other people's copies of the repository do not change it.
 
-These builds are all signed with the same test key, the secret `TEST_SIGNING_KEY`, so each one updates the one before. It is not the
-key of real releases: going from a test build to a real release, or to one you built yourself, means uninstalling first.
+They are signed with the key of real releases, so a development build and a release can update each other. The job `dev-release` does that.
+It never runs code of the project, and is the only one that sees the key besides the release itself. As long as there is no key, or in a
+copy of the repository, development builds keep the test key `TEST_SIGNING_KEY`. Going from one key to another means uninstalling the app
+once. The text of every release names its certificate, and the app warns if it has another one.
 
 ## A real release
 
@@ -27,16 +29,20 @@ Android only accepts updates that are signed with the same key. **Whoever loses 
 finds it can publish a false one.** So the owner makes it, on their own computer, outside of the repository:
 
 ```bash
-keytool -genkeypair -v -keystore ~/camera-companion.jks -alias camera-companion -keyalg RSA -keysize 4096 -validity 10000
+mkdir -m 700 ~/camera-companion-key && cd ~/camera-companion-key
+(umask 077; openssl rand -hex 24 | tr -d '\n' > password.txt)
+KP="$(cat password.txt)" keytool -genkeypair -keystore camera-companion.jks -alias camera-companion -keyalg RSA -keysize 4096 \
+  -validity 10000 -dname "CN=Camera Companion" -storepass:env KP
 ```
 
-It asks for a name, which everybody can read in the APK later. "Camera Companion" is enough. Keep the file and its password in a
-password manager, and a copy somewhere else.
+The name can be read by everybody in the APK. Keep the folder in a safe place, and a copy somewhere else.
 
-On GitHub, make an environment called `release` in *Settings → Environments*. Add yourself as a required reviewer and allow only tags like `v*`. Then add three secrets to it:
+On GitHub there are two environments with the same three secrets. `release` asks a person before every run and only works for tags like `v*`.
+`beta` asks nobody, so everybody who can push to this repository can make a build that updates the app. Give that right to nobody you would
+not trust with the key.
 
 | Secret | Content |
 |---|---|
-| `SIGNING_KEY` | The file as text: `base64 -i ~/camera-companion.jks` |
+| `SIGNING_KEY` | The file as text: `base64 -i camera-companion.jks` |
 | `SIGNING_KEY_ALIAS` | `camera-companion` |
-| `SIGNING_PASSWORD` | The password |
+| `SIGNING_PASSWORD` | The content of `password.txt` |

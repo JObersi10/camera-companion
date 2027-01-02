@@ -79,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -289,15 +290,21 @@ private fun StatusItem(icon: Int, text: String, description: String = text, colo
 }
 
 @Composable
-private fun Progress(state: ConnectionState, onCancel: () -> Unit) = CenteredMessage {
-    LinearProgressIndicator()
-    Text(
-        state.describe(LocalResources.current),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.bodyLarge,
-        textAlign = TextAlign.Center,
-    )
-    QuietButton(onCancel) { Text(stringResource(R.string.cancel)) }
+private fun Progress(state: ConnectionState, onCancel: () -> Unit) = BoxWithConstraints {
+    val words = @Composable {
+        Text(
+            state.describe(LocalResources.current),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+        )
+        QuietButton(onCancel) { Text(stringResource(R.string.cancel)) }
+    }
+    // Beside each other there is no room for the page as it will be.
+    if (maxHeight < maxWidth * 1.4f) CenteredMessage {
+        LinearProgressIndicator()
+        words()
+    } else RemoteSkeleton { Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) { words() } }
 }
 
 @Composable
@@ -505,7 +512,7 @@ fun LiveView(viewModel: CameraViewModel, state: ConnectionState.Connected, statu
             state.capabilities.canLiveView -> R.string.live_view_waiting
             else -> R.string.live_view_unsupported
         }
-        Box(Modifier.aspectRatio(3f / 2f).background(Color.Black).padding(24.dp), Alignment.Center) {
+        Box(Modifier.aspectRatio(3f / 2f).background(Color.Black).then(if (message == R.string.live_view_waiting) Modifier.skeleton(RectangleShape) else Modifier).padding(24.dp), Alignment.Center) {
             Text(stringResource(message), color = Color.White, textAlign = TextAlign.Center)
         }
         return
