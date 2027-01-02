@@ -457,6 +457,33 @@ class SubjectTrackerTest {
         assertTrue("turned $way pictures", way < 2.8f)
     }
 
+    /** Somebody right in front of the camera, whose head is [size] of the picture high. [seenAt] is where their eyes seem to be, or null. Returns how far it turned. */
+    private fun rightInFront(speed: Float, size: Float, seenAt: (Float, Float) -> Float?): List<Float> {
+        val tracker = SubjectTracker().apply { vigour = speed; maxSpeed = 0.5f; framing = Framing(0.5f, 0.42f); onLens(17f) }
+        val turned = ArrayDeque(List(21) { 0f })
+        var aim = 0f
+        return (0 until 10 * 30).map { frame ->
+            val now = 1_000L + frame * 33
+            turned.addLast(aim)
+            val y = seenAt(frame / 30f, turned.removeFirst())
+            val body = y?.let { FocusBox(BoxKind.Tracking, true, 0.5f, it + size * 0.6f, 0.8f, 1.2f) }
+            if (body != null) tracker.onFaces(listOf(FocusBox(BoxKind.Face, false, 0.5f, y + size * 0.125f, size * 0.6f, size)), now, body)
+            aim += tracker.follow(body, now).tilt * 2.5f / 30
+            aim
+        }
+    }
+
+    @Test
+    fun `whoever is right in front of the camera and lost for a moment does not make it shoot up`() {
+        for (speed in listOf(0.3f, 0.44f, 0.6f, 1f)) {
+            // As it was in the log: the eyes seemed to jump to the top, then nobody was seen for 12 pictures, and they had never left.
+            val moment = rightInFront(speed, 0.58f) { time, aim -> if (time < 2f) 0.43f + aim else if (time < 2.25f) 0.43f + aim - (time - 2f) * 1.3f else if (time < 2.75f) null else 0.43f + aim }
+            assertTrue("$speed shot up by ${moment.max()}", moment.max() < 0.08f)
+            val stood = rightInFront(speed, 0.58f) { time, aim -> (0.43f + aim - (time - 2f).coerceIn(0f, 0.5f) * 1.2f).takeIf { it > 0.08f } }
+            assertTrue("$speed follows whoever really stands up: ${stood.last()}", stood.last() in 0.45f..0.65f)
+        }
+    }
+
     @Test
     fun `whoever leaves at a lower corner is followed to the side and down`() {
         // As it was in the log: last seen at 90 and 91 %, and then it only turned to the side.

@@ -39,6 +39,7 @@ import app.jobersi10.cameracompanion.edit.EditStore
 import app.jobersi10.cameracompanion.edit.MaskFinder
 import app.jobersi10.cameracompanion.edit.PartFinder
 import app.jobersi10.cameracompanion.gestures.BodyFinder
+import app.jobersi10.cameracompanion.gestures.ThingFinder
 import app.jobersi10.cameracompanion.gestures.CloseFaceFinder
 import app.jobersi10.cameracompanion.gestures.HandFinder
 import app.jobersi10.cameracompanion.gimbal.DjiGimbal
@@ -228,6 +229,7 @@ class CameraRepository(
     /** Where this phone looks. */
     var phoneAim: Flow<GimbalAngles?> = phoneAim(context)
     fun createBodyFinder() = BodyFinder(context)
+    fun createThingFinder() = ThingFinder(context)
     fun createCloseFaceFinder() = CloseFaceFinder(context)
 
     val phonePercent get() = context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 1..100 }

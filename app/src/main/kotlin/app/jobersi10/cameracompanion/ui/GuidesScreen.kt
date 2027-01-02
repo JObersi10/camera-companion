@@ -3,23 +3,16 @@ package app.jobersi10.cameracompanion.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,24 +25,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.SOURCE_URL
-import kotlinx.coroutines.launch
 
 /** [steps] is a list of texts, in order. [note] says what to do when it does not work. */
 /** [help] is the page of the maker with pictures and instructions for every model. They belong to them, so they are not part of this app. */
@@ -143,49 +131,6 @@ private fun GuideList(title: Int, guides: List<Guide>, onClose: () -> Unit, more
                 }
             }
             more()
-        }
-    }
-}
-
-private enum class WelcomePage(val icon: Int, @get:StringRes val title: Int, @get:StringRes val body: Int) {
-    Control(R.drawable.ic_camera, R.string.welcome_control, R.string.welcome_control_body),
-    Follow(R.drawable.ic_gimbal, R.string.welcome_follow, R.string.welcome_follow_body),
-    Photos(R.drawable.ic_library, R.string.welcome_photos, R.string.welcome_photos_body),
-    Private(R.drawable.ic_lock, R.string.welcome_private, R.string.welcome_private_body),
-}
-
-/** Shown once, before anything else. */
-@Composable
-fun WelcomeScreen(onDone: () -> Unit) {
-    val pager = rememberPagerState { WelcomePage.entries.size }
-    val scope = rememberCoroutineScope()
-    val isLast = pager.currentPage == WelcomePage.entries.lastIndex
-    BackHandler(pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.systemBarsPadding().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            HorizontalPager(pager, Modifier.weight(1f)) { index ->
-                val page = WelcomePage.entries[index]
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(112.dp).background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.extraLarge), Alignment.Center) {
-                        Icon(painterResource(page.icon), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    Text(stringResource(page.title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    Text(stringResource(page.body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                }
-            }
-            val place = stringResource(R.string.welcome_page, pager.currentPage + 1, WelcomePage.entries.size)
-            Row(Modifier.padding(16.dp).semantics { contentDescription = place }, Arrangement.spacedBy(8.dp)) {
-                WelcomePage.entries.indices.forEach {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (it == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!isLast) QuietButton(onDone) { Text(stringResource(R.string.welcome_skip)) }
-                Spacer(Modifier.weight(1f))
-                Button({ if (isLast) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) { Text(stringResource(if (isLast) R.string.welcome_start else R.string.welcome_next)) }
-            }
         }
     }
 }

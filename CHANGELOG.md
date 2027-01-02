@@ -76,7 +76,7 @@ imported.
 - The editor takes over the light and colours of another photo
 - The library shows photos the way they were edited, and the original while a finger rests on them
 - Two videos are put in step by their timecode or by what both heard
-- Welcome pages, and step-by-step guides for cameras, gimbals, monitors and buttons
+- Welcome pages that explain the app and its permissions, recommend two settings and show how to connect, and step-by-step guides for cameras, gimbals, monitors and buttons
 - A choice of what happens while the app is closed: Dynamic, Always on, or Not in the background
 - In Dynamic, the app sleeps until a Sony camera is switched on nearby, then offers to connect, import or send the location
 - Live view in a small window over other apps, or following without a picture, if chosen in the settings
@@ -172,6 +172,8 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- The gimbal shot up when somebody right in front of the camera was not recognised for a moment
+- A thing that is followed is outlined where it was tapped, and no longer swapped for the face of somebody beside it
 - Things beside or in front of somebody close to the camera can be tapped to follow them. Before, somebody was chosen instead
 - Up and down, the gimbal turned too far after somebody who had just left the picture
 - After *Discard*, a photo that was opened again at once could show other edits

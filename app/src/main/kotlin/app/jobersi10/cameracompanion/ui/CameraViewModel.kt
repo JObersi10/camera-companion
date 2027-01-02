@@ -38,6 +38,7 @@ import app.jobersi10.cameracompanion.WatchScreen
 import app.jobersi10.cameracompanion.analyzeFrame
 import app.jobersi10.cameracompanion.core.AngleChaser
 import app.jobersi10.cameracompanion.core.BackgroundShift
+import app.jobersi10.cameracompanion.edit.boxAround
 import app.jobersi10.cameracompanion.core.Body
 import app.jobersi10.cameracompanion.core.BoxKind
 import app.jobersi10.cameracompanion.core.CameraDevice
@@ -1738,7 +1739,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val zoomed = zoomWatch.next(measuredZoom, headHeight, status.value.run { this.focalLength?.times(zoomScale ?: 1f) }, now)
         if (zoomed != 1f) synchronized(tracker) { tracker.onZoom(zoomed) }
         zoomedSinceLog *= zoomed
-        val inPicture = if (state.followsHand) handNow(now) else if (state.source == TrackingSource.Camera) null else look(withFaces, small)
+        val inPicture = if (state.followsHand) handNow(now) else if (state.source == TrackingSource.Camera) null else look(withFaces, small, picture)
         lastInPicture = inPicture ?: lastInPicture
         if (!state.followsHand) watchPeople(picture, state.turn, inPicture, now)
         val seen = inPicture?.let(state.turn::toShown)
@@ -1756,7 +1757,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             if (foundFaces.first != usedFacesMillis && !state.followsHand) {
                 usedFacesMillis = foundFaces.first
                 // Measured from where the subject was in that same picture, so that moving meanwhile does not matter.
-                tracker.onFaces(foundFaces.second, now, foundPeople?.takeIf { it.millis == foundFaces.first }?.subject?.let(state.turn::toShown))
+                // A thing has no eyes, even if somebody holds it in front of their face.
+                if (state.source == TrackingSource.Camera || visualTracker.isPerson) tracker.onFaces(foundFaces.second, now, foundPeople?.takeIf { it.millis == foundFaces.first }?.subject?.let(state.turn::toShown))
             }
             val speed = if (state.followsHand || state.source != TrackingSource.Camera) tracker.follow(seen, now)
             else tracker.update(boxes.map(state.turn::toShown), now)
@@ -1813,6 +1815,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var usedPeople: FoundPeople? = null
     private var chosenMillis = 0L
     private var isSurelyThing = false
+    private val lazyThingFinder = lazy { repository.createThingFinder() }
+    private val thingFinder by lazyThingFinder
     private val lazyBodyFinder = lazy { repository.createBodyFinder() }
     private val bodyFinder by lazyBodyFinder
     private val isHot get() = repository.isHot
@@ -1968,7 +1972,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     /** Finds the chosen subject by its looks, in the picture as the camera sends it. */
-    private fun look(boxes: List<FocusBox>, small: TrackingPicture): FocusBox? {
+    private fun look(boxes: List<FocusBox>, small: TrackingPicture, picture: Bitmap): FocusBox? {
         if (mustStopLooking) {
             mustStopLooking = false
             visualTracker.stop()
@@ -2000,16 +2004,21 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         // Where everybody is was known, and nobody was meant.
         isSurelyThing = body == null && !bodies.isNullOrEmpty()
         // Somebody, a face or a subject that the camera outlines there gives the right size. Otherwise a square has to do.
-        val outline = body?.chest ?: boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
+        val heads = bodies.orEmpty().map { it.head }
+        val thing = if (body != null) null else synchronized(lazyThingFinder) { thingFinder.at(picture, choice.x, choice.y) }?.let { boxAround(it, choice.x, choice.y, heads) }
+        val outline = body?.chest ?: thing ?: boxes.filter { it.kind != BoxKind.FocusPoint && it.height in 0.08f..0.7f }
             .filter { abs(it.centerX - choice.x) <= it.width / 2 && abs(it.centerY - choice.y) <= it.height / 2 }
             // The camera goes on outlining whoever it tracked before.
             .filter { box -> bodies.orEmpty().none { abs(it.head.centerX - box.centerX) < box.width / 2 && abs(it.head.centerY - box.centerY) < box.height / 2 } }
             .minByOrNull { it.width * it.height }
-        Log.i("Follow", "Chosen for ${mutableTracking.value.source}: ${outline?.let { "${it.kind}, ${(it.width * 100).toInt()} x ${(it.height * 100).toInt()} % of the picture" } ?: "a square"}${if (body != null) ", somebody" else ""}")
+        Log.i("Follow", "Chosen for ${mutableTracking.value.source}: ${outline?.let { "${if (thing != null) "its outline" else it.kind.name}, ${(it.width * 100).toInt()} x ${(it.height * 100).toInt()} % of the picture" } ?: "a square"}${if (body != null) ", somebody" else ""}")
         if (outline != null) {
-            visualTracker.start(small, outline.centerX, outline.centerY, outline.width, outline.height, body)
+            visualTracker.start(small, outline.centerX, outline.centerY, outline.width, outline.height, body, isSurelyThing)
         } else {
-            visualTracker.start(small, choice.x, choice.y, DEFAULT_SUBJECT * small.height / small.width, DEFAULT_SUBJECT)
+            // Somebody's face right beside it would soon be all that is recognised.
+            val hasHeadNear = heads.any { abs(it.centerX - choice.x) < (it.width + DEFAULT_SUBJECT) / 2 && abs(it.centerY - choice.y) < (it.height + DEFAULT_SUBJECT) / 2 }
+            val size = if (hasHeadNear) SMALL_SUBJECT else DEFAULT_SUBJECT
+            visualTracker.start(small, choice.x, choice.y, size * small.height / small.width, size, isThing = isSurelyThing)
         }
         return visualTracker.update(small, faces, room)
     }
@@ -2187,6 +2196,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         recorder.stop()
         // Its memory is outside of what Android cleans up by itself. Not while it is looking at a picture.
         val looking = lookingForFaces
+        if (lazyThingFinder.isInitialized()) CoroutineScope(Dispatchers.Default).launch { synchronized(lazyThingFinder) { thingFinder.close() } }
         if (lazyBodyFinder.isInitialized()) CoroutineScope(Dispatchers.Default).launch {
             looking?.join()
             bodyFinder.close()
@@ -2250,6 +2260,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
         /** Height of a tapped subject compared to the picture, when the camera does not outline it. */
         const val DEFAULT_SUBJECT = 0.25f
+        const val SMALL_SUBJECT = 0.14f
 
         /** Gone for longer than this, the camera has probably focused on something else. */
         const val REFOCUS_MILLIS = 700L

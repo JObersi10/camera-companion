@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                 Theme.Dark -> true
             }
             val needsWelcome by library.needsWelcome.collectAsStateWithLifecycle()
-            if (needsWelcome == true) return@setContent CompanionTheme(isDark) { WelcomeScreen(library::endWelcome) }
+            if (needsWelcome == true) return@setContent CompanionTheme(isDark) { WelcomeScreen(library) }
             CompanionApp(camera, import, library, setup, openedPhotos, isDark, isSmallWindow) {
                 openedPhotos = emptyList()
                 // Otherwise rotating the phone would open the same photo again.

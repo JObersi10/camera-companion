@@ -1089,14 +1089,43 @@
         <item>Tap a button in the drawing, or press it on your controller, and choose what it does. For a pedal or key pad, tap Add button and press it.</item>
     </string-array>
     <string name="guide_buttons_note">Anything that works like a keyboard or a game controller will do. A Stream Deck speaks a language of its own and needs a computer.</string>
-    <string name="welcome_control">Your camera, in your hand</string>
-    <string name="welcome_control_body">See what it sees, focus with a tap, change its settings, and record. Works with Sony, GoPro and Blackmagic.</string>
-    <string name="welcome_follow">A gimbal that knows you</string>
-    <string name="welcome_follow_body">DJI’s RS gimbals keep your eyes in the picture. Show a peace sign, and it follows you.</string>
-    <string name="welcome_photos">Photos where you need them</string>
-    <string name="welcome_photos_body">Bring photos and videos over in full quality, find the sharpest of a burst, and edit RAW files on the phone.</string>
-    <string name="welcome_private">Nothing leaves your phone</string>
-    <string name="welcome_private_body">No account, no statistics, no cloud. The app asks for nearby devices, because that is how it finds your camera.</string>
+    <string name="welcome_hello">Welcome to Camera Companion</string>
+    <string name="welcome_hello_body">Control your camera and gimbal from your phone, bring your photos over, and edit them.</string>
+    <string name="welcome_hello_note">Free and open source. No account, no statistics, and your photos stay on your phone.</string>
+    <string name="welcome_does">What it does</string>
+    <string name="welcome_does_body">It works with Sony, GoPro and Blackmagic cameras, and DJI RS gimbals.</string>
+    <string name="welcome_control">Control your camera</string>
+    <string name="welcome_control_body">See the live picture, tap to focus, change settings, take photos and record.</string>
+    <string name="welcome_follow">Be followed</string>
+    <string name="welcome_follow_body">The gimbal keeps you or an object in the picture, also while you film yourself.</string>
+    <string name="welcome_photos">Import photos and videos</string>
+    <string name="welcome_photos_body">In full quality, over Wi-Fi or a cable.</string>
+    <string name="welcome_edit">Edit on your phone</string>
+    <string name="welcome_edit_body">RAW files too. Your originals are never changed.</string>
+    <string name="welcome_permissions">Permissions</string>
+    <string name="welcome_permissions_body">Only the first one is needed. You can change them at any time in Android’s settings.</string>
+    <string name="welcome_nearby">Nearby devices</string>
+    <string name="welcome_nearby_body">Needed to find your camera and gimbal over Bluetooth.</string>
+    <string name="welcome_location">Location</string>
+    <string name="welcome_notifications">Notifications</string>
+    <string name="welcome_notifications_body">Shows when your camera is nearby and how far an import is.</string>
+    <string name="welcome_later">Asked only when you use them</string>
+    <string name="welcome_later_body">Location, to add places to your photos. Microphone, for spoken notes and sound.</string>
+    <string name="welcome_later_body_microphone">Microphone, for spoken notes and sound.</string>
+    <string name="welcome_allowed">Allowed</string>
+    <string name="welcome_settings">Recommended settings</string>
+    <string name="welcome_settings_body">Both are off until you turn them on. You find them in Settings later.</string>
+    <string name="welcome_fast_body">For Sony cameras: a smoother live view and faster imports. Reaches less far than 2.4 GHz.</string>
+    <string name="welcome_updates">Check for updates</string>
+    <string name="welcome_updates_body">Asks GitHub once a day whether there is a new version. Nothing about you is sent.</string>
+    <string name="welcome_connect">Connect your camera</string>
+    <string name="welcome_connect_body">You only have to do this once.</string>
+    <string-array name="welcome_connect_steps">
+        <item>Turn your camera on and keep it close to your phone.</item>
+        <item>Open pairing in the camera’s Bluetooth or connection menu.</item>
+        <item>Press Start, then tap your camera in the list and accept on both screens.</item>
+    </string-array>
+    <string name="welcome_connect_note">Stuck? Settings, About and help has a guide for every camera and for common problems.</string>
     <string name="welcome_skip">Skip</string>
     <string name="welcome_next">Next</string>
     <string name="welcome_start">Start</string>

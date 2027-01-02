@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -96,6 +97,7 @@ import app.jobersi10.cameracompanion.core.WifiBand
 import app.jobersi10.cameracompanion.core.WifiBands
 import app.jobersi10.cameracompanion.ui.CameraViewModel
 import app.jobersi10.cameracompanion.ui.CompanionApp
+import app.jobersi10.cameracompanion.ui.FirstSettings
 import app.jobersi10.cameracompanion.ui.WelcomeScreen
 import app.jobersi10.cameracompanion.ui.CompanionTheme
 import app.jobersi10.cameracompanion.ui.ImportViewModel
@@ -275,17 +277,44 @@ class ScreensTest {
     }
 
     @Test
-    fun `the welcome can be read page by page, and the guides open one at a time`() {
+    fun `the welcome explains the app and its permissions, offers two settings, and can be read page by page`() {
         var isDone = false
-        compose.setContent { CompanionTheme { WelcomeScreen { isDone = true } } }
+        var isFast by mutableStateOf(false)
+        val phone = shadowOf(ApplicationProvider.getApplicationContext<CompanionApplication>())
+        phone.denyPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.POST_NOTIFICATIONS)
+        phone.grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        compose.setContent { CompanionTheme { WelcomeScreen(FirstSettings(isFast, { isFast = it }, false, { })) { isDone = true } } }
+        fun next() { compose.onNodeWithText("Next").performClick(); compose.waitForIdle() }
+        waitFor("Welcome to Camera Companion")
         save("welcome")
-        repeat(3) {
-            compose.onNodeWithText("Next").performClick()
-            compose.waitForIdle()
-        }
-        waitFor("Nothing leaves your phone")
+        next()
+        waitFor("What it does")
+        save("welcome-features")
+        next()
+        waitFor("Nearby devices")
+        // One is allowed already, the other one has a button. Nothing is asked before it is pressed.
+        compose.onNodeWithContentDescription("Allowed").assertExists()
+        compose.onNodeWithText("Allow").assertExists()
+        save("welcome-permissions")
+        next()
+        compose.onNodeWithText("Prefer 5 GHz").performClick()
+        compose.waitForIdle()
+        assertTrue("is turned on", isFast)
+        save("welcome-settings")
+        next()
+        waitFor("Connect your camera")
+        save("welcome-connect")
         compose.onNodeWithText("Start").performClick()
         compose.waitUntil(5_000) { isDone }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    fun `the welcome also fits a phone on its side`() {
+        compose.setContent { CompanionTheme { WelcomeScreen(FirstSettings(false, { }, false, { })) { } } }
+        repeat(2) { compose.onNodeWithText("Next").performClick(); compose.waitForIdle() }
+        compose.onNodeWithText("Asked only when you use them").performScrollTo()
+        save("welcome-landscape")
     }
 
     @Test

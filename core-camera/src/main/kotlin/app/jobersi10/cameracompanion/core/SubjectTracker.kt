@@ -119,6 +119,8 @@ class SubjectTracker {
         panAxis.room = (if (aim.faceWidth == 0f) ROOM else aim.faceWidth * 0.45f).coerceIn(ROOM, MOST_ROOM) * share
         // A face is nobody's mug on a table. So whoever shows it is followed down without waiting whether they come up again.
         tiltAxis.fallPatience = if (aim.faceHeight > 0f) FALL_SECONDS_WITH_FACE else FALL_SECONDS
+        // From so close, leaning forward looks like standing up.
+        tiltAxis.urgent = CLEARLY_MOVED + ((aim.faceHeight - RIGHT_IN_FRONT) * 0.8f).coerceIn(0f, 0.14f)
         tiltAxis.room = (if (aim.faceHeight == 0f) ROOM_ABOVE else aim.faceHeight * 0.5f).coerceIn(ROOM_ABOVE, MOST_ROOM_ABOVE) * share
     }
 
@@ -299,6 +301,8 @@ class SubjectTracker {
 
     /** Looks where they went, waits there for a moment, and returns to the view from before if nobody is there. */
     private fun afterThem(missingMillis: Long, nowMillis: Long): Float {
+        // Right in front of the camera, a head touches the edge with every movement, and is missed for a moment without going anywhere.
+        if (aim.faceHeight > RIGHT_IN_FRONT && missingMillis < UNSURE_MILLIS) return tiltAxis.speedTowards(0f, nowMillis)
         val goal = if (missingMillis < WAIT_MILLIS) lostHeight * tiltWay / tiltAxis.reach else 0f
         val left = goal - (tiltAxis.turnedUntil(nowMillis) - tiltAxis.turnedUntil(lastSeenMillis - (tiltAxis.delay * 1000).toLong()))
         if (abs(left) * tiltAxis.reach < 0.02f) return 0f
@@ -434,6 +438,10 @@ class SubjectTracker {
         const val BEYOND = 0.25f
         const val MOST_WAY = 0.85f
         const val WAIT_MILLIS = 3_500L
+
+        /** As a part of the height of the picture. */
+        const val RIGHT_IN_FRONT = 0.4f
+        const val UNSURE_MILLIS = 650L
 
         /** Pictures a second. */
         const val AFTER_PACE = 1f

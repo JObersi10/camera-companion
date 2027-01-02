@@ -427,6 +427,21 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `a thing in front of somebody is never swapped for their face, but found again itself`() {
+        val tracker = VisualTracker().apply {
+            isLocked = true
+            start(Scene().put(subject, 100f, 100f).picture(), 100f / WIDTH, 100f / HEIGHT, 40f / WIDTH, 40f / HEIGHT, isThing = true)
+        }
+        repeat(8) { tracker.update(Scene().put(subject, 100f, 100f).picture(), listOf(face(100f, 100f))) }
+        repeat(5) { assertNull(tracker.update(Scene().picture())) }
+        // Somebody in the same colours, such as the hand and the face behind it.
+        val somebody = Texture(seed = 7, hue = 0)
+        repeat(20) { assertNull(tracker.update(Scene().put(somebody, 220f, 120f).picture(), listOf(face(220f, 120f)), people = people(body(220f, 120f)))) }
+        val back = (1..20).firstNotNullOfOrNull { tracker.update(Scene().put(subject, 120f, 110f).put(somebody, 220f, 120f).picture(), listOf(face(220f, 120f)), people = people(body(220f, 120f))) }
+        assertNear(120f, 110f, back, tolerance = 8f)
+    }
+
+    @Test
     fun `someone else in other clothes is not taken for the lost person`() {
         val tracker = started()
         repeat(8) { tracker.update(Scene().put(subject, 100f, 100f).picture(), listOf(face(100f, 100f))) }

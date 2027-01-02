@@ -132,3 +132,5 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - What is saved without waiting (`saveSoon`) has to be read in the same line, or a photo that is opened again at once shows older edits. Only a slow machine at GitHub showed it.
 - A box around somebody close to the camera is half the picture. Whatever asks what was tapped has to use `Body.isMeantBy`, or things beside them cannot be chosen.
 - What was told to the gimbal within the last delay is still under way, also once somebody is lost (`afterThem`).
+- A thing in front of somebody must not learn their face (`VisualTracker.isThing`). Once it was lost, every face was taken for it.
+- Right in front of the camera, a head is missed for half a second without going anywhere. Wait (`UNSURE_MILLIS`) before going after them.

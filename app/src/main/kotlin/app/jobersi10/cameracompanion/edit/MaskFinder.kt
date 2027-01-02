@@ -3,6 +3,8 @@ package app.jobersi10.cameracompanion.edit
 import android.content.Context
 import android.graphics.Bitmap
 import app.jobersi10.cameracompanion.core.Body
+import app.jobersi10.cameracompanion.core.BoxKind
+import app.jobersi10.cameracompanion.core.FocusBox
 import app.jobersi10.cameracompanion.gestures.BodyFinder
 import app.jobersi10.cameracompanion.gestures.CloseFaceFinder
 import app.jobersi10.cameracompanion.gestures.PersonCutter
@@ -413,6 +415,22 @@ internal fun connectedWith(answer: FloatArray, width: Int, x: Float, y: Float): 
 }
 
 private const val CONNECTS = 0.2f
+
+/**
+ * The box around the thing at this place, for following it. Null if the network found nothing of a useful size there, or took one of the
+ * [heads] along, which would soon be all that is recognised.
+ */
+internal fun boxAround(mask: ThingMask, x: Float, y: Float, heads: List<FocusBox>): FocusBox? {
+    val thing = connectedWith(FloatArray(mask.values.size) { at -> mask.values[at].takeIf { it > 0.5f } ?: 0f }, mask.width, x, y)
+    val places = thing.indices.filter { thing[it] > 0f }.ifEmpty { return null }
+    val left = places.minOf { it % mask.width } / mask.width.toFloat()
+    val right = (places.maxOf { it % mask.width } + 1) / mask.width.toFloat()
+    val top = places.first() / mask.width / mask.height.toFloat()
+    val bottom = (places.last() / mask.width + 1) / mask.height.toFloat()
+    val cut = ThingMask(mask.width, mask.height, thing)
+    if (heads.any { cut.at(it.centerX, it.centerY) > 0f }) return null
+    return FocusBox(BoxKind.Tracking, true, (left + right) / 2, (top + bottom) / 2, right - left, bottom - top).takeIf { it.width in 0.03f..0.7f && it.height in 0.05f..0.75f }
+}
 
 /**
  * Whether the network for subjects means it. Of a real subject, it is certain about most places. In a landscape it is half certain of

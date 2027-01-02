@@ -141,8 +141,12 @@ class VisualTracker {
         doubles.clear()
     }
 
+    /** Whether a thing was chosen while everybody in the picture was known. Then nobody can be it, however close to them it is. */
+    private var isThing = false
+
     /** Position and size run from 0 to 1 across the picture. */
-    fun start(picture: TrackingPicture, x: Float, y: Float, width: Float, height: Float, person: Body? = null) {
+    fun start(picture: TrackingPicture, x: Float, y: Float, width: Float, height: Float, person: Body? = null, isThing: Boolean = false) {
+        this.isThing = isThing
         val chosen = Target(
             x * picture.width, y * picture.height,
             (width * picture.width).coerceAtLeast(MIN_SIZE), (height * picture.height).coerceAtLeast(MIN_SIZE),
@@ -371,6 +375,7 @@ class VisualTracker {
     fun becomePerson(picture: TrackingPicture, head: FocusBox) {
         val current = target ?: return
         isPerson = true
+        isThing = false
         face = Face(
             (head.centerX * picture.width - current.x) / current.width, (head.centerY * picture.height - current.y) / current.height,
             head.height * picture.height / current.height, MIN_FACE_SIGHTINGS,
@@ -448,6 +453,7 @@ class VisualTracker {
      * side. A lone face is taken for the lost person, and among several the colours decide.
      */
     private fun returnByFace(picture: TrackingPicture, current: Target, faces: List<FocusBox>): Match? {
+        if (isThing) return null
         val known = face?.takeIf { it.seen >= MIN_FACE_SIGHTINGS } ?: return null
         val candidates = faces.map { found ->
             val place = placeUnder(found, known, picture, current)
@@ -568,8 +574,8 @@ class VisualTracker {
         nobodyFrames = if (people == null || people.heads.isEmpty()) nobodyFrames + 1 else 0
         val heads = if (isPerson && people != null) people.heads else faces
         if (!isLost) walkers.clear()
-        val found = if (isLost) (returnByFace(picture, current, heads) ?: searchEverywhere(picture, current)?.takeIf { isSomebody(it, picture, current, people) }).confirmed(picture, current)
-        else checked(follow(picture, current), picture, current, people) ?: returnByFace(picture, current, heads)
+        val found = if (isLost) (returnByFace(picture, current, heads) ?: searchEverywhere(picture, current)?.takeIf { isSomebody(it, picture, current, people) && !isOnHead(it, picture, faces, people) }).confirmed(picture, current)
+        else checked(follow(picture, current)?.takeUnless { it.certainty < VERY_SURE && isOnHead(it, picture, faces, people) }, picture, current, people) ?: returnByFace(picture, current, heads)
         val wasLost = isLost
         isLost = found == null
         // The box stops at the last place where it was recognised, which is just before the edge.
@@ -615,7 +621,7 @@ class VisualTracker {
                 usualColorMatch = usualColorMatch * 0.95f + colorMatch(picture, current) * 0.05f
             }
         }
-        if (!isPerson) learnFace(picture, current, faces)
+        if (!isPerson && !isThing) learnFace(picture, current, faces)
         ownHead?.let {
             headHeight = it.height * picture.height
             headFrame = frame
@@ -769,6 +775,11 @@ class VisualTracker {
         return people.heads.any { head -> placeUnder(head, known, picture, current).let { hypot(it.x - found.x, it.y - found.y) } < maxOf(current.width, current.height) * 0.8f }
     }
 
+    /** Whether a thing seems to be where somebody's head is. What was learned with it, such as somebody behind it, is then mistaken for it. */
+    private fun isOnHead(found: Match, picture: TrackingPicture, faces: List<FocusBox>, people: People?) = isThing && (faces + people?.heads.orEmpty()).any {
+        abs(it.centerX * picture.width - found.x) < it.width * picture.width / 2 && abs(it.centerY * picture.height - found.y) < it.height * picture.height / 2
+    }
+
     private var doublePlace = 0
 
     /** Somebody who stands in front of it is recognised much better than the thing itself was. */
@@ -796,7 +807,9 @@ class VisualTracker {
         // Nobody gets that far in so short a time, so it stood there before.
         else distance(Target(found.x, found.y, 0f, 0f), current) > minOf(current.width, current.height) * (1 + lostFrames * WALK_PER_FRAME)
         // Somebody who is only known by their face never gets more than this.
-        val needed = ((if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN) + if (hasLeft && isOdd) 1 else 0).let { if (isPerson) minOf(it, SURE_WITHOUT_COLOR) else it }
+        // A thing may be anything, so elsewhere in the picture it has to be recognised clearly.
+        val isElsewhere = isThing && distance(Target(found.x, found.y, 0f, 0f), current) > maxOf(current.width, current.height) * 1.5f
+        val needed = if (isElsewhere) GOOD_MATCH else ((if (isColorless) SURE_WITHOUT_COLOR else SURE_AGAIN) + if (hasLeft && isOdd) 1 else 0).let { if (isPerson) minOf(it, SURE_WITHOUT_COLOR) else it }
         if (hypot(found.x - current.x, found.y - current.y) > reach || found.certainty < needed) {
             refusal = "too far away or unlike them, certainty ${found.certainty.toInt()}"
             return null
