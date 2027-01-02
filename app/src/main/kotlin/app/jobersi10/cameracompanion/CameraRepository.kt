@@ -358,7 +358,7 @@ class CameraRepository(
         // Asleep until a camera is there. Looking anew also finds one that was switched on before.
         if (preferences.backgroundMode.first() == BackgroundMode.Dynamic) return background.refresh()
         val isWanted = preferences.locationCameras.first().isNotEmpty()
-        if (isWanted && GpsTaggingService.states.value.isEmpty() && GpsTaggingService.hasPermissions(context)) {
+        if (isWanted && !preferences.isLocationPaused() && GpsTaggingService.states.value.isEmpty() && GpsTaggingService.hasPermissions(context)) {
             GpsTaggingService.start(context)
         }
     }

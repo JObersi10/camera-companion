@@ -131,7 +131,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
             try {
                 seen.forEach { onSeen(it) }
                 gone.forEach { onGone(it) }
-                if (isRestart && preferences.backgroundMode.first() == BackgroundMode.Always && preferences.locationCameras.first().isNotEmpty() && canLocateInBackground(context)) {
+                if (isRestart && preferences.backgroundMode.first() == BackgroundMode.Always && preferences.locationCameras.first().isNotEmpty() && !preferences.isLocationPaused() && canLocateInBackground(context)) {
                     start(Intent(context, GpsTaggingService::class.java))
                 }
             } finally {
@@ -222,7 +222,7 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
         if (preferences.backgroundMode.first() != BackgroundMode.Dynamic || !repository.client.state.value.isOver) return
         val wantsLocation = id in preferences.locationCameras.first()
         var isFeeding = GpsTaggingService.states.value.isNotEmpty()
-        if (wantsLocation && !isFeeding && canLocateInBackground(context)) isFeeding = start(Intent(context, GpsTaggingService::class.java))
+        if (wantsLocation && !isFeeding && !preferences.isLocationPaused() && canLocateInBackground(context)) isFeeding = start(Intent(context, GpsTaggingService::class.java))
         val now = System.currentTimeMillis()
         if (isNew && isVisible?.value != true && preferences.isAutoImportOn.first() && isImportDue(now, preferences.lastImportTry.first())) {
             preferences.setLastImportTry(now)
@@ -237,6 +237,8 @@ class BackgroundCameras(private val context: Context, private val scope: Corouti
 
     private suspend fun onGone(id: String) {
         watch.forget(id)
+        // Whoever stopped it meant this time, and not the next one.
+        if (id in preferences.locationCameras.first()) preferences.endLocationPause()
         val camera = repository.knownCameras.first().find { it.id == id } ?: return
         if (repository.client.state.value.isOver) notifier.gone(camera, isOnlyUpdate = true)
     }

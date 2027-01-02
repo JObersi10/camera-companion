@@ -225,7 +225,8 @@
     <string name="gps_waiting">Waiting for the camera</string>
     <string name="gps_searching">Finding your position…</string>
     <string name="gps_active">Sending your position to the camera</string>
-    <string name="gps_stop">Turn off</string>
+    <string name="gps_stop">Stop for now</string>
+    <string name="gps_paused">Stopped for now. Continues the next time the camera turns on.</string>
     <string name="share_original">Share original</string>
     <string name="share_jpeg">Share as JPEG</string>
     <string name="share_jpeg_failed">The photo could not be converted.</string>

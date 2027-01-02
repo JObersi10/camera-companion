@@ -417,12 +417,21 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     val locationCameras: Flow<Set<String>> = store.data.map { it[LOCATION_CAMERAS].orEmpty() }.distinctUntilChanged()
 
     suspend fun setLocation(cameraId: String, isOn: Boolean) {
-        store.edit { it[LOCATION_CAMERAS] = it[LOCATION_CAMERAS].orEmpty().let { ids -> if (isOn) ids + cameraId else ids - cameraId } }
+        store.edit {
+            it[LOCATION_CAMERAS] = it[LOCATION_CAMERAS].orEmpty().let { ids -> if (isOn) ids + cameraId else ids - cameraId }
+            it -= LOCATION_PAUSED
+        }
     }
 
-    suspend fun clearLocations() {
-        store.edit { it[LOCATION_CAMERAS] = emptySet() }
+    /** When it was stopped for now, or 0. That ends once the camera was switched off, and after half a day in any case. */
+    val locationPaused: Flow<Long> = store.data.map { it[LOCATION_PAUSED] ?: 0L }.distinctUntilChanged()
+    suspend fun pauseLocations(now: Long = System.currentTimeMillis()) {
+        store.edit { it[LOCATION_PAUSED] = now }
     }
+    suspend fun endLocationPause() {
+        store.edit { it -= LOCATION_PAUSED }
+    }
+    suspend fun isLocationPaused(now: Long = System.currentTimeMillis()) = now - locationPaused.first() in 0..LOCATION_PAUSE_MILLIS
 
     /** Version 0.11.0 only knew one switch for all cameras. */
     suspend fun adoptOldLocationSwitch(cameraId: String) {
@@ -520,6 +529,8 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val RAISED_HAND = booleanPreferencesKey("raised_hand")
         val GROUP_MOMENTS = booleanPreferencesKey("group_moments")
         val GROUP_BURSTS = booleanPreferencesKey("group_bursts")
+        const val LOCATION_PAUSE_MILLIS = 12 * 60 * 60_000L
+        val LOCATION_PAUSED = longPreferencesKey("location_paused")
         val LOCATION_CAMERAS = stringSetPreferencesKey("location_cameras")
         val LOCATION = booleanPreferencesKey("location")
         val BACKGROUND_MODE = stringPreferencesKey("background_mode")

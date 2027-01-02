@@ -36,6 +36,7 @@ fun GpsSetting(camera: CameraDevice?) {
     val cameras = remember { (context.applicationContext as CompanionApplication).cameras }
     val states by GpsTaggingService.states.collectAsStateWithLifecycle()
     val wanted by cameras.preferences.locationCameras.collectAsStateWithLifecycle(emptySet())
+    val pausedAt by cameras.preferences.locationPaused.collectAsStateWithLifecycle(0L)
     val isOn = camera != null && camera.id in wanted
     var wasRefused by remember { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
@@ -58,6 +59,7 @@ fun GpsSetting(camera: CameraDevice?) {
             val detail = when {
                 camera == null -> R.string.gps_needs_camera
                 wasRefused || isOn && !GpsTaggingService.hasPermissions(context) -> R.string.gps_needs_permission
+                isOn && states.isEmpty() && pausedAt != 0L -> R.string.gps_paused
                 isOn -> (states[camera.id] ?: GpsState.WaitingForCamera).text
                 else -> R.string.gps_body
             }

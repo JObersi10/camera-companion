@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -33,5 +35,22 @@ class LocationPreferencesTest {
         preferences.setLocation("a", false)
         preferences.adoptOldLocationSwitch("a")
         assertEquals(setOf("b"), preferences.locationCameras.first())
+    }
+
+    @Test
+    fun `stopping for now leaves the switch on, and ends with the camera, the switch or half a day`() = runBlocking {
+        val preferences = AppPreferences(store)
+        val hour = 60 * 60_000L
+        preferences.setLocation("a", true)
+        assertFalse(preferences.isLocationPaused(100 * hour))
+        preferences.pauseLocations(100 * hour)
+        assertEquals(setOf("a"), preferences.locationCameras.first())
+        assertTrue(preferences.isLocationPaused(101 * hour))
+        assertFalse(preferences.isLocationPaused(113 * hour))
+        preferences.endLocationPause()
+        assertFalse(preferences.isLocationPaused(101 * hour))
+        preferences.pauseLocations(100 * hour)
+        preferences.setLocation("a", true)
+        assertFalse(preferences.isLocationPaused(101 * hour))
     }
 }

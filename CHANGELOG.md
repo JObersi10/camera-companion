@@ -18,6 +18,7 @@ imported.
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
 - Movements of the gimbal can be recorded. Their places and pauses appear on a line, where all of it can be changed, turned around, saved and loaded. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
+- *Stop for now* in the notification for locations only stops it until the camera turns on again
 - After a peace sign you stay where you are in the picture, unless you turn that off
 - On its side, a phone shows larger controls, and on 16:9 screens the whole picture beside them
 - The app says when a busy 2.4 GHz Wi-Fi slows the live view down

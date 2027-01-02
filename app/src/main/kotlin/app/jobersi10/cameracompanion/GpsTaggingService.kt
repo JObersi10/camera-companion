@@ -54,7 +54,8 @@ class GpsTaggingService : LifecycleService() {
         if (intent?.action == ACTION_STOP) {
             val preferences = (application as CompanionApplication).cameras.preferences
             lifecycleScope.launch {
-                preferences.clearLocations()
+                // Only for now. The switch in the settings stays as it is.
+                preferences.pauseLocations()
                 stopSelf()
             }
             return START_NOT_STICKY
