@@ -242,6 +242,37 @@ class SubjectTest {
     }
 
     @Test
+    fun `once nothing is selected any more, a touch selects again instead of removing from nothing`() = runBlocking {
+        val photo = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        val zoom = ZoomState().apply { measure(Size(80f, 80f), Size(80f, 80f)) }
+        for (way in listOf("removed", "undone", "deleted")) for (isSwipe in listOf(true, false)) {
+            val state = EditorState(null)
+            val tools = PartTools().apply { reach = 20f }
+            val finder = Columns()
+            suspend fun touch(x: Float) {
+                if (!isSwipe) return tools.tap(context, Offset(x, 40f), state, zoom, photo, finder)
+                var sweeping: Job? = null
+                val handler = tools.dragHandler(state, zoom, photo) { sweeping = launch { tools.sweep(context, state, zoom, photo, finder) } }!!
+                handler.onMove(Offset(x, 40f))
+                handler.onEnd(true)
+                sweeping?.join()
+            }
+            touch(5f)
+            assertEquals(way, 1, state.edits.locals.size)
+            tools.use(PartTool.Remove)
+            when (way) {
+                "removed" -> touch(5f)
+                "undone" -> state.undo()
+                else -> { state.change(1, state.edits.copy(locals = emptyList())); state.selected = null }
+            }
+            assertTrue(way, state.edits.locals.isEmpty())
+            touch(65f)
+            assertEquals("$way, by ${if (isSwipe) "swiping" else "tapping"}", 1, state.edits.locals.size)
+            assertEquals(PartTool.None, tools.tool)
+        }
+    }
+
+    @Test
     fun `the frame for cropping hears that a turned photo has another shape`() {
         val zoom = ZoomState().apply { measure(Size(900f, 900f), Size(300f, 200f)) }
         // What is drawn over the photo is only drawn again when something that it has read has changed.

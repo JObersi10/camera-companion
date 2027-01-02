@@ -892,6 +892,34 @@ class ScreensTest {
     }
 
     @Test
+    fun `adding and removing are on the page for selecting from the beginning`() {
+        val application = ApplicationProvider.getApplicationContext<CompanionApplication>()
+        val file = File(application.cacheDir, "select.jpg").apply { writeBytes(client.picture(Color.rgb(40, 50, 45))) }
+        val repository = CameraRepository(application, client, gimbal, setup, hands)
+        val library = LibraryViewModel(application)
+        compose.setContent { CompanionApp(CameraViewModel(repository), ImportViewModel(repository), library, SetupViewModel(repository), emptyList()) { } }
+        library.open(OpenViewer(listOf(ViewerItem(Uri.fromFile(file))), 0))
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Auto")
+        compose.onNode(hasText("Select") and isSelectable()).performScrollTo().performClick()
+        waitFor("+ Add")
+        compose.onNodeWithText("− Remove").assertIsNotEnabled()
+        save("editor-select-start")
+        compose.onAllNodes(isRoot()).onFirst().performTouchInput { click(Offset(width * 0.5f, height * 0.4f)) }
+        waitFor("Done")
+        compose.onNodeWithText("Done").performClick()
+        // What was selected is still there, and both go on with it.
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("− Remove") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        save("editor-select-more")
+        compose.onNodeWithText("− Remove").performClick()
+        waitFor("Tap or swipe over what should be removed")
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("+ Add").performClick()
+        waitFor("Tap or swipe over what should be added")
+    }
+
+    @Test
     fun `full screen shows only the picture and one button brings the rest back`() {
         connect()
         show()

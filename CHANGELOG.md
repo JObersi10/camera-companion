@@ -142,6 +142,7 @@ imported.
 - Tap anything in a photo to change only that, "Pick a white", and a strength for automatic changes and presets
 
 ### Changed
+- *+ Add* and *− Remove* are on the page for selecting from the beginning, and go on with what was selected last
 - Messages over the live view leave after five seconds
 - Centring only pan, tilt or rotation is one quick turn instead of a slow movement
 - The four buttons beside the stick have one size and stand beside the middle of the ring
@@ -172,6 +173,7 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- In the editor, every touch said *Nothing clear found there* after all of a selection was removed or undone while *− Remove* was on
 - A thing that was lost is found again when it comes back closer, further away, or from a side that was seen before
 - The gimbal shot up when somebody right in front of the camera was not recognised for a moment
 - A thing that is followed is outlined where it was tapped, and no longer swapped for the face of somebody beside it

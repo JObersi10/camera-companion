@@ -169,6 +169,14 @@ class PartTools {
         line = emptyList()
     }
 
+    /**
+     * Adding and removing need something selected. It can be gone by undoing, deleting, or removing all of it, and then the buttons for
+     * them are gone as well. A touch would go on removing from nothing forever.
+     */
+    private fun leaveIfNothingIsSelected(state: EditorState) {
+        if ((tool == PartTool.Add || tool == PartTool.Remove) && state.local?.shape !is MaskShape.Found) use(PartTool.None)
+    }
+
     fun flash() {
         flashes++
     }
@@ -236,6 +244,7 @@ class PartTools {
         val red = color shr 16 and 0xff
         val green = color shr 8 and 0xff
         val blue = color and 0xff
+        leaveIfNothingIsSelected(state)
         when (tool) {
             PartTool.PickPoint -> state.addLocal(R.string.part_point, LocalEdit(newId(), MaskShape.Point(x, y, 0.22f, red, green, blue, photo.width / photo.height.toFloat())))
             PartTool.PickColor -> state.addLocal(R.string.part_color, LocalEdit(newId(), MaskShape.ColorRange(red, green, blue)))
@@ -260,6 +269,7 @@ class PartTools {
                 asked = point
                 val grid = working { find(finder, photo, x, y, zoom, state.edits) } ?: return tell(context, R.string.part_thing_none)
                 state.local?.let { change(state, it, grid, isAdded = tool == PartTool.Add) }
+                leaveIfNothingIsSelected(state)
                 return
             }
             PartTool.Paint, PartTool.Erase -> return
@@ -298,13 +308,15 @@ class PartTools {
     /** Selects everything that a finger comes across while it swipes. */
     suspend fun sweep(context: Context, state: EditorState, zoom: ZoomState, photo: Bitmap, finder: PartFinder) = tapping.withLock {
         var hasFound = false
+        leaveIfNothingIsSelected(state)
+        // One swipe either adds or removes, also if nothing is left halfway.
+        val isAdded = tool != PartTool.Remove
         while (!wasInterrupted) {
             val at = swiped.removeFirstOrNull()
             if (at != null) {
                 val (x, y) = zoom.placeInPhoto(at)?.let { PlaceMap(state.edits, photo.width, photo.height).toOriginal(it.x, it.y) } ?: continue
                 if (x !in 0f..1f || y !in 0f..1f) continue
                 val open = state.local?.takeIf { it.shape is MaskShape.Found }
-                val isAdded = tool != PartTool.Remove
                 if (open == null && !isAdded) break
                 // What is selected already needs no second look, and neither does what is not, if it should go.
                 if (open != null && (((open.shape as MaskShape.Found).grid.at(x, y) > 0.5f) != open.isInverted) == isAdded) continue
@@ -318,6 +330,7 @@ class PartTools {
                 isFlashing = true
             } else if (finger != null) delay(16) else break
         }
+        leaveIfNothingIsSelected(state)
         if (hasFound) flash() else if (!wasInterrupted && state.local == null) tell(context, R.string.part_thing_none)
     }
 
@@ -550,6 +563,7 @@ fun PartsPage(photo: Bitmap, state: EditorState, tools: PartTools, finder: PartF
         else -> if (tools.hasNoSubject && state.edits.locals.isEmpty()) R.string.part_subject_none else R.string.part_hint
     }
     Text(stringResource(hint), Modifier.fillMaxWidth().padding(bottom = 10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+    AddOrRemove(state, tools)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
         state.edits.locals.forEachIndexed { index, part -> key(part.id) { Layer(small, part, index, state, tools) } }
         AutoPart.entries.forEach { part ->
@@ -563,6 +577,20 @@ fun PartsPage(photo: Bitmap, state: EditorState, tools: PartTools, finder: PartF
         MoreShapes(photo, state, tools)
     }
     if (state.edits.locals.size > 1) Quiet(stringResource(R.string.part_order))
+}
+
+/** Goes on with what was selected last. As long as there is nothing, every touch adds, and there is nothing to remove. */
+@Composable
+private fun AddOrRemove(state: EditorState, tools: PartTools) {
+    val last = state.edits.locals.lastOrNull { it.shape is MaskShape.Found }
+    fun goOn(tool: PartTool) {
+        if (last != null) state.selected = last.id
+        tools.use(if (last != null) tool else PartTool.None)
+    }
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        FilterChip(last == null && tools.tool == PartTool.None, { goOn(PartTool.Add) }, { Text(stringResource(R.string.part_plus)) })
+        FilterChip(false, { goOn(PartTool.Remove) }, { Text(stringResource(R.string.part_minus)) }, enabled = last != null)
+    }
 }
 
 /** A part that was made. Held, it can be pulled to another place in the row, or let go for what can be done with it. */

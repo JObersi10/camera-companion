@@ -138,3 +138,4 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - Right in front of the camera, a head is missed for half a second without going anywhere. Wait (`UNSURE_MILLIS`) before going after them.
 - Builds for a phone that has a release on it must be signed with the same key, and the watch app too, or the two no longer talk to each other.
 - A lost thing is searched from every side that was noticed (`sides`) and in five sizes, one after the other. All at once would miss pictures.
+- A tool that needs something selected has to end when that is gone, whichever way it went (`leaveIfNothingIsSelected`). Undoing left *− Remove* on without a button to end it.
