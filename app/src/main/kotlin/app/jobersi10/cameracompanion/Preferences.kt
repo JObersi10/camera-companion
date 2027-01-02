@@ -206,6 +206,11 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     suspend fun setLooksForUpdates(isOn: Boolean) {
         store.edit { it[LOOKS_FOR_UPDATES] = isOn }
     }
+    /** Whether development builds count as updates. */
+    val wantsBetas: Flow<Boolean> = store.data.map { it[WANTS_BETAS] == true }
+    suspend fun setWantsBetas(isOn: Boolean) {
+        store.edit { it[WANTS_BETAS] = isOn }
+    }
     val lookedForUpdates: Flow<Long> = store.data.map { it[LOOKED_FOR_UPDATES] ?: 0L }
     suspend fun setLookedForUpdates(millis: Long) {
         store.edit { it[LOOKED_FOR_UPDATES] = millis }
@@ -383,11 +388,6 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[FOLLOWS_FREE] = isOn }
     }
 
-    val keepsStartPlace: Flow<Boolean> = store.data.map { it[KEEPS_START_PLACE] == true }
-    suspend fun setKeepsStartPlace(isOn: Boolean) {
-        store.edit { it[KEEPS_START_PLACE] = isOn }
-    }
-
     /** Whether the camera is switched to 5 GHz before its Wi-Fi starts. */
     val isFastWifiPreferred: Flow<Boolean> = store.data.map { it[FAST_WIFI] == true }
     suspend fun setFastWifiPreferred(isOn: Boolean) {
@@ -504,7 +504,6 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val FAST_WIFI = booleanPreferencesKey("fast_wifi")
         val TRACKING_SPEED = stringPreferencesKey("tracking_speed")
         val FRAMING = stringPreferencesKey("framing")
-        val KEEPS_START_PLACE = booleanPreferencesKey("keeps_start_place")
         val ROTATION = stringPreferencesKey("monitor_rotation")
         val ROTATION_FLIPPED = booleanPreferencesKey("monitor_rotation_flipped")
         val RAISED_HAND = booleanPreferencesKey("raised_hand")
@@ -516,6 +515,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val BACKGROUND_IMPORT = booleanPreferencesKey("background_import")
         val LAST_IMPORTED = stringSetPreferencesKey("last_imported")
         val LOOKS_FOR_UPDATES = booleanPreferencesKey("looks_for_updates")
+        val WANTS_BETAS = booleanPreferencesKey("wants_betas")
         val LOOKED_FOR_UPDATES = longPreferencesKey("looked_for_updates")
         val FILMS_MOVEMENTS = booleanPreferencesKey("films_movements")
         val RECORDS_ALONG = booleanPreferencesKey("records_along")

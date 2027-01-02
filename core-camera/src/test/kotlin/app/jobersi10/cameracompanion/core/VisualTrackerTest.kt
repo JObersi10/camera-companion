@@ -235,6 +235,19 @@ class VisualTrackerTest {
     }
 
     @Test
+    fun `whoever was measured much too small is taken back although they look five times as large now`() {
+        // In the log a face was in plain view for five minutes, and nobody believed that it was theirs.
+        val tracker = startedOnSomebody(80f)
+        repeat(20) { tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(body(80f, 100f))) }
+        val before = body(80f, 100f).head
+        repeat(4) { step -> tracker.update(Scene().put(subject, 80f, 100f).picture(), people = people(Body(before.copy(width = before.width / (1.5f + step * 0.5f), height = before.height / (1.5f + step * 0.5f)), body(80f, 100f).chest))) }
+        repeat(40) { tracker.update(Scene().picture(), people = people()) }
+        val large = head(160f, 90f, 56f)
+        fun back() = Scene().put(subject, 160f, 120f, 110f).picture()
+        assertNotNull((1..60).firstNotNullOfOrNull { tracker.update(back(), people = people(Body(large, large))) })
+    }
+
+    @Test
     fun `whoever walked away is not swapped for somebody who steps in front of the camera`() {
         val tracker = startedOnSomebody(80f)
         val large = head(230f, 120f, 110f)

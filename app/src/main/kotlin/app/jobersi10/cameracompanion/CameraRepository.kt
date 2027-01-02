@@ -119,7 +119,7 @@ class CameraRepository(
     }
     val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
     val luts = LutStore(context)
-    val updates = Updates(preferences, installedVersion(context))
+    val updates = Updates(preferences, InstalledBuild(installedVersion(context), BuildConfig.COMMIT, BuildConfig.COMMIT_SECONDS))
     val edits = EditStore(context)
 
     /** Notes every recording of the connected camera. */

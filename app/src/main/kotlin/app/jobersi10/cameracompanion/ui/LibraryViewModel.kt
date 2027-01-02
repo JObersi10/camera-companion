@@ -61,6 +61,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.updates.look() }
     }
 
+    val wantsBetas = repository.preferences.wantsBetas.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setWantsBetas(isOn: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setWantsBetas(isOn)
+            if (isOn) repository.updates.look() else repository.updates.dismiss()
+        }
+    }
     fun setLooksForUpdates(isOn: Boolean) {
         viewModelScope.launch {
             repository.preferences.setLooksForUpdates(isOn)

@@ -175,7 +175,13 @@ class ScreensTest {
 
     /** One of the pages behind the first one of the gimbal. */
     private fun openPage(title: String) {
-        compose.onNodeWithText(title).performScrollTo().performClick()
+        compose.onNodeWithText(title).performClick()
+        compose.waitForIdle()
+    }
+
+    /** Puts the figure in the small picture there. */
+    private fun placeAt(x: Float, y: Float) {
+        compose.onNodeWithContentDescription("Position of the subject", substring = true).performScrollTo().performTouchInput { down(center); moveTo(Offset(width * x, height * y)); up() }
         compose.waitForIdle()
     }
 
@@ -279,7 +285,7 @@ class ScreensTest {
     fun `about and help has guides, updates and a way to report problems`() {
         show()
         openSettings("About and help")
-        compose.onNodeWithText("Look for an update").assertExists()
+        compose.onNodeWithText("Check for updates").assertExists()
         compose.onNodeWithText("Report a problem").performScrollTo()
         save("settings-about")
         compose.onNodeWithText("Step-by-step guides").performScrollTo().performClick()
@@ -398,8 +404,8 @@ class ScreensTest {
         waitFor("RAW + HEIF")
         save("all-settings")
         compose.onNodeWithText("File format").performClick()
-        waitFor("JPEG")
-        compose.onNodeWithText("JPEG").performClick()
+        waitFor("JPEG copies")
+        compose.onNodeWithText("JPEG copies").performClick()
         compose.waitForIdle()
         assertEquals(listOf(SettingKind.PhotoFormat to 3L), client.changes)
     }
@@ -654,7 +660,7 @@ class ScreensTest {
         save("movement-recording")
         compose.onNodeWithText("Stop  0:04").performScrollTo().performClick()
         // Its places are on the line, and can be changed like those that were put there by hand.
-        until("has places") { compose.onAllNodesWithContentDescription("Place 2").fetchSemanticsNodes().isNotEmpty() }
+        until("has places") { compose.onAllNodesWithContentDescription("Position 2").fetchSemanticsNodes().isNotEmpty() }
         save("movements")
         compose.onNode(hasText("Save") and hasClickAction()).performScrollTo().performClick()
         compose.onAllNodes(hasText("Save") and hasClickAction()).onLast().performClick()
@@ -664,9 +670,9 @@ class ScreensTest {
         assertEquals(0f to 30f, kept.points.first().angles.pan to kept.points.last().angles.pan)
         assertEquals(4f, kept.seconds, 1.1f)
         compose.onNodeWithText("Clear").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Place 2").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Position 2").assertDoesNotExist()
         compose.onNodeWithText("Movement 1").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Place 2").assertExists()
+        compose.onNodeWithContentDescription("Position 2").assertExists()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         compose.onNodeWithContentDescription("Shortcuts").performClick()
         waitFor("Begin with an example")
@@ -889,7 +895,6 @@ class ScreensTest {
         show()
         gimbal.state.value = GimbalState.Ready
         openGimbal()
-        compose.onNodeWithContentDescription("Speed and smoothing").performScrollTo().performClick()
         fun set(name: String, value: Float) = compose.onNodeWithContentDescription(name).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
         set("Pan", 30f)
         set("Tilt", 50f)
@@ -958,23 +963,22 @@ class ScreensTest {
         gimbal.state.value = GimbalState.Ready
         openGimbal()
         save("gimbal-main")
-        openPage("Gimbal settings")
-        compose.onNodeWithText("Push mode").performScrollTo().performClick()
+        compose.onNodeWithText("Push mode").performClick()
         assertTrue(gimbal.isPushModeOn)
+        openPage("Setup")
         save("gimbal-options")
-        compose.onAllNodesWithContentDescription("Back").run { this[fetchSemanticsNodes().run { indexOf(maxBy { it.boundsInRoot.top }) }] }.performClick()
         openPage("Movements")
-        val add = compose.onNodeWithContentDescription("Add the place where the gimbal points")
+        val add = compose.onNodeWithContentDescription("Add the current position")
         add.performScrollTo().performClick()
         gimbal.report.value = GimbalReport(GimbalAngles(40f, 5f))
         add.performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Turn there in").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.onNodeWithContentDescription("Move time").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
         gimbal.report.value = GimbalReport(GimbalAngles(-20f, 14f))
         waitFor("Start, 2 s")
         compose.onNodeWithText("Start, 2 s").performScrollTo()
         save("gimbal-path")
         compose.onNodeWithText("Start, 2 s").performClick()
-        until("is on its way") { compose.onAllNodesWithText("Going to the first place").fetchSemanticsNodes().isNotEmpty() }
+        until("is on its way") { compose.onAllNodesWithText("Moving to the first position").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("nothing is recorded yet", client.recordings.isEmpty())
         until("records") { client.recordings.toList() == listOf(true) }
         until("says how far it is") { compose.onAllNodes(hasText("/ 0:02", substring = true)).fetchSemanticsNodes().isNotEmpty() }
@@ -995,7 +999,7 @@ class ScreensTest {
         gimbal.state.value = GimbalState.Ready
         waitForPicture()
         openGimbal()
-        openPage("Following")
+        openPage("Follow")
         compose.onNodeWithText("Hand signs").performScrollTo().performClick()
         fun waitUntil(what: String, condition: () -> Boolean) {
             var looks = 0
@@ -1013,7 +1017,7 @@ class ScreensTest {
         var pause = 0
         waitUntil("stays paused") { pause++ > 10 }
         gimbal.moves.clear()
-        compose.onNodeWithContentDescription("Go on following").performClick()
+        compose.onNodeWithContentDescription("Resume following").performClick()
         pause = 0
         waitUntil("goes on") { pause++ > 50 }
         assertTrue("${gimbal.moves.toSet()}", gimbal.moves.none { abs(it.first) > 0.03f })
@@ -1029,7 +1033,7 @@ class ScreensTest {
         waitForPicture()
         openGimbal()
         assertTrue(gimbal.moves.none { it.first != 0f })
-        openPage("Following")
+        openPage("Follow")
         save("gimbal-following")
         compose.onNodeWithText("Hand signs").performScrollTo().performClick()
         // The time that the hand has to be held up only passes when it is told to.
@@ -1067,7 +1071,7 @@ class ScreensTest {
             var pause = 0
             waitUntil("hand down") { pause++ > 35 }
             raised = listOf(Hand(0.75f, 0.5f, 0.75f, 0.3f, HandSign.Peace))
-            waitUntil(what) { compose.onAllNodesWithContentDescription("Go on following").fetchSemanticsNodes().isNotEmpty() == isPaused }
+            waitUntil(what) { compose.onAllNodesWithContentDescription("Resume following").fetchSemanticsNodes().isNotEmpty() == isPaused }
         }
         again("pauses", isPaused = true)
         again("goes on", isPaused = false)
@@ -1104,7 +1108,8 @@ class ScreensTest {
         waitForPicture()
         finish { repository.preferences.setLeaveMode(LeaveMode.KeepGoing) }
         openGimbal()
-        compose.onNodeWithText("Follow").performClick()
+        openPage("Follow")
+        compose.onNodeWithText("Start following").performClick()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         openTab("Settings")
         compose.waitUntil(10_000) { compose.waitForIdle(); repository.unseenLive.isOn.value }
@@ -1154,7 +1159,7 @@ class ScreensTest {
         show()
         gimbal.state.value = GimbalState.Ready
         openGimbal()
-        openPage("Gimbal settings")
+        openPage("Setup")
         compose.onNodeWithText("Calibrate").performScrollTo().performClick()
         assertEquals(null, gimbal.report.value.calibrationPercent)
         compose.onNodeWithText("Start").performClick()
@@ -1175,6 +1180,54 @@ class ScreensTest {
         save("gimbal-asleep")
         compose.onNodeWithText("Wake up").performClick()
         compose.onNodeWithText("Use phone").assertExists()
+    }
+
+    @Test
+    fun `the page of the gimbal moves with the finger, and covers everything only once it is pulled all the way up`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        openGimbal()
+        compose.waitForIdle()
+        val handle = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+        fun top() = handle.fetchSemanticsNode().boundsInRoot.top
+        val shutter = compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot
+        fun bottom() = compose.onNodeWithText("Setup").fetchSemanticsNode().boundsInRoot.bottom
+        val below = top()
+        assertTrue("$below below the picture, ${bottom()} above the shutter button", below > compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot.bottom - 2 && bottom() < shutter.top)
+        handle.performTouchInput { down(center); moveBy(Offset(0f, -viewConfiguration.touchSlop)); moveBy(Offset(0f, -120f)) }
+        compose.waitForIdle()
+        assertEquals("below the finger", below - 120f, top(), 4f)
+        save("gimbal-pulled")
+        handle.performTouchInput { moveBy(Offset(0f, -below * 0.6f)); up() }
+        compose.waitForIdle()
+        assertTrue("all the way up", top() <= compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot.top + 2)
+        save("gimbal-full")
+        handle.performTouchInput { swipe(center, center + Offset(0f, below * 0.7f), 400) }
+        compose.waitForIdle()
+        assertEquals("below the picture again", below, top(), 2f)
+        handle.performTouchInput { swipe(center, center + Offset(0f, 300f), 300) }
+        compose.waitForIdle()
+        handle.assertDoesNotExist()
+        assertEquals("the shutter button never moved", shutter, compose.onNodeWithContentDescription("Take photo").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    fun `the page of the gimbal stands beside the picture when the phone lies on its side`() {
+        connect()
+        show()
+        gimbal.state.value = GimbalState.Ready
+        waitForPicture()
+        openGimbal()
+        compose.waitForIdle()
+        val picture = compose.onNodeWithContentDescription("Live view from the camera").fetchSemanticsNode().boundsInRoot
+        assertTrue(compose.onNodeWithText("Control").fetchSemanticsNode().boundsInRoot.left > picture.center.x)
+        compose.onNodeWithContentDescription("Take photo").assertExists()
+        save("gimbal-landscape")
+        openPage("Follow")
+        save("gimbal-landscape-follow")
     }
 
     @Test
@@ -1377,7 +1430,7 @@ class ScreensTest {
         gimbal.isNearby.value = true
         compose.waitUntil(10_000) { gimbal.state.value == GimbalState.Ready }
         openGimbal()
-        openPage("Gimbal settings")
+        openPage("Setup")
         compose.onNodeWithText("Connect automatically").assertIsOn()
         save("gimbal-automatic")
         compose.onNodeWithText("Disconnect").performScrollTo().performClick()
@@ -1398,15 +1451,15 @@ class ScreensTest {
         save("gimbal-picker")
         compose.onNodeWithText("DJI RS4 MINI").performClick()
         waitFor("Use phone")
-        openPage("Following")
-        compose.onNodeWithContentDescription("Row 2, column 1").performScrollTo().performClick()
-        compose.onNodeWithText("Camera focus").performScrollTo().performClick()
-        compose.onNodeWithText("Follow the subject").performScrollTo().performClick()
+        openPage("Follow")
+        placeAt(1f / 3, 0.5f)
+        compose.onNodeWithText("Camera autofocus").performScrollTo().performClick()
+        compose.onNodeWithText("Start following").performScrollTo().performClick()
         // The scripted camera tracks something right of the middle, so the gimbal has to turn right.
         compose.waitUntil(10_000) { gimbal.moves.any { it.first > 0f } }
         save("gimbal")
         assertTrue(gimbal.moves.none { it.first < 0f })
-        compose.onNodeWithText("Follow the subject").performScrollTo().performClick()
+        compose.onNodeWithText("Stop following").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0f to 0f, gimbal.moves.last())
     }
@@ -1419,7 +1472,8 @@ class ScreensTest {
         show()
         waitForPicture()
         openGimbal()
-        compose.onNodeWithText("Follow").performClick()
+        openPage("Follow")
+        compose.onNodeWithText("Start following").performClick()
         save("gimbal-phone")
         compose.waitForIdle()
         assertTrue(gimbal.moves.all { it == 0f to 0f })
@@ -1438,16 +1492,14 @@ class ScreensTest {
         repeat(20) { compose.mainClock.advanceTimeBy(50); compose.waitForIdle() }
         assertTrue(gimbal.moves.none { it.first != 0f })
         save("following-paused")
-        compose.onNodeWithContentDescription("Go on following").performClick()
+        compose.onNodeWithContentDescription("Resume following").performClick()
         // Right of the middle is where they belong from now on, so there is nothing to turn for.
         var looks = 0
         compose.waitUntil(20_000) { ShadowSystemClock.advanceBy(Duration.ofMillis(100)); Thread.sleep(60); compose.waitForIdle(); looks++ > 60 }
         assertTrue("${gimbal.moves.toSet()}", gimbal.moves.none { abs(it.first) > 0.03f })
         // It does follow, as another place shows. The same word stands above the picture.
         openGimbal()
-        compose.onAllNodesWithText("Following").onLast().performScrollTo().performClick()
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("Row 2, column 1").performScrollTo().performClick()
+        placeAt(1f / 3, 0.5f)
         compose.waitUntil(10_000) { compose.waitForIdle(); gimbal.moves.any { it.first > 0.03f } }
     }
 
@@ -1982,19 +2034,19 @@ class ScreensTest {
         openTab("Settings")
         waitFor("Import and gallery")
         save("settings")
-        openSettings("While the app is closed")
+        openSettings("Background activity")
         save("settings-background")
-        compose.onNodeWithText("Import by itself").assertExists()
-        compose.onNodeWithText("Not in the background").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Not in the background") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Import by itself").assertDoesNotExist()
+        compose.onNodeWithText("Background import").assertExists()
+        compose.onNodeWithText("Off").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Off") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Background import").assertDoesNotExist()
         openSettings("Import and gallery")
         save("settings-import")
-        compose.onNodeWithText("Photos only").performScrollTo().performClick()
+        compose.onNodeWithText("HIF and JPEG").performScrollTo().performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasText("Photos only") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText("HIF and JPEG") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
-        openSettings("Look, sound and vibration")
+        openSettings("Appearance and feedback")
         save("settings-looks")
         compose.onNodeWithText("Dark").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dark") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
@@ -2087,10 +2139,10 @@ internal class ScriptedClient : CameraClient {
         CameraStatus(
             settings = listOf(
                 CameraSetting(SettingKind.ExposureMode, SettingOption(1, "M"), emptyList()),
-                setting(SettingKind.ModeControl, 0L to "Camera’s dial", 1L to "This phone"),
+                setting(SettingKind.ModeControl, 0L to "Camera’s dial", 1L to "Phone"),
                 setting(SettingKind.Metering, 0x8001L to "Multi", 0x8004L to "Spot"),
                 setting(SettingKind.FocusArea, 1L to "Wide", 2L to "Zone"),
-                setting(SettingKind.PhotoFormat, 4L to "RAW + HEIF", 3L to "JPEG"),
+                setting(SettingKind.PhotoFormat, 4L to "RAW + HEIF", 3L to "JPEG copies"),
                 setting(SettingKind.PictureProfile, 0L to "Off", 7L to "PP7", 8L to "PP8", 11L to "PP11"),
                 setting(SettingKind.CreativeLook, 1L to "ST", 2L to "PT", 3L to "NT", 4L to "VV"),
                 (-9..9).map { SettingOption(it.toLong() and 0xff, if (it > 0) "+$it" else "$it") }

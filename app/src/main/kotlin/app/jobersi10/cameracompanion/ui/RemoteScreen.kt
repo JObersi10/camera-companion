@@ -83,6 +83,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -338,8 +341,7 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     var isMonitorOpen by remember { mutableStateOf(false) }
     var isLookOpen by remember { mutableStateOf(false) }
     var areAllSettingsOpen by remember { mutableStateOf(false) }
-    var isGimbalOpen by rememberSaveable { mutableStateOf(false) }
-    var isGimbalFull by rememberSaveable { mutableStateOf(false) }
+    val gimbalPull = rememberDockPull()
     val gimbalPage = rememberSaveable { mutableStateOf(GimbalPage.Main) }
     var areAccessoriesOpen by remember { mutableStateOf(false) }
     var isTimeLapseOpen by remember { mutableStateOf(false) }
@@ -351,14 +353,15 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val sheets = ButtonSheets(
         onMonitor = { isMonitorOpen = true }, onLook = { isLookOpen = true }, onMore = { areAllSettingsOpen = true }, onShortcuts = { areShortcutsOpen = true },
-        onAccessories = { areAccessoriesOpen = true }, onGimbal = { isGimbalOpen = true; isGimbalFull = false }, onFocus = { isFocusOpen = true },
+        onAccessories = { areAccessoriesOpen = true }, onGimbal = { gimbalPull.go(DockPull.HALF) }, onFocus = { isFocusOpen = true },
     )
     SideEffect { onSheets(sheets) }
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
     val live = rememberLiveTouch()
 
     val isPictureWide by viewModel.isPictureWide.collectAsStateWithLifecycle()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    var self by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { self = it }) {
         // On half a screen not everything fits, but the shutter is always there.
         val isTiny = !isWide && maxHeight < TINY_HEIGHT
         val most = maxHeight * 0.62f
@@ -386,7 +389,8 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                 }
                 // In place of the settings, so that the picture stays free and the shutter stays where it is.
                 val dockHeight = (if (isPictureWide) this@BoxWithConstraints.maxHeight - this@BoxWithConstraints.maxWidth * 2 / 3 - SHUTTER_ROOM else this@BoxWithConstraints.maxHeight * 0.45f).coerceIn(this@BoxWithConstraints.maxHeight * 0.4f, this@BoxWithConstraints.maxHeight * 0.6f)
-                val gimbal = @Composable { modifier: Modifier -> GimbalDock(viewModel, tracking, gimbalPage, isGimbalFull, { isGimbalFull = it }, { isGimbalOpen = false }, modifier) }
+                // Where the page of the gimbal lies below the picture.
+                val spot = Modifier.onGloballyPositioned { place -> self?.takeIf { it.isAttached }?.let { gimbalPull.spot = it.localBoundingBoxOf(place, clipBounds = false) } }
                 val shutter = @Composable { ShutterRow(viewModel, state, status, buttons.side.firstOrNull(), sheets, isCompact) }
                 if (isWide) Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -395,25 +399,26 @@ private fun Controls(viewModel: CameraViewModel, state: ConnectionState.Connecte
                         Row { PictureButtons(viewModel, status, sheets) }
                     }
                     if (status.isRecording) MarkRow(viewModel.takes)
-                    if (isGimbalOpen && !isGimbalFull) {
-                        gimbal(Modifier.weight(1f))
+                    if (gimbalPull.isVisible) {
+                        Box(Modifier.fillMaxWidth().weight(1f).onSizeChanged { gimbalPull.half = it.height.toFloat() }.then(spot))
                         shutter()
                     } else settings { tools(); shutter() }
                 } else Column(Modifier.padding(bottom = if (isCompact) 8.dp else 16.dp), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
-                    if (isGimbalOpen && !isGimbalFull) gimbal(Modifier.fillMaxWidth().height(dockHeight)) else Column(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier, Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
+                    gimbalPull.half = with(LocalDensity.current) { dockHeight.toPx() }
+                    Box(Modifier.fillMaxWidth().then(spot).behind(gimbalPull)) { if (!gimbalPull.isCovering) Column((if (gimbalPull.isOpen) Modifier.clearAndSetSemantics { } else Modifier).fillMaxWidth().then(if (isTiny) Modifier.heightIn(max = most - 80.dp).verticalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp), Alignment.CenterHorizontally) {
                         if (status.isRecording) MarkRow(viewModel.takes)
                         settings(null)
                         tools()
-                    }
+                    } }
                     shutter()
                 }
             }
         }
-        if (isGimbalOpen && isGimbalFull) Surface(Modifier.fillMaxSize()) { GimbalDock(viewModel, tracking, gimbalPage, isFull = true, { isGimbalFull = it }, { isGimbalOpen = false }, Modifier.fillMaxSize()) }
+        Dock(gimbalPull) { GimbalDock(viewModel, tracking, gimbalPage, gimbalPull, Modifier.fillMaxSize()) }
     }
 
     if (areAccessoriesOpen) {
-        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; isGimbalOpen = true; isGimbalFull = false }) { areAccessoriesOpen = false }
+        AccessoriesSheet(viewModel, onOpenGimbal = { areAccessoriesOpen = false; gimbalPull.go(DockPull.HALF) }) { areAccessoriesOpen = false }
     }
     if (isTimeLapseOpen) TimeLapseSheet(viewModel) { isTimeLapseOpen = false }
     if (isPanoramaOpen) PanoramaSheet(viewModel, tracking.turn.isSideways) { isPanoramaOpen = false }

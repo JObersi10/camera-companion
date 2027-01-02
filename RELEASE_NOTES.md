@@ -8,10 +8,10 @@ Please [tell us](https://github.com/JObersi10/camera-companion/issues) what work
 
 `camera-companion-1.0.0.apk` is for the phone, `camera-companion-watch-1.0.0.apk` for a Wear OS watch. Remove older test builds first.
 
-**The app sleeps when your camera does.** Until now, sending locations ran all day. In the new **Dynamic** mode, the app
+**The app sleeps when your camera does.** Until now, sending locations ran all day. In the new **Automatic** mode, the app
 sleeps until your Sony camera is switched on nearby. Then a notification offers to connect, import new photos, or send the
 location. When the camera is gone, location stops after 15 minutes and the rest after 30. Prefer it differently? Choose *Always on* or
-*Not in the background* in the settings.
+*Off* in the settings.
 
 **More picture, less clutter.** The live view is as large as your phone allows, also when the camera is upright, or whole beside the controls if you choose *Fit*. No button lies on it any more. The histogram is
 small and in the corner, zoom is a button like aperture, and tapping an on-or-off setting again switches it.

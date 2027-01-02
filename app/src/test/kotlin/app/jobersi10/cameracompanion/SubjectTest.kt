@@ -24,6 +24,7 @@ import app.jobersi10.cameracompanion.ui.PartTool
 import app.jobersi10.cameracompanion.ui.PartTools
 import app.jobersi10.cameracompanion.ui.ZoomState
 import kotlin.random.Random
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -203,6 +204,34 @@ class SubjectTest {
         state.selected = null
         tap(35f).join()
         assertEquals(2, state.edits.locals.size)
+    }
+
+    @Test
+    fun `a swipe selects everything it crosses, and only paints after a tap on add`() = runBlocking {
+        val photo = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        val state = EditorState(null)
+        val tools = PartTools().apply { reach = 20f }
+        val zoom = ZoomState().apply { measure(Size(80f, 80f), Size(80f, 80f)) }
+        val finder = Columns()
+        suspend fun swipe(isComplete: Boolean = true, vararg places: Float) {
+            var sweeping: Job? = null
+            val handler = tools.dragHandler(state, zoom, photo) { sweeping = launch { tools.sweep(context, state, zoom, photo, finder) } }!!
+            assertTrue(handler.onStart(Offset(places.first(), 40f)))
+            places.forEach { handler.onMove(Offset(it, 40f)) }
+            handler.onEnd(isComplete)
+            sweeping?.join()
+        }
+        fun columns() = (state.edits.locals.single().shape as MaskShape.Found).grid.values.take(8).map { it.toInt() != 0 }
+        swipe(isComplete = false, 5f, 35f)
+        assertTrue("two fingers zoom", state.edits.locals.isEmpty())
+        swipe(places = floatArrayOf(5f, 16f, 27f))
+        assertEquals(listOf(true, true, true, false, false, false, false, false), columns())
+        swipe(places = floatArrayOf(65f, 75f))
+        assertEquals("more of it", listOf(true, true, true, false, false, false, true, false), columns())
+        assertNull("no brush", state.local!!.touchUp)
+        tools.use(PartTool.Add)
+        swipe(places = floatArrayOf(40f, 60f))
+        assertEquals(1, state.local!!.touchUp!!.strokes.size)
     }
 
     @Test

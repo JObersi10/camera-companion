@@ -159,13 +159,14 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
     val update by viewModel.update.collectAsStateWithLifecycle()
     val links = LocalUriHandler.current
     CenteredList(insets) {
-        (update as? UpdateState.Available)?.let { found ->
+        if (update is UpdateState.Available || update is UpdateState.Beta) {
             item {
+                val (title, page) = update.news ?: return@item
                 Card(cardModifier, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.update_available, found.version), style = MaterialTheme.typography.titleMedium)
+                        Text(title, style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button({ links.openUri(found.page) }) { Text(stringResource(R.string.update_open)) }
+                            Button({ links.openUri(page) }) { Text(stringResource(R.string.update_open)) }
                             QuietButton(viewModel::dismissUpdate) { Text(stringResource(R.string.update_later)) }
                         }
                     }

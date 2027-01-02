@@ -178,6 +178,8 @@ fun Zoomable(
                     val first = awaitFirstDown(requireUnconsumed = false)
                     val handler = latestDrag
                     var isDragging = handler?.onStart(first.position) == true
+                    // A finger is never quite still. Until it clearly moves, this is a tap.
+                    var hasMoved = false
                     do {
                         val event = awaitPointerEvent()
                         if (isDragging) {
@@ -187,7 +189,9 @@ fun Zoomable(
                                 isDragging = false
                             } else {
                                 if (!finger.pressed) handler?.onEnd(true)
+                                else if (!hasMoved && (finger.position - first.position).getDistance() < viewConfiguration.touchSlop) Unit
                                 else if (finger.positionChanged()) {
+                                    hasMoved = true
                                     handler?.onMove(finger.position)
                                     finger.consume()
                                 }

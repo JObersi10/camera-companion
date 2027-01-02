@@ -283,16 +283,16 @@ private fun Stage(
         val main = @Composable { inner: Modifier ->
             Box(inner) {
                 val overlay = if (page == EditPage.Parts) rememberOverlay(photo.picture, state, tools) else null
+                val scope = rememberCoroutineScope()
+                val context = LocalContext.current
                 val drag = when (page) {
-                    EditPage.Parts -> tools.dragHandler(state, zoom, photo.picture)
+                    EditPage.Parts -> tools.dragHandler(state, zoom, photo.picture) { scope.launch { tools.sweep(context, state, zoom, photo.picture, finder) } }
                     EditPage.Shape -> rememberFrameDrag(state, zoom, photo.picture)
                     else -> null
                 }
-                val scope = rememberCoroutineScope()
-                val context = LocalContext.current
                 Zoomable(
                     if (isComparing) before else shown, zoom, Modifier.fillMaxSize(), if (isComparing) null else overlay, stringResource(R.string.edit_preview),
-                    drag = drag, onHold = if (drag == null) ({ isComparing = it }) else null, zoomsByTap = page != EditPage.Parts,
+                    drag = drag, onHold = if (drag == null || page == EditPage.Parts && tools.selectsBySwipe(state)) ({ isComparing = it }) else null, zoomsByTap = page != EditPage.Parts,
                 ) { point ->
                     if (page == EditPage.Color && tools.picksWhite) tools.pickWhite(point, state, zoom, photo.picture)
                     if (page == EditPage.Parts) scope.launch { tools.tap(context, point, state, zoom, photo.picture, finder) }

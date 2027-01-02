@@ -64,7 +64,10 @@ import app.jobersi10.cameracompanion.GalleryMode
 import app.jobersi10.cameracompanion.ImportChoice
 import app.jobersi10.cameracompanion.ImportSize
 import app.jobersi10.cameracompanion.LeaveMode
+import app.jobersi10.cameracompanion.BuildConfig
 import app.jobersi10.cameracompanion.R
+import java.text.DateFormat
+import java.util.Date
 import app.jobersi10.cameracompanion.SOURCE_URL
 import app.jobersi10.cameracompanion.ShutterMode
 import app.jobersi10.cameracompanion.Theme
@@ -283,12 +286,16 @@ private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionSta
     val isAutomatic by viewModel.looksForUpdates.collectAsStateWithLifecycle()
     Card {
         Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
-        val found = update as? UpdateState.Available
+        val wantsBetas by viewModel.wantsBetas.collectAsStateWithLifecycle()
+        val found = update.news
         if (found == null) LinkRow(R.string.update_look, update.text) { viewModel.lookForUpdate() }
         else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.update_available, found.version), style = MaterialTheme.typography.bodyLarge)
-            Button({ links.openUri(found.page) }) { Text(stringResource(R.string.update_open)) }
+            Text(found.first, style = MaterialTheme.typography.bodyLarge)
+            // Android only updates an app with one that carries the same signature.
+            if (update is UpdateState.Beta && !BuildConfig.IS_TEST_BUILD) Text(stringResource(R.string.update_beta_key), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button({ links.openUri(found.second) }) { Text(stringResource(R.string.update_open)) }
         }
+        SwitchRow(R.string.update_beta, R.string.update_beta_body, wantsBetas, viewModel::setWantsBetas)
         SwitchRow(R.string.update_automatic, R.string.update_automatic_body, isAutomatic, viewModel::setLooksForUpdates)
     }
     Card {
@@ -304,9 +311,17 @@ private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionSta
     }
 }
 
+/** What there is, and where. Null if there is nothing new. */
+internal val UpdateState.news: Pair<String, String>?
+    @Composable get() = when (this) {
+        is UpdateState.Available -> stringResource(R.string.update_available, version) to page
+        is UpdateState.Beta -> stringResource(R.string.update_beta_available, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))) to page
+        else -> null
+    }
+
 private val UpdateState.text
     get() = when (this) {
-        UpdateState.Unknown, is UpdateState.Available -> R.string.update_look_body
+        UpdateState.Unknown, is UpdateState.Available, is UpdateState.Beta -> R.string.update_look_body
         UpdateState.Looking -> R.string.update_looking
         UpdateState.Newest -> R.string.update_newest
         UpdateState.Unreachable -> R.string.update_unreachable

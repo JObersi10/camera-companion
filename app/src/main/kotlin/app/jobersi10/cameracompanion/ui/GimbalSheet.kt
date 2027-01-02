@@ -1,24 +1,28 @@
 package app.jobersi10.cameracompanion.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,9 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
@@ -81,7 +85,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -173,7 +176,11 @@ class ProblemMessage(override val message: String) : SnackbarVisuals {
     override val duration = SnackbarDuration.Long
 }
 
-enum class GimbalPage(val title: Int) { Main(R.string.gimbal_short), Following(R.string.gimbal_following_page), Moves(R.string.gimbal_moves_page), Options(R.string.gimbal_options_page) }
+/** Everything about the gimbal lies side by side, so that nothing has to be looked for behind something else. */
+enum class GimbalPage(val title: Int, val icon: Int) {
+    Main(R.string.gimbal_tab_control, R.drawable.ic_gimbal), Following(R.string.gimbal_tab_follow, R.drawable.ic_person),
+    Moves(R.string.gimbal_moves_page, R.drawable.ic_movement), Options(R.string.gimbal_tab_setup, R.drawable.ic_tune)
+}
 
 /** Closes the sheet with a tap or by pulling it down. */
 @Composable
@@ -200,62 +207,68 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
     val scope = rememberCoroutineScope()
     // Only the handle moves the sheet. Otherwise a finger beside the stick closes it, and it springs up and down while its pages are scrolled.
     ModalBottomSheet(onClose, sheetState = sheet, sheetGesturesEnabled = false, dragHandle = { Handle { scope.launch { sheet.hide(); onClose() } } }) {
-        GimbalPages(viewModel, tracking, rememberSaveable { mutableStateOf(GimbalPage.Main) }, isDocked = false, onClose) { }
+        GimbalPages(viewModel, tracking, rememberSaveable { mutableStateOf(GimbalPage.Main) }, isDocked = false, onClose = onClose)
     }
 }
 
-/**
- * The same pages as part of the live view's own page. [isFull] gives them all of it. Pulled down, they lie below the picture, which can
- * then be seen and used, and pulled down once more, they are gone.
- */
+/** The same pages as part of the live view's own page. [pull] moves them with the finger that holds their upper end. */
 @Composable
-fun GimbalDock(viewModel: CameraViewModel, tracking: TrackingState, page: MutableState<GimbalPage>, isFull: Boolean, onFull: (Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
+fun GimbalDock(viewModel: CameraViewModel, tracking: TrackingState, page: MutableState<GimbalPage>, pull: DockPull, modifier: Modifier = Modifier) = Column(modifier) {
     val close = stringResource(R.string.close)
-    val size = stringResource(if (isFull) R.string.dock_small else R.string.dock_open)
-    val latestFull by rememberUpdatedState(isFull)
-    val resize by rememberUpdatedState(onFull)
-    val leave by rememberUpdatedState(onClose)
+    val size = stringResource(if (pull.isFull) R.string.dock_small else R.string.dock_open)
     Box(
-        Modifier.fillMaxWidth().height(28.dp).pointerInput(Unit) {
-            var way = 0f
-            detectVerticalDragGestures(onDragStart = { way = 0f }, onDragEnd = {
-                if (way > 24.dp.toPx()) { if (latestFull) resize(false) else leave() } else if (way < -24.dp.toPx()) resize(true)
-            }) { change, amount -> change.consume(); way += amount }
-        }.clickable(onClickLabel = size, role = Role.Button) { resize(!latestFull) }.semantics { contentDescription = size; dismiss { leave(); true } },
+        Modifier.fillMaxWidth().height(28.dp).pullable(pull).clickable(onClickLabel = size, role = Role.Button) { pull.go(if (pull.isFull) DockPull.HALF else DockPull.FULL) }
+            .semantics { contentDescription = size; dismiss { pull.go(DockPull.GONE); true } },
         Alignment.Center,
     ) { Box(Modifier.size(40.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), CircleShape)) }
-    GimbalPages(viewModel, tracking, page, isDocked = true, onClose, padScale = if (isFull) 1f else 0.74f) {
-        IconButton(onClose) { Icon(Icons.Default.Close, close) }
+    GimbalPages(viewModel, tracking, page, isDocked = true, isFull = pull.isFull, onClose = { if (pull.isFull) pull.go(DockPull.HALF) else pull.go(DockPull.GONE) }, header = Modifier.pullable(pull)) {
+        IconButton({ pull.go(DockPull.GONE) }, Modifier.size(40.dp)) { Icon(Icons.Default.Close, close) }
     }
 }
 
-/** One page to move the gimbal at once, and three behind it for everything that is set up now and then. [corner] is at the top right. */
 @Composable
-private fun GimbalPages(viewModel: CameraViewModel, tracking: TrackingState, opened: MutableState<GimbalPage>, isDocked: Boolean, onClose: () -> Unit, padScale: Float = 1f, corner: @Composable () -> Unit) {
+private fun Tabs(page: GimbalPage, modifier: Modifier, onOpen: (GimbalPage) -> Unit, corner: @Composable () -> Unit) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    val colors = MaterialTheme.colorScheme
+    GimbalPage.entries.forEach {
+        val isOpen = it == page
+        val color = if (isOpen) colors.onSecondaryContainer else colors.onSurfaceVariant
+        Column(
+            // The longest word needs more room beside a wide picture.
+            Modifier.weight(if (it == GimbalPage.Moves) 1.4f else 1f).clip(MaterialTheme.shapes.medium).background(if (isOpen) colors.secondaryContainer else Color.Transparent).selectable(isOpen, role = Role.Tab) { onOpen(it) }.padding(vertical = 6.dp),
+            Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
+        ) {
+            Icon(painterResource(it.icon), null, Modifier.size(22.dp), tint = color)
+            Text(stringResource(it.title), color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+    corner()
+}
+
+/** [corner] is at the top right. */
+@Composable
+private fun ColumnScope.GimbalPages(
+    viewModel: CameraViewModel, tracking: TrackingState, opened: MutableState<GimbalPage>, isDocked: Boolean, isFull: Boolean = true, onClose: () -> Unit, header: Modifier = Modifier, corner: @Composable () -> Unit = { },
+) {
     val state by viewModel.gimbalState.collectAsStateWithLifecycle()
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
-    var chosen by opened
+    var page by opened
     var series by remember { mutableStateOf<SeriesKind?>(null) }
     val problem by viewModel.problem.collectAsStateWithLifecycle()
     val calibration = report.calibrationPercent
     val isUsable = state == GimbalState.Ready && !report.isAsleep && calibration == null
-    val page = if (isUsable) chosen else GimbalPage.Main
-    BackHandler(isDocked || page != GimbalPage.Main) { if (page != GimbalPage.Main) chosen = GimbalPage.Main else onClose() }
+    val side = Modifier.padding(horizontal = if (isDocked) 16.dp else 24.dp)
+    BackHandler(isDocked, onClose)
+    if (isUsable) Tabs(page, header.then(side), { page = it }, corner)
+    else Row(header.then(side).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.gimbal_short), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        corner()
+    }
+    val since by viewModel.recordsMovementSince.collectAsStateWithLifecycle()
+    val isPushModeOn by viewModel.isPushModeOn.collectAsStateWithLifecycle()
+    val hasStick = rememberSaveable { mutableStateOf(false) }
     // A new page begins at its top.
-    key(page) {
-        val side = if (isDocked) 16.dp else 24.dp
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = side, end = side, bottom = if (isDocked) 12.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(if (isDocked) 12.dp else 16.dp)) {
-            Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                if (page != GimbalPage.Main) IconButton({ chosen = GimbalPage.Main }, Modifier.offset(x = (-12).dp)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge)
-                    if (state == GimbalState.Ready && page == GimbalPage.Main) StatusLine(
-                        listOfNotNull(stringResource(if (report.isAsleep) R.string.gimbal_asleep else state.text), report.batteryPercent?.let { stringResource(R.string.gimbal_battery, it) }).joinToString(" · "), isGood = true,
-                    )
-                }
-                if (isUsable && page == GimbalPage.Main) QuietButton({ viewModel.setGimbalAsleep(true) }) { Text(stringResource(R.string.gimbal_sleep)) }
-                corner()
-            }
+    key(page, isUsable) {
+        Column(Modifier.weight(1f, fill = isDocked).verticalScroll(rememberScrollState()).then(side).padding(top = if (isDocked) 6.dp else 12.dp, bottom = if (isDocked) 8.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Messages would appear behind this page.
             if (!isDocked) problem?.let { Problem(it) }
             if (state.isProblem) Problem(state.text)
@@ -272,6 +285,7 @@ private fun GimbalPages(viewModel: CameraViewModel, tracking: TrackingState, ope
                     AutomaticSwitch(viewModel)
                 }
                 report.isAsleep -> {
+                    Text(stringResource(R.string.gimbal_asleep), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.gimbal_asleep_body), style = MaterialTheme.typography.bodyMedium)
                     Button({ viewModel.setGimbalAsleep(false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_wake)) }
                     QuietButton(viewModel::disconnectGimbal, Modifier.fillMaxWidth()) { Text(stringResource(R.string.disconnect)) }
@@ -281,11 +295,22 @@ private fun GimbalPages(viewModel: CameraViewModel, tracking: TrackingState, ope
                     LinearProgressIndicator({ calibration / 100f }, Modifier.fillMaxWidth())
                     Text(stringResource(R.string.gimbal_calibrating_body), style = MaterialTheme.typography.bodyMedium)
                 }
-                page == GimbalPage.Main -> MainPage(viewModel, tracking, isDocked, padScale, onOpen = { chosen = it }, onClose)
+                page == GimbalPage.Main -> MainPage(viewModel, tracking, isDocked, isFull, onClose)
                 page == GimbalPage.Following -> FollowingPage(viewModel, tracking)
-                page == GimbalPage.Moves -> MovesPage(viewModel, tracking) { series = it }
+                page == GimbalPage.Moves -> MovesPage(viewModel, tracking, hasStick) { series = it }
                 else -> OptionsPage(viewModel)
             }
+        }
+    }
+    // Below everything else, so that it covers nothing. While places are recorded, there has to be a way to move the gimbal.
+    AnimatedVisibility(isUsable && page == GimbalPage.Moves && (hasStick.value || since != null && !isPushModeOn), enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(), exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()) {
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).padding(vertical = 8.dp),
+            Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+        ) {
+            RoundButton(R.drawable.ic_center, R.string.button_center, viewModel::centerGimbal)
+            Pad(viewModel, tracking, 0.55f, hasReadings = false)
+            IconButton({ hasStick.value = false }, Modifier.size(48.dp), enabled = since == null) { if (since == null) Icon(Icons.Default.Close, stringResource(R.string.moves_pad_hide)) }
         }
     }
     when (series) {
@@ -294,6 +319,10 @@ private fun GimbalPages(viewModel: CameraViewModel, tracking: TrackingState, ope
         null -> Unit
     }
 }
+
+@Composable
+private fun RoundButton(icon: Int, title: Int, onClick: () -> Unit) =
+    IconButton(onClick, Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)) { Icon(painterResource(icon), stringResource(title)) }
 
 @Composable
 private fun AutomaticSwitch(viewModel: CameraViewModel) {
@@ -315,63 +344,60 @@ private fun Toggle(title: Int, body: Int, isOn: Boolean, onChange: (Boolean) -> 
 /** How fast the stick turns the gimbal at its edge. */
 private enum class StickSpeed(val title: Int, val percent: Int) { Slow(R.string.stick_slow, 25), Medium(R.string.stick_medium, 55), Fast(R.string.stick_fast, 100) }
 
+/** The stick, with what one does now and then to both sides of it. Nothing here opens something else. */
 @Composable
-private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, isDocked: Boolean, padScale: Float, onOpen: (GimbalPage) -> Unit, onClose: () -> Unit) = BoxWithConstraints {
-    val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
+private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, isDocked: Boolean, isFull: Boolean, onClose: () -> Unit) = BoxWithConstraints {
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val steering by viewModel.phoneSteering.collectAsStateWithLifecycle()
     val feel by viewModel.stickFeel.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
-    var isFeelOpen by rememberSaveable { mutableStateOf(false) }
-    val since by viewModel.recordsMovementSince.collectAsStateWithLifecycle()
-    val tiles = @Composable {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile(R.drawable.ic_person, stringResource(R.string.gimbal_follow_tile), tracking.isOn) { viewModel.setTracking(!tracking.isOn) }
-            Tile(R.drawable.ic_phone_steer, stringResource(R.string.gimbal_phone_tile), steering != null) {
-                if (steering != null) viewModel.stopPhoneSteering()
-                else {
-                    viewModel.steerByPhone()
-                    // The picture tells where it looks. Without one, this page stays.
-                    if (!isDocked && connection is ConnectionState.Connected) onClose()
-                }
+    val isPushModeOn by viewModel.isPushModeOn.collectAsStateWithLifecycle()
+    val phone = @Composable { modifier: Modifier ->
+        Tile(R.drawable.ic_phone_steer, stringResource(R.string.gimbal_phone_tile), steering != null, modifier) {
+            if (steering != null) viewModel.stopPhoneSteering()
+            else {
+                viewModel.steerByPhone()
+                // The picture tells where it looks. Without one, this page stays.
+                if (!isDocked && connection is ConnectionState.Connected) onClose()
             }
-            Tile(R.drawable.ic_center, stringResource(R.string.gimbal_center), false, viewModel::centerGimbal)
-            Tile(R.drawable.ic_movement, stringResource(R.string.gimbal_moves_page), since != null) { onOpen(GimbalPage.Moves) }
         }
     }
+    val center = @Composable { modifier: Modifier -> Tile(R.drawable.ic_center, stringResource(R.string.gimbal_center), false, modifier, viewModel::centerGimbal) }
+    val push = @Composable { modifier: Modifier -> Tile(R.drawable.ic_tap, stringResource(R.string.gimbal_push), isPushModeOn, modifier) { viewModel.setPushMode(!isPushModeOn) } }
+    val sleep = @Composable { modifier: Modifier -> Tile(R.drawable.ic_pause, stringResource(R.string.gimbal_sleep), false, modifier) { viewModel.setGimbalAsleep(true) } }
+    val isWide = maxWidth > 520.dp
     val stick = @Composable {
-        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            // Below the picture there is room for a few things only, and these are what one comes for.
-            if (isDocked) tiles()
-            Pad(viewModel, tracking, padScale)
-            if (tracking.isOn) Text(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val names = StickSpeed.entries.map { stringResource(it.title) }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                // Below the live picture, the button for it stays where it is.
-                if (padScale == 1f && (connection as? ConnectionState.Connected)?.capabilities?.canRecord == true) RecordButton(status.isRecording) { viewModel.setRecording(!status.isRecording) } else Spacer(Modifier.width(48.dp))
-                Segments(names, StickSpeed.entries.indexOfFirst { it.percent == feel.common }, Modifier, describe = { stringResource(R.string.stick_speed_of, names[it]) }) { chosen -> viewModel.changeStickFeel { it.withSpeed(StickSpeed.entries[chosen].percent) } }
-                IconButton({ isFeelOpen = !isFeelOpen }, Modifier.background(if (isFeelOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)) {
-                    Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.stick_feel), tint = if (isFeelOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                }
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            if (this@BoxWithConstraints.maxWidth < 340.dp || isWide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (tile in listOf(phone, center, push, sleep)) tile(Modifier.weight(1f)) }
+                Pad(viewModel, tracking, PAD_SCALE)
+            } else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { phone(Modifier.fillMaxWidth()); center(Modifier.fillMaxWidth()) }
+                Pad(viewModel, tracking, PAD_SCALE)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { push(Modifier.fillMaxWidth()); sleep(Modifier.fillMaxWidth()) }
             }
-            if (isFeelOpen) FeelCard(feel, viewModel::changeStickFeel)
+            if (tracking.isOn) Quiet(stringResource(if (tracking.isPaused) R.string.gimbal_manual_paused else R.string.gimbal_manual_following))
+            val names = StickSpeed.entries.map { stringResource(it.title) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                // Below the live picture, the button for it stays where it is.
+                if (isFull && (connection as? ConnectionState.Connected)?.capabilities?.canRecord == true) RecordButton(status.isRecording) { viewModel.setRecording(!status.isRecording) }
+                Segments(names, StickSpeed.entries.indexOfFirst { it.percent == feel.common }, describe = { stringResource(R.string.stick_speed_of, names[it]) }) { chosen -> viewModel.changeStickFeel { it.withSpeed(StickSpeed.entries[chosen].percent) } }
+            }
         }
     }
     val rest = @Composable {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!isDocked) tiles()
             // Over the picture, the same is there already.
-            if (steering != null && padScale == 1f) PhoneSteerCard(viewModel, steering!!)
-            val follows = listOf(tracking.speed.title, if (tracking.source == TrackingSource.Phone) R.string.tracking_phone else R.string.tracking_camera).map { stringResource(it) }.joinToString(" · ")
-            SoftCard {
-                PageRow(R.drawable.ic_person, R.string.gimbal_following_page, follows) { onOpen(GimbalPage.Following) }
-                PageRow(R.drawable.ic_tune, R.string.gimbal_options_page, stringResource(R.string.gimbal_options_body)) { onOpen(GimbalPage.Options) }
-            }
+            if (isFull) steering?.let { PhoneSteerCard(viewModel, it) }
+            FeelCard(feel, viewModel::changeStickFeel)
         }
     }
-    if (maxWidth > 520.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(0.8f)) { stick() }; Box(Modifier.weight(1f)) { rest() } }
-    else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { stick(); rest() }
+    if (isWide) Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(0.8f)) { stick() }; Box(Modifier.weight(1f)) { rest() } }
+    else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { stick(); rest() }
 }
+
+/** So that there is room for the tiles beside it on a phone. */
+private const val PAD_SCALE = 0.63f
 
 /** A few choices of which one always counts, in one pill. */
 @Composable
@@ -393,6 +419,7 @@ internal fun Segments(names: List<String>, chosen: Int, modifier: Modifier = Mod
 @Composable
 private fun FeelCard(feel: StickFeel, onChange: ((StickFeel) -> StickFeel) -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.stick_feel), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall)
         Percent(R.string.gimbal_pan, feel.pan, 5) { value -> onChange { it.copy(pan = value) } }
         Percent(R.string.gimbal_tilt, feel.tilt, 5) { value -> onChange { it.copy(tilt = value) } }
         Percent(R.string.gimbal_lean, feel.roll, 5) { value -> onChange { it.copy(roll = value) } }
@@ -412,29 +439,17 @@ private fun Percent(title: Int, value: Int, least: Int, onChange: (Int) -> Unit)
 }
 
 @Composable
-private fun RowScope.Tile(icon: Int, title: String, isOn: Boolean, onClick: () -> Unit) {
+private fun Tile(icon: Int, title: String, isOn: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val color = if (isOn) colors.onPrimary else colors.onSurface
     Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(if (isOn) colors.primary else colors.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).semantics { selected = isOn }
-            .heightIn(min = 80.dp).padding(horizontal = 4.dp, vertical = 12.dp),
+        modifier.clip(MaterialTheme.shapes.medium).background(if (isOn) colors.primary else colors.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).semantics { selected = isOn }
+            .heightIn(min = 72.dp).padding(horizontal = 2.dp, vertical = 10.dp),
         Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), null, Modifier.size(24.dp), tint = color)
         Text(title, color = color, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2)
     }
-}
-
-@Composable
-private fun PageRow(icon: Int, title: Int, body: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-) {
-    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-    Column(Modifier.weight(1f)) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private val TrackingSpeed.title
@@ -444,68 +459,76 @@ private val TrackingSpeed.title
         TrackingSpeed.Fast -> R.string.speed_fast
     }
 
-/** Where whoever is followed belongs in the picture. One question, because the answers exclude each other. */
-private enum class Whereabouts(val title: Int, val body: Int) {
-    Place(R.string.where_place, R.string.where_place_body), Here(R.string.where_here, R.string.where_here_body), Anywhere(R.string.where_anywhere, R.string.where_anywhere_body)
+@Composable
+private fun FollowingPage(viewModel: CameraViewModel, tracking: TrackingState) {
+    if (tracking.isOn) QuietButton({ viewModel.setTracking(false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.follow_stop)) }
+    else Button({ viewModel.setTracking(true) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.follow_begin)) }
+    if (tracking.isOn && tracking.subject == null && !tracking.followsHand) Quiet(stringResource(R.string.follow_tap))
+    Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+        PlaceInPicture(
+            tracking.framing, tracking.isFree, tracking.eyes ?: tracking.subject?.takeIf { !tracking.followsHand }?.let { Framing(it.centerX, it.centerY) },
+            Modifier.weight(1.45f),
+        ) {
+            if (tracking.isFree) viewModel.setFollowingFree(false)
+            viewModel.setFraming(it)
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+            Choice(R.string.place_fixed, R.string.place_fixed_body, !tracking.isFree, Modifier.weight(1f)) { viewModel.setFollowingFree(false) }
+            Choice(R.string.place_free, R.string.place_free_body, tracking.isFree, Modifier.weight(1f)) { viewModel.setFollowingFree(true) }
+        }
+    }
+    val speeds = TrackingSpeed.entries.map { stringResource(it.title) }
+    Segments(speeds, TrackingSpeed.entries.indexOf(tracking.speed)) { viewModel.setTrackingSpeed(TrackingSpeed.entries[it]) }
+    val isRaisedHandOn by viewModel.isRaisedHandOn.collectAsStateWithLifecycle()
+    Toggle(R.string.hand_title, R.string.hand_body, isRaisedHandOn, viewModel::setRaisedHand)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.tracking_source), style = MaterialTheme.typography.titleMedium)
+        val sources = TrackingSource.entries.reversed()
+        Segments(sources.map { stringResource(if (it == TrackingSource.Camera) R.string.tracking_camera else R.string.tracking_phone) }, sources.indexOf(tracking.source)) { viewModel.setTrackingSource(sources[it]) }
+        Quiet(stringResource(if (tracking.source == TrackingSource.Camera) R.string.tracking_camera_body else R.string.tracking_phone_body))
+    }
 }
 
 @Composable
-private fun FollowingPage(viewModel: CameraViewModel, tracking: TrackingState) {
-    Toggle(R.string.gimbal_track, R.string.gimbal_track_body, tracking.isOn, viewModel::setTracking)
-    val isRaisedHandOn by viewModel.isRaisedHandOn.collectAsStateWithLifecycle()
-    Toggle(R.string.hand_title, R.string.hand_body, isRaisedHandOn, viewModel::setRaisedHand)
-    Chips(R.string.speed_title, TrackingSpeed.entries, tracking.speed, viewModel::setTrackingSpeed) { stringResource(it.title) }
-    Column {
-        Chips(R.string.tracking_source, TrackingSource.entries.reversed(), tracking.source, viewModel::setTrackingSource) { stringResource(if (it == TrackingSource.Camera) R.string.tracking_camera else R.string.tracking_phone) }
-        Quiet(stringResource(if (tracking.source == TrackingSource.Camera) R.string.tracking_camera_body else R.string.tracking_phone_body))
-    }
-    val keepsStart by viewModel.keepsStartPlace.collectAsStateWithLifecycle()
-    val place = if (tracking.isFree) Whereabouts.Anywhere else if (keepsStart) Whereabouts.Here else Whereabouts.Place
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chips(R.string.where_title, Whereabouts.entries, place, { chosen ->
-            viewModel.setFollowingFree(chosen == Whereabouts.Anywhere)
-            viewModel.setKeepsStartPlace(chosen == Whereabouts.Here)
-            if (chosen == Whereabouts.Here && tracking.subject != null && !tracking.followsHand) viewModel.keepHere()
-        }) { stringResource(it.title) }
-        Quiet(stringResource(place.body))
-        if (place == Whereabouts.Place) FramingPicker(tracking.framing, viewModel::setFraming)
+private fun Choice(title: Int, body: Int, isChosen: Boolean, modifier: Modifier, onChoose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (isChosen) colors.primary else colors.surfaceContainerHighest).selectable(isChosen, role = Role.RadioButton, onClick = onChoose).padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.Center,
+    ) {
+        Text(stringResource(title), color = if (isChosen) colors.onPrimary else colors.onSurface, style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(body), color = if (isChosen) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 /** The stick for the whole gimbal, in any size. Everything of it shrinks alike. */
 @Composable
-private fun Pad(viewModel: CameraViewModel, tracking: TrackingState, scale: Float) {
+private fun Pad(viewModel: CameraViewModel, tracking: TrackingState, scale: Float, hasReadings: Boolean = true) {
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
-        GimbalPad(report.angles, isEnabled = !tracking.followsHand, { pan, tilt -> viewModel.holdStick(pan = pan, tilt = tilt) }, { viewModel.holdStick(roll = it) }, viewModel::centerGimbal, onCenter = if (scale > 0.7f) viewModel::centerAxis else null)
+        GimbalPad(report.angles, isEnabled = !tracking.followsHand, { pan, tilt -> viewModel.holdStick(pan = pan, tilt = tilt) }, { viewModel.holdStick(roll = it) }, viewModel::centerGimbal, onCenter = if (hasReadings) viewModel::centerAxis else null)
     }
 }
 
 /** One line of places. They are put there by hand or by recording, and can be changed, saved and loaded either way. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MovesPage(viewModel: CameraViewModel, tracking: TrackingState, onOpenSeries: (SeriesKind) -> Unit) {
+private fun MovesPage(viewModel: CameraViewModel, tracking: TrackingState, hasStick: MutableState<Boolean>, onOpenSeries: (SeriesKind) -> Unit) {
     val movements by viewModel.movements.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val since by viewModel.recordsMovementSince.collectAsStateWithLifecycle()
     val places by viewModel.waypoints.collectAsStateWithLifecycle()
     val films by viewModel.filmsMovements.collectAsStateWithLifecycle()
     val isPushModeOn by viewModel.isPushModeOn.collectAsStateWithLifecycle()
-    var hasPad by rememberSaveable { mutableStateOf(false) }
     var asksForName by remember { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         if (since == null) QuietButton(viewModel::recordPlaces) { Text(stringResource(R.string.moves_record)) }
         else Button(viewModel::stopRecordingMovement) { Text(stringResource(R.string.stop) + "  " + clock(secondsSince(since!!))) }
-        FilterChip(hasPad, { hasPad = !hasPad }, { Text(stringResource(R.string.moves_pad)) })
+        FilterChip(hasStick.value, { hasStick.value = !hasStick.value }, { Text(stringResource(R.string.moves_pad)) })
         FilterChip(isPushModeOn, { viewModel.setPushMode(!isPushModeOn) }, { Text(stringResource(R.string.gimbal_push)) })
     }
     if (since != null) Text(stringResource(R.string.moves_record_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    // There has to be a way to move it, and the picture is still to be seen.
-    if (hasPad || since != null && !isPushModeOn) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Pad(viewModel, tracking, 0.6f)
-        IconButton(viewModel::centerGimbal, Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)) { Icon(painterResource(R.drawable.ic_center), stringResource(R.string.button_center)) }
-    }
     if (tracking.isOn && !tracking.isPaused) Text(
         stringResource(R.string.moves_pause_following), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium).padding(12.dp),
         color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium,
@@ -570,8 +593,8 @@ private fun MovementShape(movement: Movement) {
 
 @Composable
 private fun OptionsPage(viewModel: CameraViewModel) {
-    val isPushModeOn by viewModel.isPushModeOn.collectAsStateWithLifecycle()
-    Toggle(R.string.gimbal_push, R.string.gimbal_push_body, isPushModeOn, viewModel::setPushMode)
+    val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
+    StatusLine(listOfNotNull(stringResource(R.string.gimbal_ready), report.batteryPercent?.let { stringResource(R.string.gimbal_battery, it) }).joinToString(" · "), isGood = true)
     AutomaticSwitch(viewModel)
     Calibration(viewModel::calibrateGimbal)
     QuietButton(viewModel::disconnectGimbal, Modifier.fillMaxWidth()) { Text(stringResource(R.string.disconnect)) }
@@ -685,33 +708,4 @@ private fun Calibration(onStart: () -> Unit) {
         confirmButton = { Button({ isAsking = false; onStart() }) { Text(stringResource(R.string.gimbal_calibration_start)) } },
         dismissButton = { QuietButton({ isAsking = false }) { Text(stringResource(R.string.cancel)) } },
     )
-}
-
-private val PLACES = listOf(1f / 3, 0.5f, 2f / 3)
-
-/** A small picture with nine places. The filled one is where the subject will sit. */
-@Composable
-private fun FramingPicker(framing: Framing, onPick: (Framing) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.border(1.dp, colors.outline, MaterialTheme.shapes.small).padding(4.dp)) {
-        PLACES.forEachIndexed { row, y ->
-            Row {
-                PLACES.forEachIndexed { column, x ->
-                    val place = Framing(x, y)
-                    val description = stringResource(R.string.framing_place, row + 1, column + 1)
-                    Box(
-                        Modifier.size(48.dp, 40.dp).clickable(role = Role.RadioButton) { onPick(place) }
-                            .semantics {
-                                contentDescription = description
-                                selected = place == framing
-                            },
-                        Alignment.Center,
-                    ) {
-                        val isPicked = place == framing
-                        Box(Modifier.size(if (isPicked) 18.dp else 8.dp).background(if (isPicked) colors.primary else colors.outline, CircleShape))
-                    }
-                }
-            }
-        }
-    }
 }

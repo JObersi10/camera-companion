@@ -3,6 +3,8 @@ package app.jobersi10.cameracompanion
 import android.content.Context
 import android.util.Log
 import java.io.IOException
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,13 +22,19 @@ sealed interface UpdateState {
 
     /** [page] is where it can be read about and downloaded. */
     data class Available(val version: String, val page: String) : UpdateState
+
+    /** A development build from [millis]. */
+    data class Beta(val millis: Long, val page: String) : UpdateState
 }
 
+/** Which state of the code is installed, and when that was written. */
+class InstalledBuild(val version: String, val commit: String = "", val seconds: Long = 0)
+
 /**
- * Asks GitHub for the newest release. Nothing goes along, not even the version that is installed. By itself it only asks once a day, and only
+ * Asks GitHub for the newest release, and for the newest development build if the user wants those too. Nothing goes along, not even the version that is installed. By itself it only asks once a day, and only
  * if the user turned that on. Downloading and installing stays with the user.
  */
-class Updates(private val preferences: AppPreferences, private val installed: String, private val ask: suspend () -> String? = ::newestRelease) {
+class Updates(private val preferences: AppPreferences, private val installed: InstalledBuild, private val askBeta: suspend () -> String? = ::newestBeta, private val ask: suspend () -> String? = ::newestRelease) {
     private val mutableState = MutableStateFlow<UpdateState>(UpdateState.Unknown)
     val state = mutableState.asStateFlow()
 
@@ -34,7 +42,7 @@ class Updates(private val preferences: AppPreferences, private val installed: St
         if (mutableState.value == UpdateState.Looking) return
         mutableState.value = UpdateState.Looking
         mutableState.value = try {
-            ask()?.let { parse(it) } ?: UpdateState.Newest
+            ask()?.let { parse(it) } ?: (if (preferences.wantsBetas.first()) askBeta()?.let { parseBeta(it) } else null) ?: UpdateState.Newest
         } catch (error: IOException) {
             Log.i("Updates", "Not reached: ${error.javaClass.simpleName}")
             UpdateState.Unreachable
@@ -58,12 +66,28 @@ class Updates(private val preferences: AppPreferences, private val installed: St
         val version = release.getString("tag_name").removePrefix("v")
         val page = release.getString("html_url")
         // The answer comes from elsewhere, so it may only lead to where this app comes from.
-        if (isNewer(version, installed) && page.startsWith("$SOURCE_URL/")) UpdateState.Available(version.take(20), page) else null
+        if (isNewer(version, installed.version) && page.startsWith("$SOURCE_URL/")) UpdateState.Available(version.take(20), page) else null
     } catch (_: JSONException) {
         null
     }
 
+    /** A development build has no number. It names the state of the code that it was made from. */
+    private fun parseBeta(reply: String): UpdateState? = try {
+        val release = JSONObject(reply)
+        val page = release.getString("html_url")
+        val commit = Regex("Built from ([0-9a-f]{40})").find(release.getString("body"))?.groupValues?.get(1)
+        val files = release.getJSONArray("assets")
+        val made = (0 until files.length()).map(files::getJSONObject).firstOrNull { it.getString("name") == BETA_FILE }?.getString("updated_at")?.let { Instant.parse(it) }
+        // Somebody who built the app themselves may have a newer one.
+        if (commit != null && made != null && commit != installed.commit && made.epochSecond > installed.seconds && page.startsWith("$SOURCE_URL/")) UpdateState.Beta(made.toEpochMilli(), page) else null
+    } catch (_: JSONException) {
+        null
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
     private companion object {
+        const val BETA_FILE = "cc-debug.apk"
         const val DAY_MILLIS = 24 * 60 * 60_000L
     }
 }
@@ -84,5 +108,7 @@ fun installedVersion(context: Context): String = context.packageManager.getPacka
 
 /** Null while there is no release. */
 private suspend fun newestRelease(): String? = withContext(Dispatchers.IO) { fetchOrNull("https://api.github.com/repos/JObersi10/camera-companion/releases/latest")?.decodeToString() }
+
+private suspend fun newestBeta(): String? = withContext(Dispatchers.IO) { fetchOrNull("https://api.github.com/repos/JObersi10/camera-companion/releases/tags/dev")?.decodeToString() }
 
 const val SOURCE_URL = "https://github.com/JObersi10/camera-companion"

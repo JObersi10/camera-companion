@@ -270,7 +270,61 @@ class PartTools {
         } else state.changeLocal(R.string.part_changed) { it.copy(shape = MaskShape.Found(shape.kind, changed)) }
     }
 
-    fun dragHandler(state: EditorState, zoom: ZoomState, photo: Bitmap): DragHandler? {
+    /** Whether a finger that swipes selects everything it comes across. Painting needs a button, so that it never happens by mistake. */
+    fun selectsBySwipe(state: EditorState) = tool == PartTool.None && (state.local == null || state.local?.shape is MaskShape.Found)
+
+    /** Where a finger is that selects by swiping. Null once it is gone. */
+    var finger by mutableStateOf<Offset?>(null)
+        private set
+    private var wasInterrupted = false
+
+    /** Where it was, and nobody has looked yet. */
+    private val swiped = ArrayDeque<Offset>()
+
+    /** Selects everything that a finger comes across while it swipes. */
+    suspend fun sweep(context: Context, state: EditorState, zoom: ZoomState, photo: Bitmap, finder: PartFinder) = tapping.withLock {
+        var hasFound = false
+        while (!wasInterrupted) {
+            val at = swiped.removeFirstOrNull()
+            if (at != null) {
+                val (x, y) = zoom.placeInPhoto(at)?.let { PlaceMap(state.edits, photo.width, photo.height).toOriginal(it.x, it.y) } ?: continue
+                if (x !in 0f..1f || y !in 0f..1f) continue
+                val open = state.local?.takeIf { it.shape is MaskShape.Found }
+                // What is selected already needs no second look.
+                if (open != null && ((open.shape as MaskShape.Found).grid.at(x, y) > 0.5f) != open.isInverted) continue
+                if (finger == null) asked = at
+                val grid = working { find(finder, photo, x, y, zoom, state.edits) }
+                // Two fingers meant to zoom.
+                if (wasInterrupted) break
+                if (grid == null) continue
+                hasFound = true
+                if (open != null) change(state, open, grid, isAdded = true) else state.addLocal(R.string.part_thing, LocalEdit(newId(), MaskShape.Found(FoundKind.Object, grid)))
+                isFlashing = true
+            } else if (finger != null) delay(16) else break
+        }
+        if (hasFound) flash() else if (!wasInterrupted && state.local == null) tell(context, R.string.part_thing_none)
+    }
+
+    /** [onSwipe] is called when a finger begins to swipe, and has to call [sweep]. */
+    fun dragHandler(state: EditorState, zoom: ZoomState, photo: Bitmap, onSwipe: () -> Unit): DragHandler? {
+        if (selectsBySwipe(state)) return DragHandler(
+            onStart = { true },
+            onMove = {
+                val isNew = finger == null
+                finger = it
+                if (isNew) {
+                    wasInterrupted = false
+                    swiped.clear()
+                }
+                // Close to the last place there is nothing else to find.
+                if (swiped.lastOrNull().let { last -> last == null || (it - last).getDistance() > reach / 2 }) swiped += it
+                if (isNew) onSwipe()
+            },
+            onEnd = { isComplete ->
+                if (finger != null && !isComplete) wasInterrupted = true
+                finger = null
+            },
+        )
         if (tool == PartTool.Add || tool == PartTool.Remove) return DragHandler(
             onStart = { line = listOf(it); true },
             onMove = { if (hypot(it.x - line.last().x, it.y - line.last().y) > 3) line = line + it },
@@ -402,7 +456,7 @@ fun rememberOverlay(photo: Bitmap, state: EditorState, tools: PartTools): Bitmap
 
 @Composable
 fun PartOverlay(state: EditorState, zoom: ZoomState, tools: PartTools, photo: Bitmap) = Canvas(Modifier.fillMaxSize()) {
-    tools.asked?.let {
+    (tools.finger ?: tools.asked)?.let {
         drawCircle(Color.White.copy(alpha = 0.35f), 26.dp.toPx(), it)
         drawCircle(Color.White, 26.dp.toPx(), it, style = LineStyle(2.dp.toPx()))
     }

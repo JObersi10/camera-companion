@@ -393,6 +393,42 @@ class SubjectTrackerTest {
         }
     }
 
+    /** Somebody whose face is known, at [heightOf] the second. Out of the picture, or while [isMissed], nobody sees them. Returns where their eyes are in the picture, and how far the gimbal turned. */
+    private fun rises(speed: Float, place: Float = 0.45f, isMissed: (Float) -> Boolean = { false }, heightOf: (Float) -> Float): List<Pair<Float, Float>> {
+        val tracker = SubjectTracker().apply { vigour = speed; maxSpeed = 0.5f; framing = Framing(0.36f, place) }
+        val seen = ArrayDeque(List(21) { heightOf(0f) })
+        var aim = 0f
+        return (0 until 14 * 30).map { frame ->
+            val now = 1_000L + frame * 33
+            val height = heightOf(frame / 30f) + aim
+            seen.addLast(height)
+            val y = seen.removeFirst()
+            val body = FocusBox(BoxKind.Tracking, true, 0.36f, y + 0.25f, 0.66f, 0.9f).takeIf { y in 0.02f..0.98f && !isMissed(frame / 30f) }
+            if (body != null) tracker.onFaces(listOf(FocusBox(BoxKind.Face, false, 0.36f, y + 0.04f, 0.2f, 0.3f)), now, body)
+            val told = tracker.follow(body, now)
+            assertTrue("looks beside them at $frame: ${told.pan}", body != null || told.pan > -0.1f)
+            aim += told.tilt * 2.5f / 30
+            height to aim
+        }
+    }
+
+    @Test
+    fun `whoever sits down or stands up so quickly that they are gone is followed down or up`() {
+        for (speed in listOf(0.3f, 0.44f, 1f)) {
+            val down = rises(speed) { if (it < 2f) 0.45f else minOf(0.45f + (it - 2f) * 1.4f, 1.15f) }
+            assertTrue("$speed ends at ${down.last()}", down.last().first in 0.35f..0.6f)
+            val up = rises(speed) { if (it < 2f) 0.45f else maxOf(0.45f - (it - 2f) * 1.4f, -0.25f) }
+            assertTrue("$speed ends at ${up.last()}", up.last().first in 0.3f..0.55f)
+        }
+    }
+
+    @Test
+    fun `whoever is not found below is waited for where they were`() {
+        val gone = rises(0.44f, isMissed = { it > 2.7f }) { if (it < 2f) 0.45f else 0.85f }
+        assertTrue("goes after them: ${gone.minOf { it.second }}", gone.minOf { it.second } in -0.9f..-0.3f)
+        assertTrue("and back: ${gone.last()}", gone.last().second > -0.25f)
+    }
+
     /** Somebody at [placeOf] the second in a room, and a gimbal that turns 2.5 pictures a second. Returns where they are in the picture, and how the gimbal turned. */
     private fun freely(placeOf: (Float) -> Float): List<Pair<Float, Float>> {
         val tracker = SubjectTracker().apply { isFree = true; vigour = 0.44f; maxSpeed = 0.5f }

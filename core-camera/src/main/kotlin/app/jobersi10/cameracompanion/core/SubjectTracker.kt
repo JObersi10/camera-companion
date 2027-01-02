@@ -185,6 +185,8 @@ class SubjectTracker {
         speed = GimbalSpeed.Stop
         aim.forget()
         aimedAt = null
+        hasLeft = false
+        lostHeight = 0
         lostSide = 0
         panAxis.forgetSubject()
         tiltAxis.forgetSubject()
@@ -207,7 +209,8 @@ class SubjectTracker {
     fun follow(found: FocusBox?, nowMillis: Long): GimbalSpeed {
         if (found == null) {
             val missingMillis = nowMillis - lastSeenMillis
-            val leaving = if (missingMillis <= PURSUE_MILLIS && !isFarBehind(nowMillis)) pursuit() else null
+            noticeHowTheyLeft()
+            val leaving = if (missingMillis <= PURSUE_MILLIS && lostHeight == 0 && !isFarBehind(nowMillis)) pursuit() else null
             val pursuit = leaving ?: continued(missingMillis)
             if (pursuit != null) {
                 speed = GimbalSpeed(panAxis.speedTowards(pursuit.pan, nowMillis), tiltAxis.speedTowards(pursuit.tilt, nowMillis))
@@ -223,11 +226,14 @@ class SubjectTracker {
                 // Whatever turns up later is probably something else, so the user has to choose again.
                 if (lastSeenMillis != 0L && missingMillis > GIVE_UP_MILLIS) isWaiting = true
             }
-            if (missingMillis in PURSUE_MILLIS..SEARCH_MILLIS) speed = speed.copy(tilt = backDown(nowMillis))
+            if (lostHeight != 0 && missingMillis <= SEARCH_MILLIS) speed = speed.copy(tilt = afterThem(missingMillis, nowMillis))
+            else if (missingMillis in PURSUE_MILLIS..SEARCH_MILLIS) speed = speed.copy(tilt = backDown(nowMillis))
             remember(nowMillis)
             return speed
         }
         wayUp = null
+        hasLeft = false
+        lostHeight = 0
         updateVelocity(found, nowMillis)
         subject = found
         position = Framing(found.centerX, found.centerY)
@@ -252,6 +258,42 @@ class SubjectTracker {
     /** With a long lens, the same turn goes much further in the picture, and soon passes somebody who only leaned out of it. */
     private fun isFarBehind(nowMillis: Long) =
         abs(panAxis.turnedUntil(nowMillis) - panAxis.turnedUntil(lastSeenMillis)) * panAxis.reach > PURSUIT_WAY
+
+    /** Whether it was already worked out how the subject was lost, and if so, whether they went up (1) or down (-1) out of the picture. */
+    private var hasLeft = false
+    private var lostHeight = 0
+    private var tiltWay = 0f
+
+    /** For the log. */
+    val lostWay get() = if (lostHeight < 0) " went down," else if (lostHeight > 0) " went up," else ""
+
+    /**
+     * Whoever sits down or stands up is out of the picture before the late picture shows it. Only for somebody whose face was seen, because
+     * things on a table are taken for people now and then, and have none.
+     */
+    private fun noticeHowTheyLeft() {
+        if (hasLeft || lastSeenMillis == 0L) return
+        hasLeft = true
+        lostHeight = 0
+        val eyes = aimedAt ?: return
+        val last = subject ?: return
+        if (isSteered || aim.faceHeight == 0f) return
+        val next = eyes.y + velocityY * EXIT_SECONDS
+        val goesSideways = abs(velocityX) > abs(velocityY) + 0.2f || last.centerX !in 0.1f..0.9f
+        if (goesSideways) return
+        lostHeight = if (next > max(LOW, framing.y + 0.12f)) -1 else if (next < HIGH) 1 else return
+        // To where they would be at their place again, and a bit further.
+        tiltWay = (abs(eyes.y - framing.y) + BEYOND).coerceAtMost(MOST_WAY)
+    }
+
+    /** Looks where they went, waits there for a moment, and returns to the view from before if nobody is there. */
+    private fun afterThem(missingMillis: Long, nowMillis: Long): Float {
+        val goal = if (missingMillis < WAIT_MILLIS) lostHeight * tiltWay / tiltAxis.reach else 0f
+        val left = goal - (tiltAxis.turnedUntil(nowMillis) - tiltAxis.turnedUntil(lastSeenMillis))
+        if (abs(left) * tiltAxis.reach < 0.02f) return 0f
+        val limit = if (missingMillis < WAIT_MILLIS) min(maxSpeed, AFTER_PACE / tiltAxis.reach) else min(maxSpeed, searchSpeed(tiltAxis))
+        return tiltAxis.speedTowards((left * 4).coerceIn(-limit, limit), nowMillis)
+    }
 
     private var wayUp: Float? = null
 
@@ -369,6 +411,16 @@ class SubjectTracker {
 
     private companion object {
         const val EXIT_SECONDS = 0.2f
+
+        /** Eyes this low or high are about to leave the picture. */
+        const val LOW = 0.74f
+        const val HIGH = 0.14f
+        const val BEYOND = 0.25f
+        const val MOST_WAY = 0.85f
+        const val WAIT_MILLIS = 3_500L
+
+        /** Pictures a second. */
+        const val AFTER_PACE = 1f
 
         /** Measured 0.036 to 0.045 at 17 mm. A little too high is only slower, too low would swing. */
         const val REACH_PER_MILLIMETRE = 0.05f

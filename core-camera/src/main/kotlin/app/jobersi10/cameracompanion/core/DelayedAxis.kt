@@ -218,11 +218,13 @@ internal class DelayedAxis {
         }
         val error = if (freedom > 0f) max(0f, abs(now) - freedom * 0.4f) * sign(now) else if (isResting) 0f else max(0f, abs(now) - CENTRED) * sign(now)
         // Whoever was just found again is approached softly, in case it was somebody else.
+        // Too little force at the edge, and somebody who sits down is gone before the picture shows that the gimbal follows.
+        val force = vigour + (1f - vigour) * EDGE_FORCE * ((abs(still) - FAR_OUT) / FAR_OUT_ROOM).coerceIn(0f, 1f)
         val calm = hurried(limit, now) * (0.35f + 0.65f * ((time - since) / SOFT_START).coerceIn(0f, 1f))
         // By its force alone it would creep over the last bit.
         val finish = min(FINISH, abs(error) * 2.5f) * sign(error)
-        val wanted = ((error * (FORCE + trust * MORE_FORCE) * vigour + finish + (if (isResting && freedom == 0f) 0f else walk) * WALK_SHARE) / reach).coerceIn(-calm, calm)
-        return towards(wanted, time, SPEEDING_UP * vigour * vigour)
+        val wanted = ((error * (FORCE + trust * MORE_FORCE) * force + finish + (if (isResting && freedom == 0f) 0f else walk) * WALK_SHARE) / reach).coerceIn(-calm, calm)
+        return towards(wanted, time, SPEEDING_UP * force * force)
     }
 
     /** Gently around the middle, so that one can aim, and more and more towards the edge. */
@@ -337,6 +339,7 @@ internal class DelayedAxis {
         /** What was learned wrongly must not make a hand powerless. */
         const val MOST_DIRECT_REACH = 5f
         const val FAR_OUT_ROOM = 0.14f
+        const val EDGE_FORCE = 0.6f
 
         /** Pictures a second. */
         const val FINISH = 0.06f

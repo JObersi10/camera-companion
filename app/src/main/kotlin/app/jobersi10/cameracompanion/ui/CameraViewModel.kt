@@ -872,7 +872,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (state.isOn) {
             mutableTracking.update { it.copy(followsHand = false) }
             state.turn.toShown(x, y).let { synchronized(tracker) { tracker.choose(it.x, it.y) } }
-            composingSince = if (keepsStartPlace.value) SystemClock.elapsedRealtime() else 0L
+            composingSince = 0L
             chosenFace = null
             newChoice = Offset(x, y)
         }
@@ -1343,18 +1343,12 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         synchronized(tracker) { tracker.aimedAt.takeIf { tracker.subject != null } }?.let { setFraming(it.inside()) }
     }
 
-    /** At the very edge, the slightest step would lose them. */
-    private fun Framing.inside() = Framing(x.coerceIn(0.15f, 0.85f), y.coerceIn(0.15f, 0.8f))
+    /** Nobody means to stay at the lower edge. They would be gone as soon as they sit down, and the gimbal would believe that all is well. */
+    private fun Framing.inside() = Framing(x.coerceIn(0.2f, 0.8f), y.coerceIn(0.25f, 0.65f))
 
-    /** Whether everybody stays where they are in the picture when following starts, instead of going to the chosen place. Only if the user wants it. */
-    val keepsStartPlace = repository.preferences.keepsStartPlace.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setFollowingFree(isOn: Boolean) {
         mutableTracking.update { it.copy(isFree = isOn) }
         viewModelScope.launch { repository.preferences.setFollowingFree(isOn) }
-    }
-
-    fun setKeepsStartPlace(isOn: Boolean) {
-        viewModelScope.launch { repository.preferences.setKeepsStartPlace(isOn) }
     }
 
     /** Since when the gimbal stands still to see where in the picture the subject is, which then becomes its place. 0 if it does not. */
@@ -1724,7 +1718,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (now - lastFollowLogMillis >= 1_000) {
             fun Float.short() = "%.2f".format(Locale.ROOT, this)
             val learned = synchronized(tracker) { tracker.learned }
-            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}${visualTracker.refusal?.let { " refused: $it" }.orEmpty()}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people, ${foundPeople?.bodies?.count { it.hasFace }} with a face, in $peopleMillis ms, $closeUpsSeen close up,${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
+            Log.i("Follow", "$followedFrames pictures, subject ${subject?.let { "${it.centerX.short()} ${it.centerY.short()}" }}, turning ${speed.pan.short()} ${speed.tilt.short()}, reach and delay $learned, doubles ${visualTracker.doubleCount} strangers ${visualTracker.strangerCount}${visualTracker.refusal?.let { " refused: $it" }.orEmpty()}, ${if (state.followsHand) "hand" else if (visualTracker.isPerson) "person" else "thing"}, ${foundPeople?.bodies?.size} people, ${foundPeople?.bodies?.count { it.hasFace }} with a face, in $peopleMillis ms, $closeUpsSeen close up,${synchronized(tracker) { tracker.lostWay }}${if (state.isPaused) " paused," else ""} eyes ${eyes?.let { "${it.x.short()} ${it.y.short()}" }}, camera ${status.value.focus} ${boxes.take(3).joinToString { "${it.kind} ${it.state} ${it.centerX.short()} ${it.centerY.short()}" }} of ${boxes.size}, turn ${state.turn.quarters}, head ${synchronized(tracker) { tracker.headHeight }.short()}, zoomed ${zoomedSinceLog.short()}, lens ${status.value.focalLength} mm")
             zoomedSinceLog = 1f
             lastFollowLogMillis = now
             followedFrames = 0

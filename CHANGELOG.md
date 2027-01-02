@@ -18,13 +18,16 @@ imported.
 - The gimbal copies how you turn your phone, as if the phone was the camera, leans with it if you want, and goes back to its middle with one button
 - Movements of the gimbal can be recorded. Their places and pauses appear on a line, where all of it can be changed, turned around, saved and loaded. A shortcut can record one with the phone while you put it together
 - The picture can be rotated from the gimbal page
-- The gimbal page lies below the live picture, which stays in use. Pulled up it fills the screen, and pulled down it is gone
+- The gimbal page lies below the live picture, which stays in use, and moves with your finger: pulled up it fills the screen, and pulled down it is gone. *Control*, *Follow*, *Movements* and *Setup* lie side by side
 - The stick for the gimbal has a speed of its own for panning, tilting and rotating, and smoothing, with which it starts softly and comes to rest slowly. The recording button is beside it
 - The right stick of a game controller rotates the picture
 - Places of the gimbal are visited in one flowing movement that starts and ends softly. The camera records meanwhile if you want, and the live picture stays visible
 - A tap on the degrees of pan, tilt or rotation brings this one back to its middle, and the dial shows the whole way round
-- *Movements* has a small stick and push mode, to put places without leaving it
-- One question decides where you are in the picture while you are followed: at one place, where you are, or anywhere
+- *Movements* has push mode, and a small stick that comes up at the bottom
+- Drag a figure in a small picture to where you want to be while you are followed
+- Whoever sits down or stands up is followed down or up, also when they were out of the picture before the gimbal got there
+- Beta updates: development builds can be offered as updates, if you turn that on
+- Swiping over the photo in the editor selects everything the finger crosses. Only *+ Add* paints
 - Whatever cannot be done right now says why, in red and with a sign: a gimbal that sleeps, somebody who is being followed, a recording that did not start
 - After an import that switched the camera to 5 GHz, the app offers to go back to 2.4 GHz, or always does so by itself
 - In the editor, a tap on somebody selects this one person, and nobody beside or behind them. Zoomed in, a tap selects something smaller, such as a shirt
@@ -39,7 +42,7 @@ imported.
 - A photo while a Sony camera is set to video is explained after a few seconds, and a time-lapse stops instead of counting photos that were never taken
 - RAW files of other makers: Canon (CR3, CR2), Nikon, Fujifilm, Panasonic, Olympus, Pentax and others, and DNG. They open, can be edited with all their shades, and are copied from a camera at a USB cable
 - A setting for what the phone’s gallery shows of imports: nothing, JPEG only, or the original files. With JPEG, every RAW and HIF gets a JPEG copy while the next file arrives
-- *Anywhere*: whoever is followed may be anywhere in the picture, and the gimbal only turns when they are about to leave it
+- *Free*: whoever is followed may be anywhere in the picture, and the gimbal only turns when they are about to leave it
 - In the editor, several things can be selected together by tapping them, and *− Remove* takes one away. On walls, trees or sky, a tap selects a zone around it that stops at edges and at other colours
 - Importing over 2.4 GHz asks first whether to switch the camera to 5 GHz. Afterwards the app connects again and the import starts by itself
 - The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
@@ -55,7 +58,7 @@ imported.
 - The phone can record along whenever the camera records, and with sound from its own microphone
 - Warnings when a battery, the card or the heat will soon end the shoot, and the battery of the gimbal beside that of the camera
 - An interrupted import can go on where it stopped, also after the phone was restarted
-- Imported files can be checked by reading them again
+- *Checksum on import* verifies every saved file with SHA-256
 - Title, author, copyright, time and place of a photo can be changed, in a copy or in a file beside it
 - The editor takes over the light and colours of another photo
 - The library shows photos the way they were edited, and the original while a finger rests on them

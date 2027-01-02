@@ -104,7 +104,7 @@ private fun PathMap(points: List<Waypoint>, chosen: Int, here: GimbalAngles?, on
     }
     val description = stringResource(R.string.gimbal_path_map, points.size)
     Canvas(
-        Modifier.fillMaxWidth().height(190.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).semantics { contentDescription = description }
+        Modifier.fillMaxWidth().height(140.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).semantics { contentDescription = description }
             .pointerInput(Unit) { detectTapGestures { latest(it, Size(size.width.toFloat(), size.height.toFloat()), 32.dp.toPx()) } },
     ) {
         val line = 1.dp.toPx()

@@ -9,7 +9,7 @@
 | Shutter, settings and similar commands | Your camera or gimbal | While you use it |
 | The time and, if you turn it on, your location | Your camera | Clock and location tagging |
 | A request for a picture of your camera model | Sony's server for its camera apps, over HTTPS | Once per model, if the phone has internet |
-| A question for the newest version | GitHub, over HTTPS | When you tap *Look for an update*, or once a day if you turn that on. Off at first |
+| A question for the newest version | GitHub, over HTTPS | When you tap *Check for updates*, or once a day if you turn that on. Off at first. With *Beta updates*, it also asks for the newest development build |
 
 If you use the app on a watch, it gets the live picture and the settings of the camera from your phone, through the Wear OS services of your phone. Nothing of it goes over the internet.
 

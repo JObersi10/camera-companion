@@ -14,6 +14,12 @@ android {
         targetSdk = 36
         versionCode = 28
         versionName = "1.0.0"
+        // Which state of the code this is, to tell whether a beta version is newer. A pull request is built from a merge that nobody else has.
+        fun git(vararg arguments: String) = providers.exec { commandLine("git", *arguments); isIgnoreExitValue = true }.standardOutput.asText.map { it.trim() }.getOrElse("")
+        val commit = providers.environmentVariable("BUILD_COMMIT").orNull ?: git("rev-parse", "HEAD")
+        buildConfigField("String", "COMMIT", "\"${commit.takeIf { it.matches(Regex("[0-9a-f]{40}")) }.orEmpty()}\"")
+        buildConfigField("long", "COMMIT_SECONDS", "${git("log", "-1", "--format=%ct").toLongOrNull() ?: 0}L")
+        buildConfigField("boolean", "IS_TEST_BUILD", "${providers.environmentVariable("SIGNING_KEY_FILE").orNull == null}")
     }
     // Only the release workflow knows the private key. See docs/releasing.md.
     val keyFile = providers.environmentVariable("SIGNING_KEY_FILE").orNull
@@ -40,7 +46,7 @@ android {
     defaultConfig { ndk { abiFilters += "arm64-v8a" } }
     // The network that follows subjects is large. Compressed, the download is about half the size.
     packaging { jniLibs { useLegacyPackaging = true } }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     // Each translation shows up in Android's settings by itself.
     androidResources { generateLocaleConfig = true }
     testOptions {

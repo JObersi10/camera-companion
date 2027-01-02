@@ -109,7 +109,11 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - The gimbal turns to an angle (`goTo`) at one constant speed, with a jerk at both ends. Movements that are filmed go through `Gimbal.play`, which steers by speed.
 - MediaPipe's interactive segmenter takes trousers that look alike along from other people. `PersonCutter` asks the network for bodies whose place it is.
 - Somebody is only a stranger if they and the subject are in the same picture. A head that turns away measures smaller, and was noted as somebody else in the very clothes of the subject.
-- The gimbal page is part of the live view's page (`GimbalDock`), not a sheet. In a test it stands beside the controls, so *Back* and *Close* exist more than once.
+- The gimbal page is part of the live view's page (`GimbalDock`), not a sheet. `DockPull` says how far it is pulled up, and is only read while something is laid out.
+- Somebody who sits down is out of the late picture before the gimbal turned. `SubjectTracker.afterThem` goes after them, looks there for some seconds, and returns. Before, it searched to the side, where nobody was.
+- A head that was measured too small for a moment made the real one look impossible, forever. Limits on what somebody can look like have to end after a while.
+- Never keep somebody at the lower edge of the picture because they happened to be there (`inside`). Sitting down then counts as being in the right place.
+- Development builds tell their commit in the text of the release `dev` ("Built from …"), which `Updates` reads. They are signed with another key than releases, so neither can replace the other.
 - Android starts an app again after an update with the intent of before, without a word about it. What that points to may be gone (`isStillThere`).
 - A slider's end is stronger than its number (`heavier`), but never warmth and tint, which have to make a picked white exactly white.
 - DataStore before 1.3.0 can leave whoever begins to listen during a save with the old value until the next one. It looked like a flaky

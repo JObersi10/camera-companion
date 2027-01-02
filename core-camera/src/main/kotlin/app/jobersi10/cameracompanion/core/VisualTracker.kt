@@ -199,6 +199,8 @@ class VisualTracker {
     private fun hasPossibleSize(head: FocusBox, picture: TrackingPicture): Boolean {
         if (headHeight <= 0f) return true
         val change = head.height * picture.height / headHeight
+        // They come closer while they are lost, or were measured much too small before. A picture on the wall never grows.
+        if (isLost && lostFrames > LONELY_FRAMES && change > 1) return true
         val most = (1.9f + (frame - headFrame) * GROWTH_PER_FRAME).coerceAtMost(if (isAlive(head, picture)) 12f else 4f)
         return change < most && change > 1 / most
     }
@@ -379,7 +381,7 @@ class VisualTracker {
 
     /** Where the followed box would be if this were the head of the subject. */
     private fun placeUnder(head: FocusBox, known: Face, picture: TrackingPicture, current: Target): Target {
-        val scale = (head.height * picture.height / known.size / current.height).coerceIn(0.4f, 2.5f)
+        val scale = (head.height * picture.height / known.size / current.height).coerceIn(0.4f, if (isLost) 8f else 2.5f)
         return Target(
             head.centerX * picture.width - known.x * current.width * scale, head.centerY * picture.height - known.y * current.height * scale,
             current.width * scale, current.height * scale,

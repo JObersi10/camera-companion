@@ -51,6 +51,8 @@ jobs:
             echo "$KEY" | base64 -d > ~/.android/debug.keystore
           fi
       - name: Check and build
+        env:
+          BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: ./gradlew :app:lintRelease :app:assembleRelease :wear:lintRelease :wear:assembleRelease
       - name: Keep the APK
         uses: actions/upload-artifact@v7
