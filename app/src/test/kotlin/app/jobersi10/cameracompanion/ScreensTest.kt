@@ -404,8 +404,8 @@ class ScreensTest {
         waitFor("RAW + HEIF")
         save("all-settings")
         compose.onNodeWithText("File format").performClick()
-        waitFor("Show as JPEG")
-        compose.onNodeWithText("Show as JPEG").performClick()
+        waitFor("JPEG")
+        compose.onNodeWithText("JPEG").performClick()
         compose.waitForIdle()
         assertEquals(listOf(SettingKind.PhotoFormat to 3L), client.changes)
     }
