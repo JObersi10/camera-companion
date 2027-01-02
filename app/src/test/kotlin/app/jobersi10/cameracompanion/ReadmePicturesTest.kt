@@ -274,7 +274,8 @@ class ReadmePicturesTest {
         assertTrue("sky ${sky.at(0.3f, 0.1f)}, grass ${sky.at(0.5f, 0.95f)}", sky.at(0.3f, 0.1f) > 0.8f && sky.at(0.5f, 0.95f) < 0.2f)
         finder.close()
 
-        val file = File(application.cacheDir, "evening.jpg").apply { writeBytes(scene.jpeg()) }
+        // Without loss, or the smooth colours of a drawing look like a blurred photo, where the app looks for what is in focus.
+        val file = File(application.cacheDir, "evening.png").apply { outputStream().use { scene.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         compose.setContent { CompanionTheme(isDark = true) { PhotoViewer(listOf(ViewerItem(Uri.fromFile(file)))) { } } }
         compose.onNodeWithText("Edit").performClick()
         waitFor("Auto")

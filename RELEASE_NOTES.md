@@ -20,6 +20,9 @@ small and in the corner, zoom is a button like aperture, and tapping an on-or-of
 your face is left, and hurries only when you are about to leave the picture. Want to stand somewhere else in it? Pick a place, be *anywhere* in the picture, or turn
 the gimbal while it follows. One button starts, pauses or stops it.
 
+**Follow a thing, too.** Tap a bottle, a dog or a car, and the app outlines it and follows that, also right beside you. Tap your face, and it is you again.
+Quick movements and things that look like what is behind them can still get lost.
+
 **Shortcuts for your camera.** Put steps in a list, and camera and gimbal do them by themselves: record, turn, pull the focus, stop. One after the other,
 or at the same time. Start one with a tap, a button of a controller, or from Tasker and MacroDroid.
 
@@ -50,6 +53,8 @@ shades. With a USB cable, they come straight from the camera. [Which ones, and w
 **Faster imports.** If the camera is on the slow 2.4 GHz band, the app asks whether to switch to 5 GHz first, and then goes on by itself.
 
 **Nothing gets lost.** An import that was interrupted goes on where it stopped, and warnings tell you before a battery or the card is empty.
+
+**A clear beginning.** Five short pages show what the app does, why it asks for which permission, two settings worth turning on, and how to connect.
 
 **Hand signs.** Hold up a wide open hand and the gimbal goes where your hand goes. Close it to stop. Make a peace sign, and it follows you.
 

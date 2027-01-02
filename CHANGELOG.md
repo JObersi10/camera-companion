@@ -172,6 +172,7 @@ imported.
 - One calm slider at a time in the editor
 
 ### Fixed
+- A thing that was lost is found again when it comes back closer, further away, or from a side that was seen before
 - The gimbal shot up when somebody right in front of the camera was not recognised for a moment
 - A thing that is followed is outlined where it was tapped, and no longer swapped for the face of somebody beside it
 - Things beside or in front of somebody close to the camera can be tapped to follow them. Before, somebody was chosen instead

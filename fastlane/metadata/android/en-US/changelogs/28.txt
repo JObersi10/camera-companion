@@ -1,8 +1,8 @@
 • The app sleeps until your camera is switched on
 • Turn your phone, and the gimbal copies you
 • Record a movement of the gimbal and repeat it
-• Shortcuts: record, turn, pull the focus, wait and repeat by themselves
-• Softer gimbal, and following that keeps your eyes in the middle
+• Shortcuts: record, turn and pull the focus by themselves
+• The gimbal keeps your eyes in the middle, or follows things you tap
 • Hand signs, onion skin, buttons for controllers and pedals
 • An app for Wear OS watches
 • Opens RAW from Canon, Nikon, Fujifilm and more

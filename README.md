@@ -59,7 +59,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - Start one on the screen, with a button of a controller, or from **[Tasker, MacroDroid](docs/automation.md)** and other apps, which can also react to the camera
 
 ### 🎯 Follow
-- **DJI RS gimbals follow what you tap**, a face, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
+- **DJI RS gimbals follow what you tap**, a person or a thing, or your hand. Hold up a wide open hand to steer and close it to stop, or make a peace sign to be followed
 - **Eyes in the middle, or anywhere you like**: pick a place, or turn the gimbal while it follows. Smooth, normal or responsive
 - **Your phone is the camera**: turn it, and the gimbal copies you. Or use a large stick, on the phone or on your watch
 - Saved positions, sleep and wake, motor calibration
@@ -85,6 +85,7 @@ See what the camera sees, control it, bring the photos over, edit them, and send
 - Many photos at once, saved as JPEG, PNG or TIFF
 
 ### 🧭 Set up
+- **A short introduction** explains the app, its permissions and how to connect, and there are step-by-step guides and help with common problems
 - Clock, Wi-Fi networks and LUTs of Sony cameras, and location in photos
 - **Sleeps until your Sony camera is switched on nearby**, then offers to connect or import
 

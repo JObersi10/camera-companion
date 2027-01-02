@@ -69,6 +69,12 @@ class VisualTracker {
     private var target: Target? = null
     private val recent = Filter()
     private val memory = Filter()
+
+    /** How a thing looks from other sides, noticed while it was surely followed. */
+    private val sides = mutableListOf<Filter>()
+
+    /** Which side and which size is looked for right now, while a thing is lost. */
+    private var searchStep = 0
     private var chosenColors = FloatArray(COLOR_GROUPS)
     private var usualColorMatch = 1f
     private var speedX = 0f
@@ -175,6 +181,8 @@ class VisualTracker {
         speedY = 0f
         recent.clear()
         memory.clear()
+        sides.clear()
+        searchStep = 0
         // Slightly different views of the same thing teach the filters what may change.
         teach(picture, chosen, recent, memory)
         chosenColors = colorsOf(picture, chosen)
@@ -593,6 +601,7 @@ class VisualTracker {
         }
         surelyFollowed = if (found.certainty > VERY_SURE && !found.isBlurred) surelyFollowed + 1 else 0
         if (surelyFollowed > SETTLED_FRAMES && frame % 3 == 0) noticeDoubles(picture, current)
+        if (isThing && !wasLost && surelyFollowed > SIDE_FRAMES && frame % SIDE_FRAMES == 0) noticeSide(picture, Target(found.x, found.y, current.width, current.height))
 
         val movedX = found.x - current.x
         val movedY = found.y - current.y
@@ -606,10 +615,14 @@ class VisualTracker {
         // Something much smaller or larger than what was chosen is something else.
         val sizes = if (isLocked) maxOf(MIN_SIZE, chosenHeight * 0.5f)..minOf(picture.height * 0.95f, chosenHeight * 2.5f) else MIN_SIZE..picture.height * 0.95f
         if (current.height * found.scale in sizes) {
-            // Half steps keep the size from pumping.
-            val step = 1 + (found.scale - 1) * 0.5f
+            // Half steps keep the size from pumping. But what was found again in another size has it.
+            val step = if (wasLost) found.scale else 1 + (found.scale - 1) * 0.5f
             current.width *= step
             current.height *= step
+        }
+        if (wasLost && isThing && visibleShare(picture, current) > 0.85f) {
+            recent.clear()
+            teach(picture, current, recent)
         }
         // At the edge, part of the view is not the subject, and learning that would lead astray.
         if (visibleShare(picture, current) > 0.85f && !found.isBlurred) {
@@ -708,16 +721,32 @@ class VisualTracker {
 
     private fun distance(a: Target, b: Target) = hypot(a.x - b.x, a.y - b.y)
 
+    /** Remembers the thing as it looks now, if nothing that is known would recognise it. */
+    private fun noticeSide(picture: TrackingPicture, place: Target) {
+        if (visibleShare(picture, place) < 0.95f || (listOf(memory) + sides).any { match(it, picture, place, 1f).certainty > VERY_SURE }) return
+        if (sides.size >= MOST_SIDES) sides.removeAt(0)
+        sides += Filter().also { teach(picture, place, it) }
+    }
+
     /** Colours rule out most places cheaply. Half of the picture is searched per frame to keep up with the camera. */
     private fun searchEverywhere(picture: TrackingPicture, current: Target): Match? {
         val columns = (picture.width / (current.width * 0.6f)).toInt().coerceIn(1, 14)
         val rows = (picture.height / (current.height * 0.6f)).toInt().coerceIn(1, 10)
+        // A thing may come back turned, closer or further away. One of these is tried in every second picture, because all at once would take too long.
+        // What was just seen is looked at once more, to be sure of it.
+        if (isThing && sightings == 0) searchStep++
+        val step = if (isThing) searchStep / 2 else 0
+        // Every second time it is the usual one, which is the likeliest.
+        val isUsual = step % 2 == 0
+        val known = listOf(memory) + sides
+        val filter = if (isUsual) memory else known[step / 2 / SEARCH_SCALES.size % known.size]
+        val scale = if (isUsual) 1f else SEARCH_SCALES[step / 2 % SEARCH_SCALES.size]
         var best: Match? = null
         // Half of the places in each picture, like the fields of one colour on a chessboard. But looking closely takes time, and
         // where many colours fit, looking at all of them took so long that two of three pictures were missed. So it goes on next time.
         var looks = 0
         val half = (columns * rows + 1) / 2
-        for (step in 0 until half) {
+        for (ignored in 0 until half) {
             if (looks >= MOST_LOOKS) break
             scanStep = (scanStep + 1) % (columns * rows)
             val index = if (scanStep < half) scanStep * 2 else (scanStep - half) * 2 + 1
@@ -728,8 +757,8 @@ class VisualTracker {
             )
             if (colorMatch(picture, place) < usualColorMatch * 0.5f) continue
             looks++
-            val found = match(memory, picture, place, 1f)
-            if (found.certainty > (best?.certainty ?: SURE_AGAIN) && !isDouble(found, current)) best = found
+            val found = match(filter, picture, place, scale)
+            if (found.certainty > (best?.certainty ?: if (isUsual) SURE_AGAIN else VERY_SURE) && !isDouble(found, current)) best = found
         }
         val found = best ?: return null
         val place = Target(found.x, found.y, current.width, current.height)
@@ -1045,6 +1074,8 @@ class VisualTracker {
         /** After this, the only one in the picture is most likely the one who was lost, even if the light changed. */
         const val LONELY_FRAMES = 30
         const val SETTLED_FRAMES = 15
+        const val SIDE_FRAMES = 6
+        const val MOST_SIDES = 4
         const val CALM = 0.1f
         const val HINT = 5f
         const val SURE = 7f
@@ -1072,6 +1103,7 @@ class VisualTracker {
         /** How many of its own sizes a subject walks from one picture to the next, at most. */
         const val WALK_PER_FRAME = 0.1f
         val SCALES = floatArrayOf(0.95f, 1.05f)
+        val SEARCH_SCALES = floatArrayOf(1f, 1.25f, 0.8f, 1.55f, 0.65f)
         val FADE = FloatArray(SIDE) { (0.5 - 0.5 * cos(2 * PI * it / (SIDE - 1))).toFloat() }
         val COSINES = FloatArray(SIDE / 2) { cos(2 * PI * it / SIDE).toFloat() }
         val SINES = FloatArray(SIDE / 2) { sin(2 * PI * it / SIDE).toFloat() }

@@ -81,6 +81,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Not taking whoever turned away for a stranger
 - 🔄 The gimbal page below the live picture, over all of it, or gone
 - 🔄 Following that adapts to the lens at once, and tells people from posters
+- 🔄 Following a thing that was tapped: outlined, never swapped for somebody beside it, and found again in another size or from a side that was seen before
+- ⬜ A small neural network that follows things, for those that turn quickly, blur, or look like what is behind them. It has to run on the phone, 20 times a second
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
 - ✅ A speed of its own for panning, tilting and rotating, and smoothing. 🔄 The right stick of a controller for rotating
 - 🔄 Places visited in one flowing movement, recorded if wanted, and each direction centred by itself
@@ -149,7 +151,7 @@ Two free projects show how much is possible: [LightCraft](https://github.com/sto
 - ⬜ Photos with a wider range of brightness (HDR), from RAW, for screens that can show it
 - ⬜ Suggestions that fit the photo, each applied with one tap
 - ⬜ Export with 16 bits per colour, in other colour spaces such as Display P3, and sharpened for its size
-- ⬜ Presets of Lightroom, to open (XMP, DNG and the older lrtemplate) and to share (XMP). Ours are files of our own
+- ✅ Presets of Lightroom opened as XMP. 🔄 As DNG and the older lrtemplate, and those of Capture One and Photoshop curves. ⬜ Shared as XMP. Ours are files of our own
 - ⬜ LUTs in more formats than .cube, such as .3dl and pictures (Hald CLUT), and several at once
 - ⬜ Edits that go along with a RAW file, in an XMP file beside it or as DNG, so that other editors can go on with them
 - ⬜ Faults of the lens corrected for other makers than Sony
@@ -197,5 +199,5 @@ Two free projects show how much is possible: [LightCraft](https://github.com/sto
 - 🔄 Ready for translations. See [how to translate](docs/translating.md)
 - ⬜ Tablets
 - ✅ [An app for Wear OS watches](docs/watch.md): photo, recording, gimbal and shortcuts. 🔄 Its other pages
-- 🔄 Welcome pages and step-by-step guides
+- 🔄 Welcome pages with permissions and recommended settings, and step-by-step guides
 - ⬜ A page in an app store

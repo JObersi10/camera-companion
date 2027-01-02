@@ -12,11 +12,14 @@ class VisualTrackerTest {
     private val other = Texture(seed = 3, hue = 200)
 
     /** Soft random blotches of one colour, a little like real surfaces. */
-    private class Texture(seed: Int, val hue: Int) {
+    private class Texture(seed: Int, val hue: Int, private val side: Texture? = null, private val share: Float = 0f) {
         private val random = Random(seed)
         private val coarse = List(41 * 31) { random.nextFloat() * 200 + 20 }
 
-        fun at(x: Float, y: Float): Float {
+        /** Halfway turned, both sides of it can be seen. */
+        fun at(x: Float, y: Float): Float = if (side == null) own(x, y) else own(x, y) * (1 - share) + side.at(x, y) * share
+
+        private fun own(x: Float, y: Float): Float {
             val column = (x / 8).toInt().coerceIn(0, 39)
             val row = (y / 8).toInt().coerceIn(0, 29)
             val right = x / 8 - column
@@ -439,6 +442,41 @@ class VisualTrackerTest {
         repeat(20) { assertNull(tracker.update(Scene().put(somebody, 220f, 120f).picture(), listOf(face(220f, 120f)), people = people(body(220f, 120f)))) }
         val back = (1..20).firstNotNullOfOrNull { tracker.update(Scene().put(subject, 120f, 110f).put(somebody, 220f, 120f).picture(), listOf(face(220f, 120f)), people = people(body(220f, 120f))) }
         assertNear(120f, 110f, back, tolerance = 8f)
+    }
+
+    private fun thing() = VisualTracker().apply {
+        isLocked = true
+        start(Scene().put(subject, 100f, 100f).picture(), 100f / WIDTH, 100f / HEIGHT, 40f / WIDTH, 40f / HEIGHT, isThing = true)
+    }
+
+    @Test
+    fun `a thing is found again closer, further away, and from a side that was seen before`() {
+        for (size in listOf(28f, 32f, 46f, 60f, 70f)) {
+            val tracker = thing()
+            repeat(20) { tracker.update(Scene().put(subject, 100f, 100f).picture()) }
+            repeat(10) { tracker.update(Scene().picture()) }
+            fun next() = tracker.update(Scene().put(subject, 130f, 110f, size).picture())
+            assertNotNull("size $size", (1..15).firstNotNullOfOrNull { next() })
+            // The first look is a rough one. Right after it, the box sits on the thing and stays there.
+            val boxes = List(20) { next() }
+            boxes.forEach { assertNotNull("lost again in size $size", it) }
+            assertNear(130f, 110f, boxes.last(), tolerance = size * 0.2f)
+        }
+        val side = Texture(seed = 21, hue = 0)
+        val tracker = thing()
+        fun turned(share: Float) = Texture(seed = 2, hue = 0, side, share)
+        for (i in 1..90) assertNotNull("lost while it turned, at $i", tracker.update(Scene().put(turned(minOf(1f, i / 60f)), 100f, 100f).picture()))
+        repeat(10) { tracker.update(Scene().picture()) }
+        assertNear(130f, 110f, (1..40).firstNotNullOfOrNull { tracker.update(Scene().put(turned(1f), 130f, 110f).picture()) }, tolerance = 8f)
+    }
+
+    @Test
+    fun `nothing else of the same colour is taken for a thing that is gone, in no size`() {
+        for (seed in 30..35) for (size in listOf(34f, 40f, 56f)) {
+            val tracker = thing()
+            repeat(40) { tracker.update(Scene().put(subject, 100f, 100f).picture()) }
+            repeat(150) { assertNull("taken for it: $seed in size $size", tracker.update(Scene().put(Texture(seed, hue = 0), 200f, 120f, size).picture())) }
+        }
     }
 
     @Test

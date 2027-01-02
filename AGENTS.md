@@ -134,3 +134,5 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - What was told to the gimbal within the last delay is still under way, also once somebody is lost (`afterThem`).
 - A thing in front of somebody must not learn their face (`VisualTracker.isThing`). Once it was lost, every face was taken for it.
 - Right in front of the camera, a head is missed for half a second without going anywhere. Wait (`UNSURE_MILLIS`) before going after them.
+- Builds for a phone that has a release on it must be signed with the same key, and the watch app too, or the two no longer talk to each other.
+- A lost thing is searched from every side that was noticed (`sides`) and in five sizes, one after the other. All at once would miss pictures.
