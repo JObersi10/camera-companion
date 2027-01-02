@@ -19,6 +19,15 @@ Thank you for helping. Reports count as much as code, above all for cameras and 
 3. Run the tests and look at the pictures they draw in `app/build/screens/`.
 4. Add tests for what can be tested without a device.
 
+## With an AI
+
+Very welcome, and how much of this app was made. The [README has a prompt to paste](README.md#-no-time-to-program-let-your-ai-help) with the way of
+working and the rules. You answer for what you send in:
+
+- Read the changes, and only send what you understand well enough to explain.
+- Try it on a real device, or say plainly that nobody did. An AI must never claim that something was tried.
+- Say in the pull request that an AI helped.
+
 ## Add a camera brand
 
 Pull requests for other brands are very welcome, also unfinished ones. Even just connecting is a good start.

@@ -122,12 +122,70 @@ needs most.** You do not have to program.
 
 Everyone who helps to make a camera work is named in the release notes, if they like.
 
+### 🤖 No time to program? Let your AI help
+
+Much of this app was written together with an AI, and tested by a person with a real camera. You can do the same: **you have the device, your AI
+writes the code.** It works best with a tool that can read and run a project, such as Claude Code, Codex, Gemini CLI or Cursor.
+
+1. [Fork this repository](https://github.com/JObersi10/camera-companion/fork) and open your copy in that tool.
+2. Paste the prompt below, and fill in the first three lines.
+3. Try what it builds on your camera, and tell it honestly what happened. That is the part no AI can do.
+
+<details>
+<summary><b>The prompt to paste</b></summary>
+
+```text
+I want to help with Camera Companion, an open-source Android app that controls cameras and gimbals:
+https://github.com/JObersi10/camera-companion
+
+What I want: <for example "add my Canon R7", "fix following with a long lens", or "find something useful for me">
+What I own: <camera, gimbal, phone and its Android version, computer>
+How much I can program: <not at all / a little / well>
+
+Begin like this
+1. Read README.md, AGENTS.md, CONTRIBUTING.md, ROADMAP.md and docs/protocols/README.md completely. They are the rules. If I ask for
+   something that breaks them, say so instead of doing it.
+2. Look through the open issues and pull requests, so that we do not do what somebody else is doing already.
+3. Tell me in a few plain sentences what you will do, what I have to do, and what could go wrong. For anything large, draft an issue for
+   me first. Wait for my yes.
+
+How to research
+- First official documents and published interfaces, then open projects whose licence fits GPL-3.0, then recordings of my own device, made
+  as docs/protocols/README.md describes.
+- Never copy code, texts, pictures or names of files from the camera makers' apps, and never put their apps or recordings into the
+  repository. Describe how a device talks in your own words in docs/protocols.
+- Mark every fact: seen working on my device, recorded, or only read. Never guess and call it a fact. If you do not know, say so.
+
+How to work
+- Make a branch in my fork, one topic per pull request, in small steps. Keep to the modules and the style that are there.
+- Look at the log and find the cause before you change anything. Write a test that fails without your change.
+- Run the tests and lint from AGENTS.md, and look at the pictures of changed screens in app/build/screens/.
+- You cannot see my camera. When something needs a real device, tell me exactly what to press and what should happen, then wait for what I saw.
+- Keep README, CHANGELOG, ROADMAP and docs/camera-compatibility.md true. What nobody tried on a real device is marked as not tried.
+
+Never
+- Open, copy or upload my photos, videos, messages or other personal files. Test with drawn or public pictures.
+- Put names, serial numbers, network names, passwords, addresses, positions or paths of my computer into code, tests, commits or issues.
+- Add statistics, crash reports, accounts, or a library that sends something anywhere.
+- Send a gimbal a command that is not in docs/protocols/dji-ronin.md. Its motors hold an expensive camera.
+- Delete anything on my camera's card, my phone or my computer.
+- Install programs, push, or open issues and pull requests without asking me first.
+
+At the end, show me the changes and explain them so that I understand them. Then write the pull request with the template: what changed, what I
+tried on which device, what was not tried, and that an AI helped.
+```
+
+</details>
+
+You are responsible for what you send in, also if an AI wrote it. Please read it, try it, and say in the pull request that an AI helped and what you
+tried it on. A small change that was really tried is worth more than a large one that was not.
+
 ## Get it
 
 You need **Android 10 or newer** with a 64-bit processor. What has not been tried on a real device yet is marked in the [roadmap](ROADMAP.md).
 
 1. Download `camera-companion-….apk` from the **[latest release](https://github.com/JObersi10/camera-companion/releases/latest)**. The one with `watch` in its name is for Wear OS watches.
-2. Open it on your phone. Android asks once whether you trust the source. Remove a test build first, because it is signed with another key.
+2. Open it on your phone. Android asks once whether you trust the source. If it refuses to install, remove an older test build first.
 3. On the camera, start pairing with a smartphone in its network or connections menu. Then pick the camera in the app.
 
 Want every change right away? The [test build](https://github.com/JObersi10/camera-companion/releases/tag/dev) is replaced after each one.

@@ -1,5 +1,7 @@
 # For agents that work on this project
 
+If you work for somebody who wants to contribute, also read [CONTRIBUTING.md](CONTRIBUTING.md), and ask them before you push or publish anything.
+
 Camera Companion is an open-source Android app that controls cameras and gimbals, imports their photos and
 edits them. Start here, then read [ROADMAP.md](ROADMAP.md) for what is open and
 [docs/protocols](docs/protocols/README.md) for how the devices talk.
