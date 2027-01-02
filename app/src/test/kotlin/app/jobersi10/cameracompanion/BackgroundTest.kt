@@ -12,8 +12,11 @@ import app.jobersi10.cameracompanion.core.CameraShot
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.MediaKind
 import app.jobersi10.cameracompanion.ui.CameraViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,8 +50,20 @@ class BackgroundTest {
     }
 
     @Test
-    fun `the background is dynamic unless chosen otherwise, and imports remember each camera`() = runTest {
+    fun `the background is dynamic unless chosen otherwise, and imports remember each camera`() {
         val preferences = CameraRepository(context).preferences
+        // The repository saves on the main thread too. Whoever blocks that thread here waits forever.
+        val check = CoroutineScope(Dispatchers.IO).async { remembers(preferences) }
+        val end = System.nanoTime() + 20_000_000_000
+        while (!check.isCompleted) {
+            assertTrue("Something is never saved", System.nanoTime() < end)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(2)
+        }
+        runBlocking { check.await() }
+    }
+
+    private suspend fun remembers(preferences: AppPreferences) {
         assertEquals(BackgroundMode.Dynamic, preferences.backgroundMode.first())
         preferences.setBackgroundMode(BackgroundMode.Never)
         assertEquals(BackgroundMode.Never, preferences.backgroundMode.first())

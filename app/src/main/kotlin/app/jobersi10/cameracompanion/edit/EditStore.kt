@@ -93,7 +93,7 @@ class EditStore(private val context: Context) {
         val (bytes, name) = withContext(Dispatchers.IO) {
             try {
                 val name = context.contentResolver.query(from, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-                context.contentResolver.openInputStream(from)?.use { it.readNBytes(MOST_BYTES) } to (name ?: from.lastPathSegment.orEmpty())
+                context.contentResolver.openInputStream(from)?.use { it.readAtMost(MOST_BYTES) } to (name ?: from.lastPathSegment.orEmpty())
             } catch (_: IOException) {
                 null to ""
             } catch (_: SecurityException) {

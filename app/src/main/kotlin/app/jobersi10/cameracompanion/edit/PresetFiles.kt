@@ -2,7 +2,9 @@ package app.jobersi10.cameracompanion.edit
 
 import app.jobersi10.cameracompanion.PhotoEdits
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.zip.ZipInputStream
 import org.json.JSONException
@@ -37,6 +39,18 @@ private fun inside(photo: ByteArray): String? {
 
 private fun ByteArray.find(what: ByteArray, from: Int): Int? = (from..size - what.size).firstOrNull { at -> what.indices.all { this[at + it] == what[it] } }
 
+/** Like `readNBytes`, which Android only knows since version 13. */
+internal fun InputStream.readAtMost(count: Int): ByteArray {
+    val content = ByteArrayOutputStream()
+    val part = ByteArray(8_192)
+    while (content.size() < count) {
+        val read = read(part, 0, minOf(part.size, count - content.size()))
+        if (read < 0) break
+        content.write(part, 0, read)
+    }
+    return content.toByteArray()
+}
+
 private fun packed(bytes: ByteArray): List<Preset> {
     val found = mutableListOf<Preset>()
     try {
@@ -45,7 +59,7 @@ private fun packed(bytes: ByteArray): List<Preset> {
             var left = MOST_BYTES
             generateSequence { zip.nextEntry }.take(MOST_FILES).forEach { entry ->
                 if (entry.isDirectory || left <= 0 || entry.name.substringAfterLast('/').startsWith(".")) return@forEach
-                val content = zip.readNBytes(left)
+                val content = zip.readAtMost(left)
                 left -= content.size
                 // What is packed once more stays packed.
                 if (!content.startsWith(0x50, 0x4b, 0x03, 0x04)) found += presetsFrom(content, entry.name)

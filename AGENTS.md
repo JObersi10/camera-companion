@@ -127,3 +127,5 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A slider's end is stronger than its number (`heavier`), but never warmth and tint, which have to make a picked white exactly white.
 - DataStore before 1.3.0 can leave whoever begins to listen during a save with the old value until the next one. It looked like a flaky
   test for a while. `SavedForEveryoneTest` repeats that moment. Never go back to an older version.
+- A test must not block the main thread (`runTest`, `runBlocking`) while it uses a `CameraRepository`, which saves there by itself. It hangs only when its class happens to run first.
+- Run lint before calling something done. `readNBytes` passed every test, and would have crashed on Android 10 to 12.
