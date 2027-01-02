@@ -23,3 +23,27 @@ CLAUDE.local.md
 hs_err_pid*.log
 replay_pid*.log
 nohup.out
+
+# Finished apps belong to a release, and keys belong to nobody else
+*.apk
+*.aab
+*.apks
+*.idsig
+*.p12
+*.pem
+/camera-companion-key/
+/password.txt
+
+# Recordings of traffic and logs hold names, serial numbers and passwords
+*.pcap
+*.pcapng
+btsnoop_hci.log*
+bugreport*.zip
+*.hprof
+
+# What tools and editors leave behind
+__pycache__/
+*.pyc
+.vscode/
+*.swp
+captures/
