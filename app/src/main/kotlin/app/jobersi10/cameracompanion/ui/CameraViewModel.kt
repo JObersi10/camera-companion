@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.jobersi10.cameracompanion.AutomationEvent
+import app.jobersi10.cameracompanion.BackgroundCameras
 import app.jobersi10.cameracompanion.ButtonLayout
 import app.jobersi10.cameracompanion.CameraRepository
 import app.jobersi10.cameracompanion.Contrast
@@ -25,19 +27,17 @@ import app.jobersi10.cameracompanion.MonitorOptions
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.RemoteAction
 import app.jobersi10.cameracompanion.RemoteKeys
-import app.jobersi10.cameracompanion.Signal
-import app.jobersi10.cameracompanion.WatchScreen
-import app.jobersi10.cameracompanion.outlinesOf
-import app.jobersi10.cameracompanion.stepped
-import app.jobersi10.cameracompanion.core.OptionSymbol
-import app.jobersi10.cameracompanion.core.takes.MarkerKind
-import app.jobersi10.cameracompanion.core.warningsOf
+import app.jobersi10.cameracompanion.ShortcutSteps
 import app.jobersi10.cameracompanion.ShutterMode
+import app.jobersi10.cameracompanion.Signal
+import app.jobersi10.cameracompanion.StepHost
 import app.jobersi10.cameracompanion.VECTOR_SIZE
 import app.jobersi10.cameracompanion.VolumeKeys
 import app.jobersi10.cameracompanion.WAVE_HEIGHT
 import app.jobersi10.cameracompanion.WAVE_WIDTH
+import app.jobersi10.cameracompanion.WatchScreen
 import app.jobersi10.cameracompanion.analyzeFrame
+import app.jobersi10.cameracompanion.core.AngleChaser
 import app.jobersi10.cameracompanion.core.BackgroundShift
 import app.jobersi10.cameracompanion.core.Body
 import app.jobersi10.cameracompanion.core.BoxKind
@@ -47,38 +47,25 @@ import app.jobersi10.cameracompanion.core.CameraFailure
 import app.jobersi10.cameracompanion.core.CameraTilt
 import app.jobersi10.cameracompanion.core.CaptureResult
 import app.jobersi10.cameracompanion.core.ConnectionState
+import app.jobersi10.cameracompanion.core.Cue
 import app.jobersi10.cameracompanion.core.FieldOfView
 import app.jobersi10.cameracompanion.core.FocusBox
 import app.jobersi10.cameracompanion.core.FocusMark
 import app.jobersi10.cameracompanion.core.FocusPuller
-import app.jobersi10.cameracompanion.core.Shortcut
-import app.jobersi10.cameracompanion.core.ShortcutRunner
-import app.jobersi10.cameracompanion.core.StepFailure
-import app.jobersi10.cameracompanion.core.StepProblem
-import app.jobersi10.cameracompanion.AutomationEvent
-import app.jobersi10.cameracompanion.ShortcutSteps
-import app.jobersi10.cameracompanion.StepHost
-import app.jobersi10.cameracompanion.core.AngleChaser
-import app.jobersi10.cameracompanion.core.Cue
-import app.jobersi10.cameracompanion.core.Movement
-import app.jobersi10.cameracompanion.core.MovementRecorder
-import app.jobersi10.cameracompanion.core.PhoneAim
-import app.jobersi10.cameracompanion.core.play
-import app.jobersi10.cameracompanion.BackgroundCameras
-import kotlinx.coroutines.flow.transformLatest
-import java.util.UUID
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.onCompletion
 import app.jobersi10.cameracompanion.core.FocusState
 import app.jobersi10.cameracompanion.core.Framing
-import app.jobersi10.cameracompanion.core.GimbalAngles
+import app.jobersi10.cameracompanion.core.GimbalAxis
 import app.jobersi10.cameracompanion.core.GimbalDevice
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Hand
 import app.jobersi10.cameracompanion.core.HandSign
 import app.jobersi10.cameracompanion.core.HandSigns
 import app.jobersi10.cameracompanion.core.LiveViewFrame
+import app.jobersi10.cameracompanion.core.Movement
+import app.jobersi10.cameracompanion.core.MovementRecorder
+import app.jobersi10.cameracompanion.core.OptionSymbol
 import app.jobersi10.cameracompanion.core.People
+import app.jobersi10.cameracompanion.core.PhoneAim
 import app.jobersi10.cameracompanion.core.RecentreWatch
 import app.jobersi10.cameracompanion.core.SeriesEnd
 import app.jobersi10.cameracompanion.core.SeriesPlan
@@ -86,6 +73,10 @@ import app.jobersi10.cameracompanion.core.SeriesProgress
 import app.jobersi10.cameracompanion.core.SeriesRunner
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.SettingOption
+import app.jobersi10.cameracompanion.core.Shortcut
+import app.jobersi10.cameracompanion.core.ShortcutRunner
+import app.jobersi10.cameracompanion.core.StepFailure
+import app.jobersi10.cameracompanion.core.StepProblem
 import app.jobersi10.cameracompanion.core.StickFeel
 import app.jobersi10.cameracompanion.core.StickGlide
 import app.jobersi10.cameracompanion.core.SubjectTracker
@@ -94,13 +85,21 @@ import app.jobersi10.cameracompanion.core.VisualTracker
 import app.jobersi10.cameracompanion.core.Waypoint
 import app.jobersi10.cameracompanion.core.ZoomWatch
 import app.jobersi10.cameracompanion.core.colorGroup
+import app.jobersi10.cameracompanion.core.movementThrough
 import app.jobersi10.cameracompanion.core.panorama
-import app.jobersi10.cameracompanion.core.previewSecondsFor
+import app.jobersi10.cameracompanion.core.play
 import app.jobersi10.cameracompanion.core.secondsFor
+import app.jobersi10.cameracompanion.core.takes.MarkerKind
 import app.jobersi10.cameracompanion.core.timeLapse
+import app.jobersi10.cameracompanion.core.turnBetween
+import app.jobersi10.cameracompanion.core.usualSeconds
+import app.jobersi10.cameracompanion.core.warningsOf
 import app.jobersi10.cameracompanion.handsNear
+import app.jobersi10.cameracompanion.outlinesOf
+import app.jobersi10.cameracompanion.stepped
 import java.io.IOException
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -111,6 +110,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -132,11 +133,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -280,6 +283,35 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** Short messages for the user, as string resources. */
     private val messageQueue = Channel<Int>(Channel.BUFFERED)
     val messages = messageQueue.receiveAsFlow()
+    private val mutableProblem = MutableStateFlow<Int?>(null)
+
+    /** What just went wrong, for pages that lie over the messages. */
+    val problem = mutableProblem.asStateFlow()
+    private var problemEnds: Job? = null
+    fun isProblem(message: Int) = message in PROBLEMS
+
+    /** Nothing may just not happen: whatever cannot be done says why. */
+    private fun tell(message: Int) {
+        messageQueue.trySend(message)
+        if (message !in PROBLEMS) return
+        mutableProblem.value = message
+        problemEnds?.cancel()
+        problemEnds = viewModelScope.launch {
+            delay(PROBLEM_MILLIS)
+            mutableProblem.value = null
+        }
+    }
+
+    /** Why the gimbal cannot be moved by a plan right now, or null if it can. */
+    private fun gimbalHindrance(): Int? = when {
+        gimbal.state.value != GimbalState.Ready -> R.string.gimbal_hindrance_off
+        gimbal.report.value.isAsleep -> R.string.gimbal_hindrance_asleep
+        gimbal.report.value.calibrationPercent != null -> R.string.gimbal_hindrance_calibrating
+        gimbal.report.value.angles == null -> R.string.gimbal_hindrance_lost
+        repository.isShortcutRunning -> R.string.gimbal_hindrance_shortcut
+        repository.isSeriesRunning -> R.string.shortcut_series
+        else -> null
+    }
 
     fun searchAgain() = searchRequests.update { it + 1 }
     fun connect(device: CameraDevice) = repository.connect(device)
@@ -342,7 +374,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             try {
                 val end = SeriesRunner(gimbal, SystemClock::elapsedRealtime) { client.capture() }
                     .run(plan) { progress -> mutableSeries.update { it?.copy(progress = progress) } }
-                messageQueue.send(
+                tell(
                     when (end) {
                         SeriesEnd.Done -> R.string.series_done
                         SeriesEnd.NoCard -> R.string.capture_not_saved
@@ -401,7 +433,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (isOn) return recorder.start(recordsSound.value)
         viewModelScope.launch {
             val isSaved = withContext(Dispatchers.IO) { recorder.stop() }
-            messageQueue.send(if (isSaved) R.string.live_recording_saved else R.string.live_recording_failed)
+            tell(if (isSaved) R.string.live_recording_saved else R.string.live_recording_failed)
         }
     }
 
@@ -482,7 +514,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     val mark = mutableFocusMarks.value.getOrNull(index) ?: return@launch
                     mutablePulling.value = index
                     // The way to the first one is not part of the plan.
-                    reach(mark, if (isPreview || stays && order == 0) 0.3f else mark.moveSeconds)?.let { return@launch messageQueue.send(it) }
+                    reach(mark, if (isPreview || stays && order == 0) 0.3f else mark.moveSeconds)?.let { return@launch tell(it) }
                     if (isPreview) delay(PREVIEW_LOOK_MILLIS) else if (stays) delay((mark.staySeconds * 1000).toLong())
                 }
             } finally {
@@ -564,7 +596,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (repository.isShortcutRunning || shortcut.steps.isEmpty()) return false
         // A time lapse and a shortcut would fight over camera and gimbal.
         if (mutableSeries.value != null) {
-            messageQueue.trySend(R.string.shortcut_series)
+            tell(R.string.shortcut_series)
             return false
         }
         shortcutSteps.obstacle(shortcut, mutableFocusMarks.value.size)?.let { (index, problem) ->
@@ -580,7 +612,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             var failure: StepFailure? = null
             try {
                 failure = ShortcutRunner(SystemClock::elapsedRealtime, shortcutSteps::perform).run(shortcut) { round, steps -> mutableShortcutRun.value = ShortcutRun(shortcut, round, steps) }
-                if (failure == null) messageQueue.send(R.string.shortcut_done) else signal(Signal.Refused)
+                if (failure == null) tell(R.string.shortcut_done) else signal(Signal.Refused)
                 repository.automation.tell(if (failure == null) AutomationEvent.SHORTCUT_DONE else AutomationEvent.SHORTCUT_FAILED, shortcut.name)
             } finally {
                 repository.isShortcutRunning = false
@@ -658,7 +690,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** Lays what the camera sees right now over the live view, to match it with the next shot. */
     fun keepOnionSkin() {
-        val (picture, turn) = lastPicture ?: return messageQueue.trySend(R.string.onion_nothing).let { }
+        val (picture, turn) = lastPicture ?: return tell(R.string.onion_nothing)
         viewModelScope.launch {
             repository.overlay.set(withContext(Dispatchers.Default) { picture.upright(turn) })
             if (monitor.value.overlay == 0f) setMonitor(monitor.value.copy(overlay = 0.4f))
@@ -666,7 +698,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
     fun setOverlay(uri: Uri) {
         viewModelScope.launch {
-            if (!repository.overlay.set(uri)) messageQueue.send(R.string.overlay_failed)
+            if (!repository.overlay.set(uri)) tell(R.string.overlay_failed)
             else if (monitor.value.overlay == 0f) setMonitor(monitor.value.copy(overlay = 0.5f))
         }
     }
@@ -771,7 +803,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     fun toggleFollowing() {
         if (mutableTracking.value.isOn) return setTracking(false)
         if (gimbalState.value != GimbalState.Ready) {
-            messageQueue.trySend(R.string.follow_no_gimbal)
+            tell(R.string.follow_no_gimbal)
             return
         }
         setTracking(true)
@@ -817,7 +849,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     CaptureResult.Rejected -> R.string.capture_rejected
                     CaptureResult.Uncertain -> R.string.capture_uncertain
                 }
-                messageQueue.send(message)
+                tell(message)
             } finally {
                 mutableIsCapturing.value = false
             }
@@ -848,7 +880,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         lastFocusMillis = SystemClock.elapsedRealtime()
         focusing?.cancel()
         focusing = viewModelScope.launch {
-            if (!client.focusAt(x, y)) return@launch messageQueue.send(R.string.command_refused)
+            if (!client.focusAt(x, y)) return@launch tell(R.string.command_refused)
             val result = focusResult()
             Log.i("Follow", "Tapped to focus at ${(x * 100).toInt()} ${(y * 100).toInt()} %, the camera says $result, mode ${focusModeName()}")
             if (result != FocusState.Failed) return@launch
@@ -881,9 +913,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     private fun command(block: suspend () -> Boolean) {
-        viewModelScope.launch { if (!block()) messageQueue.send(R.string.command_refused) }
+        viewModelScope.launch { if (!block()) tell(R.string.command_refused) }
     }
 
+    val update = repository.updates.state
+    fun dismissUpdate() = repository.updates.dismiss()
     val gimbalState = gimbal.state
     val gimbalReport = gimbal.report
     private val tracker = SubjectTracker()
@@ -967,8 +1001,8 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
 
     /** Returns its number, or null while the gimbal does not say where it points. */
     fun addWaypoint(): Int? {
-        val here = gimbal.report.value.angles ?: return null
-        mutableRoute.update { it + Waypoint(here) }
+        val here = gimbal.report.value.angles ?: return null.also { tell(gimbalHindrance() ?: R.string.gimbal_hindrance_lost) }
+        mutableRoute.update { all -> all + Waypoint(here, all.lastOrNull()?.let { usualSeconds(it.angles, here) } ?: 5) }
         return mutableRoute.value.lastIndex
     }
 
@@ -1016,11 +1050,11 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     if (angles != null && !recorder.add(angles, SystemClock.elapsedRealtime())) break
                     delay(100)
                 }
-                val points = recorder.finish() ?: return@launch messageQueue.send(R.string.movement_nothing)
+                val points = recorder.finish() ?: return@launch tell(R.string.movement_nothing)
                 val movement = Movement(UUID.randomUUID().toString(), name, points)
                 repository.preferences.changeMovements { it + movement }
                 onSaved(movement)
-                messageQueue.send(R.string.movement_saved)
+                tell(R.string.movement_saved)
             } finally {
                 mutableRecordsMovementSince.value = null
             }
@@ -1049,19 +1083,57 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     /** The ID of the movement that the gimbal repeats right now. */
     val playingMovement = mutablePlayingMovement.asStateFlow()
     fun playMovement(movement: Movement, seconds: Float, isBackwards: Boolean) {
-        if (repository.isShortcutRunning || repository.isSeriesRunning) return
-        setTracking(false)
+        gimbalHindrance()?.let { return tell(it) }
+        pauseFollowingForMovement()
         stopMotion()
         playing = viewModelScope.launch {
             mutablePlayingMovement.value = movement.id
             try {
-                val problem = gimbal.play(if (isBackwards) movement.backwards() else movement, seconds, SystemClock::elapsedRealtime)
-                if (problem != null) messageQueue.send(if (problem == StepProblem.GimbalStuck) R.string.gimbal_stuck_short else R.string.step_no_gimbal)
+                perform(if (isBackwards) movement.backwards() else movement, seconds, isFilmed = filmsMovements.value)
             } finally {
                 mutablePlayingMovement.compareAndSet(movement.id, null)
             }
         }
     }
+
+    /** A plan and following cannot both turn the gimbal. Whoever was followed stays in the frame, and following can go on afterwards. */
+    private fun pauseFollowingForMovement() = if (mutableTracking.value.followsHand) setTracking(false) else setFollowingPaused(true)
+
+    val filmsMovements = repository.preferences.filmsMovements.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setFilmsMovements(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setFilmsMovements(isOn) }
+    }
+
+    data class MotionProgress(val isOnWayToBegin: Boolean, val sinceMillis: Long, val seconds: Int)
+
+    private val mutableMotionProgress = MutableStateFlow<MotionProgress?>(null)
+
+    /** How far a movement is that the gimbal makes by itself. */
+    val motionProgress = mutableMotionProgress.asStateFlow()
+
+    /** Goes softly to where [movement] begins and then makes it. If [isFilmed], the camera records from there to the end. */
+    private suspend fun perform(movement: Movement, seconds: Float, isFilmed: Boolean) {
+        var isOurRecording = false
+        try {
+            val first = movement.points.first().angles.run { copy(pan = turnBetween(0f, pan)) }
+            val way = gimbal.report.value.angles?.let { movementThrough(listOf(Waypoint(it), Waypoint(first, moveSeconds = 1))) }
+            if (way != null && way.points.first().angles.run { max(abs(pan - way.points.last().angles.pan), max(abs(tilt - first.tilt), abs(roll - first.roll))) } > 1.5f) {
+                mutableMotionProgress.value = MotionProgress(true, SystemClock.elapsedRealtime(), 0)
+                gimbal.play(way, way.seconds, SystemClock::elapsedRealtime)?.let { return tell(it.message) }
+            }
+            if (isFilmed && !status.value.isRecording && (connection.value as? ConnectionState.Connected)?.capabilities?.canRecord == true) {
+                isOurRecording = client.setRecording(true) && withTimeoutOrNull(RECORDING_BEGINS_MILLIS) { status.first { it.isRecording } } != null
+                if (!isOurRecording) tell(R.string.moves_not_filmed)
+            }
+            mutableMotionProgress.value = MotionProgress(false, SystemClock.elapsedRealtime(), max(seconds, movement.leastSeconds).roundToInt())
+            gimbal.play(movement, seconds, SystemClock::elapsedRealtime)?.let { tell(it.message) }
+        } finally {
+            mutableMotionProgress.value = null
+            if (isOurRecording && status.value.isRecording) withContext(NonCancellable) { client.setRecording(false) }
+        }
+    }
+
+    private val StepProblem.message get() = if (this == StepProblem.GimbalStuck) R.string.gimbal_stuck_short else R.string.step_no_gimbal
 
     fun stopMovement() {
         playing?.cancel()
@@ -1079,7 +1151,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var steeringByPhone: Job? = null
 
     fun steerByPhone() {
-        if (gimbal.state.value != GimbalState.Ready || gimbal.report.value.isAsleep || repository.isShortcutRunning || repository.isSeriesRunning) return
+        gimbalHindrance()?.let { return tell(it) }
         endFollowingUnlessPaused()
         stopMotion()
         steeringByPhone = viewModelScope.launch {
@@ -1129,7 +1201,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         val chaser = AngleChaser()
         var last = 0L
         try {
-            repository.phoneAim.onCompletion { if (it == null) { messageQueue.trySend(R.string.phone_steer_impossible); stopPhoneSteering() } }.collect { look ->
+            repository.phoneAim.onCompletion { if (it == null) { tell(R.string.phone_steer_impossible); stopPhoneSteering() } }.collect { look ->
                 val now = SystemClock.elapsedRealtime()
                 if (now - last < STEER_MILLIS) return@collect
                 last = now
@@ -1162,30 +1234,40 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private val mutableIsOnRoute = MutableStateFlow(false)
     val isOnRoute = mutableIsOnRoute.asStateFlow()
 
-    /** Visits all places in order. The way to the first one is not part of the plan, so it only takes what it needs. */
+    /** Goes through all places as one flowing movement. The way to the first one is not part of it. */
     fun startRoute(isPreview: Boolean = false) {
+        gimbalHindrance()?.let { return tell(it) }
+        if (mutableRoute.value.size < 2) return tell(R.string.moves_too_few)
+        pauseFollowingForMovement()
         stopMotion()
-        route = viewModelScope.launch(Dispatchers.Default) {
+        val movement = movementThrough(mutableRoute.value, isPreview)
+        route = viewModelScope.launch {
             mutableIsOnRoute.value = true
             try {
-                var from = gimbal.report.value.angles
-                mutableRoute.value.forEachIndexed { index, point ->
-                    val seconds = if (isPreview) previewSecondsFor(from, point.angles) else secondsFor(from, if (index == 0) point.copy(moveSeconds = 2) else point)
-                    gimbal.goTo(point.angles, seconds)
-                    delay((seconds * 1000).toLong() + (if (isPreview) 0L else point.staySeconds * 1000L) + 400)
-                    from = point.angles
-                }
+                perform(movement, movement.seconds, isFilmed = !isPreview && filmsMovements.value)
             } finally {
                 mutableIsOnRoute.value = false
             }
         }
     }
 
-    fun stopRoute() {
+    fun stopRoute() = stopMotion()
+
+    /** Brings one direction back to its middle and leaves the other two as they are. */
+    fun centerAxis(axis: GimbalAxis) {
+        gimbalHindrance()?.let { return tell(it) }
+        val here = gimbal.report.value.angles ?: return
+        pauseFollowingForMovement()
         stopMotion()
-        // Asking for the present place ends a move that is under way.
-        gimbal.report.value.angles?.let { gimbal.goTo(it, 1f) }
+        val there = when (axis) {
+            GimbalAxis.Pan -> here.copy(pan = 0f)
+            GimbalAxis.Tilt -> here.copy(tilt = 0f)
+            GimbalAxis.Roll -> here.copy(roll = 0f)
+        }
+        val movement = movementThrough(listOf(Waypoint(here), Waypoint(there, moveSeconds = 1)))
+        route = viewModelScope.launch { gimbal.play(movement, movement.seconds, SystemClock::elapsedRealtime)?.let { tell(it.message) } }
     }
+
     fun leanGimbal(speed: Float) = gimbal.lean(speed)
 
     val stickFeel = repository.preferences.stickFeel.stateIn(viewModelScope, SharingStarted.Eagerly, StickFeel())
@@ -1219,7 +1301,17 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     }
 
     /** The left stick of a controller turns the gimbal, and the right one rotates it. Whoever is followed stays in charge. */
-    fun onController(pan: Float, tilt: Float, roll: Float) = if (mutableTracking.value.run { isOn && !isPaused }) holdStick(0f, 0f, 0f) else holdStick(pan, tilt, roll)
+    fun onController(pan: Float, tilt: Float, roll: Float) {
+        val isMeant = pan != 0f || tilt != 0f || roll != 0f
+        val hindrance = if (mutableTracking.value.run { isOn && !isPaused }) R.string.gimbal_hindrance_following else gimbalHindrance()
+        // Without a gimbal, somebody uses the controller for the camera only.
+        if (isMeant && hindrance != null && gimbal.state.value == GimbalState.Ready && SystemClock.elapsedRealtime() - stickToldMillis > PROBLEM_MILLIS) {
+            stickToldMillis = SystemClock.elapsedRealtime()
+            tell(hindrance)
+        }
+        if (hindrance != null) holdStick(0f, 0f, 0f) else holdStick(pan, tilt, roll)
+    }
+    private var stickToldMillis = -PROBLEM_MILLIS
 
     /** While somebody is followed, this chooses a new place for them: where they are once the gimbal is let go. */
     fun moveGimbal(pan: Float, tilt: Float) {
@@ -1369,7 +1461,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         setTracking(false)
         wantedSince = 0L
         steeringHand = null
-        messageQueue.trySend(R.string.follow_stopped)
+        tell(R.string.follow_stopped)
     }
 
     val isRaisedHandOn = repository.preferences.isRaisedHandOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -1449,7 +1541,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             val hands = if (!nearest.isNullOrEmpty()) nearest else if (!alone.isNullOrEmpty()) alone else if (near.isEmpty()) handFinder(upright) else handsNear(near, upright, handFinder)
             if (hands == null) {
                 setRaisedHand(false)
-                messageQueue.send(R.string.hand_unavailable)
+                tell(R.string.hand_unavailable)
                 return@launch
             }
             if (faces.isEmpty() && state.followsHand && hands.any { it.sign == HandSign.Peace }) faces = facesForHands(boxes, upright, turn, now)
@@ -1483,7 +1575,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
             if (hands.any { it.sign == HandSign.Peace }) handsAlone = if (faces.isEmpty()) handsAlone + 1 else 0
             if (handsAlone >= HANDS_ALONE && now - lastHandHintMillis > HAND_HINT_MILLIS) {
                 lastHandHintMillis = now
-                messageQueue.send(R.string.hand_no_face)
+                tell(R.string.hand_no_face)
             }
             // Somebody asked before, but nobody was to be seen.
             if (wantedSince != 0L && now - wantedSince > WANTED_MILLIS) wantedSince = 0L
@@ -1504,7 +1596,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                         // Shown a second time, it means the opposite. Once more, and it goes on.
                         if (isSame && asked != null && askedToFollowMillis != 0L && SystemClock.elapsedRealtime() - askedToFollowMillis > PEACE_AGAIN_MILLIS) {
                             setFollowingPaused(true)
-                            messageQueue.trySend(R.string.hand_pauses)
+                            tell(R.string.hand_pauses)
                         } else if (place != null && (followed == null || isOther)) followFace(place)
                     }
                 }
@@ -1556,7 +1648,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         steeringHand = hand
         openSince = hand.millis
         mutableTracking.update { it.copy(followsHand = true, isPaused = false) }
-        messageQueue.trySend(R.string.hand_steers)
+        tell(R.string.hand_steers)
     }
 
     /** [face] is given the way the camera sends the picture. */
@@ -1568,7 +1660,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         if (wasPaused) composingSince = SystemClock.elapsedRealtime()
         chosenFace = face
         askedToFollowMillis = SystemClock.elapsedRealtime()
-        messageQueue.trySend(R.string.hand_seen)
+        tell(R.string.hand_seen)
     }
 
     /** Runs for every live view frame, so it stops by itself when the picture does. */
@@ -1979,7 +2071,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch {
             client.status.map { it.isRecording }.distinctUntilChanged().drop(1).collect { isOn -> feedback.give(if (isOn) Signal.RecordStart else Signal.RecordStop, isQuiet = isOn); recordAlong(isOn) }
         }
-        viewModelScope.launch { client.status.map { it.endedByCamera }.distinctUntilChanged().drop(1).filter { it > 0 }.collect { messageQueue.send(R.string.record_ended) } }
+        viewModelScope.launch { client.status.map { it.endedByCamera }.distinctUntilChanged().drop(1).filter { it > 0 }.collect { tell(R.string.record_ended) } }
         viewModelScope.launch {
             // Somebody who is only hidden for a moment is not worth a beep.
             tracking.map { (it.isOn && !it.followsHand) to (it.subject != null) }.distinctUntilChanged().mapLatest { (follows, isSeen) ->
@@ -1998,7 +2090,7 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
                     if (!synchronized(recentreWatch) { recentreWatch.update(angles, SystemClock.elapsedRealtime()) }) return@collect
                     Log.i("Follow", "The gimbal was centred")
                     setTracking(false)
-                    messageQueue.send(R.string.follow_centred)
+                    tell(R.string.follow_centred)
                 }
             }
         }
@@ -2052,6 +2144,16 @@ class CameraViewModel(private val repository: CameraRepository) : ViewModel() {
     private var wasFollowing = false
     private companion object {
         const val STICK_MILLIS = 40L
+        const val PROBLEM_MILLIS = 6_000L
+        const val RECORDING_BEGINS_MILLIS = 4_000L
+
+        /** Messages that say that something did not work. They are shown longer, and so that nobody misses them. */
+        val PROBLEMS = setOf(
+            R.string.command_refused, R.string.follow_no_gimbal, R.string.gimbal_stuck_short, R.string.step_no_gimbal, R.string.hand_unavailable, R.string.hand_no_face,
+            R.string.live_recording_failed, R.string.movement_nothing, R.string.onion_nothing, R.string.overlay_failed, R.string.phone_steer_impossible, R.string.record_ended, R.string.shortcut_series,
+            R.string.gimbal_hindrance_off, R.string.gimbal_hindrance_asleep, R.string.gimbal_hindrance_calibrating, R.string.gimbal_hindrance_lost, R.string.gimbal_hindrance_shortcut,
+            R.string.gimbal_hindrance_following, R.string.moves_not_filmed, R.string.moves_too_few,
+        )
 
         /** Long enough to see whether it is sharp. */
         const val PREVIEW_LOOK_MILLIS = 700L

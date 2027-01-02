@@ -71,11 +71,17 @@ fun internet(context: Context): Flow<Boolean> = callbackFlow {
     awaitClose { connectivity.unregisterNetworkCallback(callback) }
 }.distinctUntilChanged()
 
-private fun fetch(address: String): ByteArray {
+private fun fetch(address: String): ByteArray = fetchOrNull(address) ?: throw IOException("Not there")
+
+/** Null if there is nothing at this address. */
+internal fun fetchOrNull(address: String): ByteArray? {
     val connection = URL(address).openConnection() as HttpURLConnection
     connection.connectTimeout = 10_000
     connection.readTimeout = 15_000
+    // Android would name the model of this phone and its version here, which is nobody's business.
+    connection.setRequestProperty("User-Agent", "CameraCompanion")
     return try {
+        if (connection.responseCode == 404) return null
         if (connection.responseCode != 200) throw IOException("Answer ${connection.responseCode}")
         connection.inputStream.use { it.readBytes(MAX_BYTES) }
     } finally {

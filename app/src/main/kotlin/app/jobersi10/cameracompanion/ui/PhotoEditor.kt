@@ -192,8 +192,8 @@ private fun EditorScreen(uri: Uri, name: String?, state: EditorState, photo: Edi
                 controls(Modifier.width(360.dp).fillMaxHeight(), Modifier.weight(1f, false).fillMaxHeight())
             } else Column {
                 stage(Modifier.weight(1f).fillMaxWidth())
-                // A fixed height keeps the photo from jumping when the page changes.
-                controls(Modifier.fillMaxWidth(), Modifier.height(196.dp))
+                // A fixed height keeps the photo from jumping when the page changes. Only curves are worth more room.
+                controls(Modifier.fillMaxWidth(), Modifier.height(if (page == EditPage.Curves) 330.dp else 196.dp))
             }
         }
     }
@@ -348,6 +348,7 @@ private fun Page(page: EditPage, photo: Editable, state: EditorState, store: Edi
                 EditTool(R.string.edit_vibrance, edits.vibrance) { change(R.string.edit_vibrance, state.edits.copy(vibrance = it)) },
                 EditTool(R.string.edit_saturation, edits.saturation) { change(R.string.edit_saturation, state.edits.copy(saturation = it)) },
             ))
+            LutPicker(edits) { change(R.string.edit_lut, it) }
         }
         EditPage.Curves -> CurvePage(photo.picture, edits.curves) { change(R.string.edit_page_curves, state.edits.copy(curves = it)) }
         EditPage.Mixer -> MixerPage(edits.mixer) { change(R.string.edit_page_mixer, state.edits.copy(mixer = it)) }
@@ -363,7 +364,6 @@ private fun Page(page: EditPage, photo: Editable, state: EditorState, store: Edi
                 EditTool(R.string.edit_color_noise, edits.colorNoise, 0f..1f) { change(R.string.edit_color_noise, state.edits.copy(colorNoise = it)) },
                 EditTool(R.string.edit_fringes, edits.fringes, 0f..1f) { change(R.string.edit_fringes, state.edits.copy(fringes = it)) },
             ))
-            LutPicker(edits) { change(R.string.edit_lut, it) }
             if (photo.deep != null) Quiet(stringResource(R.string.edit_deep))
         }
         EditPage.Shape -> ShapePage(photo.picture, state)

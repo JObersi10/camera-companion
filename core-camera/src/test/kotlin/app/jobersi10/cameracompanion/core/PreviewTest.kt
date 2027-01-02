@@ -23,11 +23,4 @@ class PreviewTest {
         // Nothing to look at without places.
         assertTrue(shortcut.copy(steps = listOf(ShortcutStep(StepAction.Photo))).preview().steps.isEmpty())
     }
-
-    @Test
-    fun `a preview turns briskly, but never like a swing`() {
-        assertEquals(1f, previewSecondsFor(GimbalAngles(0f, 0f), GimbalAngles(10f, 0f)))
-        assertEquals(3f, previewSecondsFor(GimbalAngles(-60f, 0f), GimbalAngles(60f, 20f)))
-        assertEquals(1f, previewSecondsFor(null, GimbalAngles(60f, 20f)))
-    }
 }

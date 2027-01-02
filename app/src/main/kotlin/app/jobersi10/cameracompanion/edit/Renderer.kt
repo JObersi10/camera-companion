@@ -400,7 +400,8 @@ private val drawing by lazy {
 }
 
 /** Works in all edits. Goes through the photo in strips, so that full-size photos fit into memory. */
-internal fun render(source: PixelSource, edits: PhotoEdits, table: ColorTable?): Bitmap {
+internal fun render(source: PixelSource, wanted: PhotoEdits, table: ColorTable?): Bitmap {
+    val edits = wanted.heavier()
     val geometry = Geometry(edits, source.width, source.height)
     val width = geometry.width
     val height = geometry.height

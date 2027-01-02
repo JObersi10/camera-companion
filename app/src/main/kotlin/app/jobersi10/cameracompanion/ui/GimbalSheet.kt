@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,6 +41,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -76,11 +82,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.Framing
+import app.jobersi10.cameracompanion.core.GimbalAxis
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.core.Movement
 import app.jobersi10.cameracompanion.core.StickFeel
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -121,23 +129,44 @@ fun GimbalNotice(viewModel: CameraViewModel, tracking: TrackingState, modifier: 
         tracking.subject == null -> R.string.gimbal_no_subject to false
         else -> R.string.gimbal_following to false
     }
-    val colors = MaterialTheme.colorScheme
-    Text(
+    if (isProblem) ProblemPill(stringResource(text), modifier)
+    else Text(
         stringResource(text),
-        modifier.background(if (isProblem) colors.errorContainer else Color.Black.copy(alpha = 0.6f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        color = if (isProblem) colors.onErrorContainer else Color.White,
-        style = MaterialTheme.typography.labelMedium,
+        modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = Color.White, style = MaterialTheme.typography.labelMedium,
     )
 }
 
+/** Something is wrong, over the picture. Larger than what is only going on, and with a sign, so that it is seen without reading. */
 @Composable
-private fun Problem(text: Int) = Text(
-    stringResource(text),
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.medium).padding(12.dp),
-    color = MaterialTheme.colorScheme.onErrorContainer,
-    style = MaterialTheme.typography.bodyMedium,
-)
+fun ProblemPill(text: String, modifier: Modifier = Modifier) = Row(
+    modifier.background(MaterialTheme.colorScheme.errorContainer, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Icon(Icons.Default.Warning, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
+    Text(text, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun Problem(text: Int) = Row(
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.medium).padding(12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Icon(Icons.Default.Warning, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
+    Text(stringResource(text), Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** Messages at the lower edge. Those about problems are red and stay longer. */
+@Composable
+fun MessageHost(state: SnackbarHostState, modifier: Modifier = Modifier) = SnackbarHost(state, modifier) { data ->
+    if (data.visuals is ProblemMessage) ProblemPill(data.visuals.message, Modifier.padding(16.dp)) else Snackbar(data)
+}
+
+class ProblemMessage(override val message: String) : SnackbarVisuals {
+    override val actionLabel: String? = null
+    override val withDismissAction = false
+    override val duration = SnackbarDuration.Long
+}
 
 private enum class GimbalPage(val title: Int) { Main(R.string.gimbal_short), Following(R.string.gimbal_following_page), Moves(R.string.gimbal_moves_page), Options(R.string.gimbal_options_page) }
 
@@ -163,9 +192,13 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
     var chosen by rememberSaveable { mutableStateOf(GimbalPage.Main) }
     var series by remember { mutableStateOf<SeriesKind?>(null) }
+    val motion by viewModel.motionProgress.collectAsStateWithLifecycle()
+    val problem by viewModel.problem.collectAsStateWithLifecycle()
     val calibration = report.calibrationPercent
     val isUsable = state == GimbalState.Ready && !report.isAsleep && calibration == null
     val page = if (isUsable) chosen else GimbalPage.Main
+    // While the gimbal moves by itself, the picture is what counts. This page comes back afterwards, and a bar over the picture can stop it.
+    if (motion != null) return
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     // Only the handle moves the sheet. Otherwise a finger beside the stick closes it, and it springs up and down while its pages are scrolled.
@@ -184,6 +217,8 @@ fun GimbalSheet(viewModel: CameraViewModel, tracking: TrackingState, onClose: ()
                     }
                     if (isUsable && page == GimbalPage.Main) QuietButton({ viewModel.setGimbalAsleep(true) }) { Text(stringResource(R.string.gimbal_sleep)) }
                 }
+                // Messages would appear behind this page.
+                problem?.let { Problem(it) }
                 if (state.isProblem) Problem(state.text)
                 if (state == GimbalState.Ready && report.isStuck) Problem(R.string.gimbal_stuck)
                 if (state == GimbalState.Ready && report.refusedCenter) Problem(R.string.gimbal_center_refused)
@@ -264,7 +299,7 @@ private fun MainPage(viewModel: CameraViewModel, tracking: TrackingState, onOpen
                     Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.stick_feel), tint = if (isFeelOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                 }
             }
-            if (isFeelOpen) FeelCard(feel, viewModel::changeStickFeel)
+            if (isFeelOpen) FeelCard(feel, viewModel::changeStickFeel, viewModel::centerAxis)
         }
     }
     val rest = @Composable {
@@ -317,12 +352,20 @@ internal fun Segments(names: List<String>, chosen: Int, modifier: Modifier = Mod
 
 /** Every direction with its own speed, and how softly the gimbal starts and stops. */
 @Composable
-private fun FeelCard(feel: StickFeel, onChange: ((StickFeel) -> StickFeel) -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
+private fun FeelCard(feel: StickFeel, onChange: ((StickFeel) -> StickFeel) -> Unit, onCenter: (GimbalAxis) -> Unit) = SoftCard(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Percent(R.string.gimbal_pan, feel.pan, 5) { value -> onChange { it.copy(pan = value) } }
         Percent(R.string.gimbal_tilt, feel.tilt, 5) { value -> onChange { it.copy(tilt = value) } }
         Percent(R.string.gimbal_lean, feel.roll, 5) { value -> onChange { it.copy(roll = value) } }
         Percent(R.string.stick_smoothing, feel.smoothing, 0) { value -> onChange { it.copy(smoothing = value) } }
+        Text(stringResource(R.string.center_only), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+            listOf(GimbalAxis.Pan to R.string.gimbal_pan, GimbalAxis.Tilt to R.string.gimbal_tilt, GimbalAxis.Roll to R.string.gimbal_lean).forEach { (axis, title) ->
+                val name = stringResource(title)
+                val label = stringResource(R.string.center_axis, name)
+                QuietButton({ onCenter(axis) }, Modifier.weight(1f).semantics { contentDescription = label }) { Text(name, maxLines = 1) }
+            }
+        }
         Text(stringResource(R.string.stick_feel_body), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -397,7 +440,13 @@ private fun MovesPage(viewModel: CameraViewModel, tracking: TrackingState, onOpe
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val playing by viewModel.playingMovement.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf<String?>(null) }
-    GimbalPath(viewModel, isEnabled = !tracking.isOn)
+    val films by viewModel.filmsMovements.collectAsStateWithLifecycle()
+    if (tracking.isOn && !tracking.isPaused) Text(
+        stringResource(R.string.moves_pause_following), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium).padding(12.dp),
+        color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium,
+    )
+    GimbalPath(viewModel)
+    if ((connection as? ConnectionState.Connected)?.capabilities?.canRecord == true) Toggle(R.string.moves_film, R.string.moves_film_body, films, viewModel::setFilmsMovements)
     if (connection is ConnectionState.Connected) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ onOpenSeries(SeriesKind.Panorama) }, Modifier.weight(1f)) { Text(stringResource(R.string.panorama)) }
         FilledTonalButton({ onOpenSeries(SeriesKind.TimeLapse) }, Modifier.weight(1f)) { Text(stringResource(R.string.time_lapse)) }
@@ -503,7 +552,11 @@ fun MotionNotices(viewModel: CameraViewModel) {
         }
     }
     since?.let { Motion(stringResource(R.string.movement_recording) + "  " + clock(secondsSince(it)), viewModel::stopRecordingMovement) }
-    if (playing != null) Motion(stringResource(R.string.movement_playing), viewModel::stopMovement)
+    val motion by viewModel.motionProgress.collectAsStateWithLifecycle()
+    motion?.let {
+        val text = if (it.isOnWayToBegin) stringResource(R.string.moves_to_begin) else stringResource(if (playing != null) R.string.movement_playing else R.string.moves_running) + "  " + clock(min(secondsSince(it.sinceMillis), it.seconds)) + " / " + clock(it.seconds)
+        Motion(text, if (playing != null) viewModel::stopMovement else viewModel::stopRoute)
+    }
 }
 
 @Composable

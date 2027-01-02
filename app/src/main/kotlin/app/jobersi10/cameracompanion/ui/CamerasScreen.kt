@@ -2,9 +2,7 @@ package app.jobersi10.cameracompanion.ui
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -66,6 +64,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,19 +77,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.jobersi10.cameracompanion.GpsState
 import app.jobersi10.cameracompanion.GpsTaggingService
 import app.jobersi10.cameracompanion.R
+import app.jobersi10.cameracompanion.UpdateState
 import app.jobersi10.cameracompanion.blackmagic.isBlackmagic
 import app.jobersi10.cameracompanion.core.CameraDevice
 import app.jobersi10.cameracompanion.core.CameraFailure
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.GimbalState
 import app.jobersi10.cameracompanion.gopro.isGoPro
-import app.jobersi10.cameracompanion.sony.isUsb
 import app.jobersi10.cameracompanion.internet
 import app.jobersi10.cameracompanion.link.bluetoothPermissions
 import app.jobersi10.cameracompanion.link.hasBluetoothPermissions
 import app.jobersi10.cameracompanion.media.PhotoDecoder
 import app.jobersi10.cameracompanion.modelPicture
 import app.jobersi10.cameracompanion.ownPicture
+import app.jobersi10.cameracompanion.sony.isUsb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +106,8 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSet
         onPauseOrDispose { }
     }
 
+    var isAddOpen by rememberSaveable { mutableStateOf(false) }
+    if (isAddOpen) return AddCameraScreen { isAddOpen = false }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -116,7 +118,7 @@ fun CamerasScreen(viewModel: CameraViewModel, connection: ConnectionState, onSet
         },
     ) { insets ->
         if (isAllowed) {
-            CameraList(viewModel, connection, onOpen, onSetup, insets)
+            CameraList(viewModel, connection, onOpen, onSetup, { isAddOpen = true }, insets)
         } else {
             CenteredList(insets) {
                 item { PermissionCard(onChanged = { isAllowed = context.hasBluetoothPermissions() }) }
@@ -141,7 +143,7 @@ private enum class CameraPresence(val text: Int) {
 }
 
 @Composable
-private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit, onSetup: (CameraDevice) -> Unit, insets: PaddingValues) {
+private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, onOpen: () -> Unit, onSetup: (CameraDevice) -> Unit, onAdd: () -> Unit, insets: PaddingValues) {
     val last by viewModel.lastCamera.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val sending by viewModel.sendingCamera.collectAsStateWithLifecycle()
@@ -154,7 +156,22 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
     val main = active ?: last
     val nearby = search.cameras.filter { it.id != main?.id }
 
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    val links = LocalUriHandler.current
     CenteredList(insets) {
+        (update as? UpdateState.Available)?.let { found ->
+            item {
+                Card(cardModifier, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.update_available, found.version), style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button({ links.openUri(found.page) }) { Text(stringResource(R.string.update_open)) }
+                            QuietButton(viewModel::dismissUpdate) { Text(stringResource(R.string.update_later)) }
+                        }
+                    }
+                }
+            }
+        }
         main?.let { device ->
             val presence = when {
                 connection is ConnectionState.Connected -> CameraPresence.Connected
@@ -184,6 +201,7 @@ private fun CameraList(viewModel: CameraViewModel, connection: ConnectionState, 
             val failure = search.failure
             if (failure == null) SearchingRow() else SearchFailure(failure, viewModel::searchAgain)
         }
+        item { FilledTonalButton(onAdd, cardModifier) { Text(stringResource(R.string.camera_add)) } }
         item { SectionTitle(stringResource(R.string.accessories)) }
         item { GimbalCard(viewModel) }
     }

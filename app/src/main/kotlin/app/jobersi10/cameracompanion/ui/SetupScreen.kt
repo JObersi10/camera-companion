@@ -71,7 +71,7 @@ fun setupTitle(camera: CameraDevice?) =
 /** Everything that is set in the camera once, and rarely again. Shows only what the chosen camera can do. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
+fun SetupScreen(viewModel: SetupViewModel, onSupport: () -> Unit = {}, onClose: () -> Unit) {
     var areLutsOpen by remember { mutableStateOf(false) }
     if (areLutsOpen) return LutScreen(viewModel) { areLutsOpen = false }
     val camera by viewModel.camera.collectAsStateWithLifecycle()
@@ -116,6 +116,7 @@ fun SetupScreen(viewModel: SetupViewModel, onClose: () -> Unit) {
                 FilledTonalButton({ areLutsOpen = true }) { Text(stringResource(R.string.lut_open)) }
             }
             SoftCard { GpsSetting(camera) }
+            QuietButton(onSupport, Modifier.fillMaxWidth()) { Text(stringResource(R.string.support_title)) }
         }
     }
 }

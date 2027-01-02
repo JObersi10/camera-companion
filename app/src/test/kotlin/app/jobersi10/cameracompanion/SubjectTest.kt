@@ -13,7 +13,10 @@ import app.jobersi10.cameracompanion.edit.MaskShape
 import app.jobersi10.cameracompanion.edit.PartFinder
 import app.jobersi10.cameracompanion.edit.certain
 import app.jobersi10.cameracompanion.edit.connectedWith
+import app.jobersi10.cameracompanion.edit.PhotoPart
 import app.jobersi10.cameracompanion.edit.isSure
+import app.jobersi10.cameracompanion.edit.onlyThem
+import app.jobersi10.cameracompanion.gestures.ThingMask
 import app.jobersi10.cameracompanion.edit.withoutSurroundings
 import app.jobersi10.cameracompanion.edit.zoneAround
 import app.jobersi10.cameracompanion.ui.EditorState
@@ -128,6 +131,30 @@ class SubjectTest {
         val answer = FloatArray(40_000) { if (it % 200 in 50..149 && it / 200 in 70..139) 1f else 0f }
         val whole = withoutSurroundings(cow, answer, 200, 0.3f, 0.5f)
         assertTrue((75..135).all { y -> (55..144).all { x -> whole[y * 200 + x] == 1f } })
+    }
+
+    @Test
+    fun `one person is selected without the trousers of somebody behind them`() {
+        // Ten columns: them, somebody else, and a wall that looks alike. The network for things takes all of it.
+        val mine = ThingMask(10, 1, floatArrayOf(0.95f, 0.95f, 0.9f, 0.5f, 0.2f, 0.1f, 0f, 0f, 0f, 0f))
+        val other = ThingMask(10, 1, floatArrayOf(0f, 0f, 0.1f, 0.6f, 0.9f, 0.9f, 0.3f, 0f, 0f, 0f))
+        val thing = ThingMask(10, 1, FloatArray(10) { 1f })
+        assertEquals(listOf(1f, 1f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f), onlyThem(mine, listOf(other), thing).map { if (it < 0.1f) 0f else it })
+        assertTrue("the exact edge decides where it is half certain", onlyThem(mine, emptyList(), thing)[3] > 0.9f)
+        assertEquals("their own face is theirs, whatever the other network says", 1f, onlyThem(mine, emptyList(), ThingMask(10, 1, FloatArray(10)))[0])
+    }
+
+    @Test
+    fun `a closer look lands at the right place of the photo, and knows when it cuts somebody off`() {
+        val part = PhotoPart.around(0.9f, 0.5f, 0.5f)
+        assertEquals(0.8f, part.inside(0.9f, 0.5f).first, 0.001f)
+        val photo = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+        assertEquals(100 to 50, part.of(photo).run { width to height })
+        val answer = FloatArray(100) { if (it % 10 == 0) 1f else 0f }
+        val whole = part.spread(answer, 10, 20, 20)
+        assertTrue((0 until 20).all { row -> (whole[row * 20 + 10] == 1f) == (row in 5..14) && whole[row * 20 + 9] == 0f })
+        assertTrue("goes on to the left", part.cutsOff(ThingMask(10, 10, answer)))
+        assertFalse("the photo itself ends to the right", part.cutsOff(ThingMask(10, 10, FloatArray(100) { if (it % 10 == 9 && it / 10 in 2..7) 1f else 0f })))
     }
 
     @Test

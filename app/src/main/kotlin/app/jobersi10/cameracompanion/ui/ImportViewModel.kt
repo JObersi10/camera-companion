@@ -251,6 +251,22 @@ class ImportViewModel(private val repository: CameraRepository) : ViewModel() {
         viewModelScope.launch { repository.preferences.setFastWifiPreferred(isOn) }
     }
 
+    val returnsToOldBand = repository.preferences.returnsToOldBand.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setReturnsToOldBand(isOn: Boolean) {
+        viewModelScope.launch { repository.preferences.setReturnsToOldBand(isOn) }
+    }
+    val asksForOldBand = repository.asksForOldBand
+    fun stayOnFastBand() = repository.stayOnFastBand()
+
+    /** Ends the connection for a moment. It comes back by itself. */
+    fun returnToOldBand(isAlways: Boolean) {
+        if (isAlways) setReturnsToOldBand(true)
+        viewModelScope.launch {
+            val result = repository.returnToOldBand()
+            if (result != SetupResult.Done) mutableBand.value = TaskState(message = R.string.band_not_back, isProblem = true)
+        }
+    }
+
     fun setAutoImport(isOn: Boolean) {
         viewModelScope.launch { repository.preferences.setAutoImport(isOn) }
     }

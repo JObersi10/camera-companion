@@ -66,6 +66,7 @@ import app.jobersi10.cameracompanion.core.FocusBox
 import app.jobersi10.cameracompanion.core.FocusState
 import app.jobersi10.cameracompanion.core.Gimbal
 import app.jobersi10.cameracompanion.core.GimbalAngles
+import app.jobersi10.cameracompanion.core.GimbalAxis
 import app.jobersi10.cameracompanion.core.GimbalDevice
 import app.jobersi10.cameracompanion.core.GimbalReport
 import app.jobersi10.cameracompanion.core.GimbalState
@@ -274,10 +275,27 @@ class ScreensTest {
     }
 
     @Test
-    fun `guides explain how to connect`() {
+    fun `about and help has guides, updates and a way to report problems`() {
         show()
-        openSettings("Help")
+        openSettings("About and help")
+        compose.onNodeWithText("Look for an update").assertExists()
+        compose.onNodeWithText("Report a problem").performScrollTo()
+        save("settings-about")
         compose.onNodeWithText("Step-by-step guides").performScrollTo().performClick()
+        waitFor("Being followed")
+        compose.onNodeWithText("Sony cameras").assertDoesNotExist()
+    }
+
+    @Test
+    fun `adding a camera explains how to connect each kind, and what to do with another one`() {
+        shadowOf(ApplicationProvider.getApplicationContext<CompanionApplication>()).grantPermissions(
+            android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT,
+        )
+        show()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Add a camera"))
+        compose.onNodeWithText("Add a camera").performClick()
+        compose.onNodeWithText("Another camera?").performScrollTo()
+        save("camera-add")
         waitFor("Sony cameras")
         compose.onNodeWithText("Sony cameras").performClick()
         waitFor("choose Pairing")
@@ -650,6 +668,7 @@ class ScreensTest {
         until("goes to the beginning") { gimbal.places.firstOrNull() == GimbalAngles(0f, 0f) }
         until("turns") { gimbal.moves.any { it.first > 0.1f } }
         until("ends at the end") { gimbal.places.lastOrNull() == GimbalAngles(30f, 6f) }
+        until("the page is back") { compose.onAllNodesWithText("Your recorded movements").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         compose.onNodeWithContentDescription("Shortcuts").performClick()
         waitFor("Begin with an example")
@@ -741,8 +760,8 @@ class ScreensTest {
         camera.waypoints.value.indices.forEach { camera.changeWaypoint(it) { place -> place.copy(moveSeconds = 60, staySeconds = 30) } }
         camera.startRoute(isPreview = true)
         // In real time, and far sooner than the two minutes that the way itself takes.
-        compose.waitUntil(10_000) { gimbal.places.size == 3 }
-        camera.stopRoute()
+        until("is at the last place") { gimbal.places.lastOrNull() == GimbalAngles(0f, 10f) }
+        assertTrue("a preview is not recorded", client.recordings.isEmpty())
     }
 
     @Test
@@ -899,6 +918,26 @@ class ScreensTest {
     }
 
     @Test
+    fun `whatever keeps the gimbal from moving is said, and one direction can be centred`() {
+        val camera = CameraViewModel(CameraRepository(ApplicationProvider.getApplicationContext(), client, gimbal, ScriptedSetup()) { emptyList() })
+        fun told(text: Int, act: () -> Unit) {
+            act()
+            assertEquals(text, camera.problem.value)
+        }
+        told(R.string.gimbal_hindrance_off) { camera.startRoute() }
+        gimbal.state.value = GimbalState.Ready
+        told(R.string.moves_too_few) { camera.startRoute() }
+        gimbal.report.value = GimbalReport(GimbalAngles(50f, 20f, 8f), isAsleep = true)
+        told(R.string.gimbal_hindrance_asleep) { camera.centerAxis(GimbalAxis.Pan) }
+        gimbal.report.value = GimbalReport(GimbalAngles(50f, 20f, 8f))
+        camera.setTracking(true)
+        told(R.string.gimbal_hindrance_following) { camera.onController(1f, 0f, 0f) }
+        camera.centerAxis(GimbalAxis.Tilt)
+        assertTrue("whoever is followed waits", camera.tracking.value.run { isOn && isPaused })
+        until("is centred") { gimbal.places.lastOrNull() == GimbalAngles(50f, 0f, 8f) }
+    }
+
+    @Test
     fun `the right stick of a controller rotates, but nobody takes the gimbal from whoever is followed`() {
         gimbal.state.value = GimbalState.Ready
         val camera = CameraViewModel(CameraRepository(ApplicationProvider.getApplicationContext(), client, gimbal, ScriptedSetup()) { emptyList() })
@@ -937,9 +976,18 @@ class ScreensTest {
         compose.onNodeWithText("Start, 2 s").performScrollTo()
         save("gimbal-path")
         compose.onNodeWithText("Start, 2 s").performClick()
-        compose.waitUntil(5_000) { gimbal.places.size >= 1 }
-        compose.waitUntil(10_000) { gimbal.places.size >= 2 }
+        until("is on its way") { compose.onAllNodesWithText("Going to the first place").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("nothing is recorded yet", client.recordings.isEmpty())
+        until("records") { client.recordings.toList() == listOf(true) }
+        until("says how far it is") { compose.onAllNodes(hasText("/ 0:02", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        // The page makes room for the picture meanwhile.
+        compose.onNodeWithText("Your recorded movements").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Add the place where the gimbal points").assertDoesNotExist()
+        save("gimbal-moving")
+        until("arrives") { gimbal.places.size >= 2 }
         assertEquals(listOf(GimbalAngles(12f, -3f), GimbalAngles(40f, 5f)), gimbal.places.toList())
+        until("stops recording") { client.recordings.toList() == listOf(true, false) }
+        until("comes back") { compose.onAllNodesWithContentDescription("Add the place where the gimbal points").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -1291,7 +1339,19 @@ class ScreensTest {
         compose.onNodeWithText("More").performScrollTo().performClick()
         compose.onNodeWithText("Radial gradient").performClick()
         waitFor("+ Add")
-        save("editor-radial")
+        /** How much redder than green the photo is on average, where the gradient lies. */
+        fun haze(): Int {
+            save("editor-radial")
+            val picture = android.graphics.BitmapFactory.decodeFile("build/screens/editor-radial.png")
+            return (0 until 400).map { picture.getPixel(300 + it % 20 * 4, 660 + it / 20 * 4) }.sumOf { Color.red(it) - Color.green(it) } / 400
+        }
+        compose.waitUntil(10_000) { haze() > 40 }
+        // Longer than it used to be shown.
+        Thread.sleep(1_500)
+        compose.mainClock.advanceTimeBy(5_000)
+        assertTrue("it stays until something is changed", haze() > 40)
+        compose.onNodeWithContentDescription("Exposure").performSemanticsAction(SemanticsActions.SetProgress) { it(0.4f) }
+        compose.waitUntil(10_000) { haze() < 15 }
         compose.onNodeWithText("Done").performClick()
         page("Crop")
         compose.onNodeWithText("Rotate").performScrollTo().performClick()
@@ -1544,6 +1604,35 @@ class ScreensTest {
         until("imports by itself") { repository.importer.state.value.total > 0 }
         compose.onNodeWithText("Camera is on 2.4 GHz").assertDoesNotExist()
         repository.cancelImport()
+    }
+
+    @Test
+    fun `after an import that changed the band, the old one is offered, or comes back by itself`() {
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true, isSlowWifi = true))
+        client.halfWay = CompletableDeferred(Unit)
+        val repository = show()
+        openTab("Import")
+        waitFor("Select new")
+        val import = ImportViewModel(repository)
+        fun importOne(id: Long) {
+            import.import(listOf(CameraFile(id, "$id.JPG", MediaKind.Jpeg, 10)))
+            import.importOverFastWifi()
+        }
+        importOne(1)
+        waitFor("Back to 2.4 GHz?")
+        save("import-old-band")
+        assertEquals(listOf(WifiBand.Ghz5), setup.bands.toList())
+        compose.onNodeWithText("Always do this after an import").performClick()
+        compose.onNodeWithText("Switch back").performClick()
+        until("goes back") { setup.bands.toList() == listOf(WifiBand.Ghz5, WifiBand.Ghz24) }
+        compose.onNodeWithText("Back to 2.4 GHz?").assertDoesNotExist()
+        assertTrue(finish { repository.preferences.returnsToOldBand.first() })
+        until("is back") { client.state.value is ConnectionState.Connected }
+        client.state.value = ConnectionState.Connected(device, CameraCapabilities(true, true, true, true, isSlowWifi = true))
+        importOne(2)
+        until("goes back without asking") { setup.bands.size == 4 }
+        assertEquals(WifiBand.Ghz24, setup.bands.last())
+        compose.onNodeWithText("Back to 2.4 GHz?").assertDoesNotExist()
     }
 
     @Test
@@ -1847,8 +1936,9 @@ class ScreensTest {
     @Test
     fun `checklist shows what the camera offers`() {
         connect()
-        show()
-        openSettings("Help")
+        val repository = show()
+        openTab("Settings")
+        openSetup(device, repository)
         compose.onNodeWithText("What this camera supports").performScrollTo().performClick()
         waitFor("Taking photos")
         save("support")

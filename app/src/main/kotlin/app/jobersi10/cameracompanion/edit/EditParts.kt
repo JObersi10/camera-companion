@@ -2,6 +2,7 @@ package app.jobersi10.cameracompanion.edit
 
 import app.jobersi10.cameracompanion.PhotoEdits
 import kotlin.math.abs
+import kotlin.math.sign
 
 /** A line from dark to bright through [points], each an old and a new brightness from 0 to 1. Straight without any. */
 data class Curve(val points: List<Pair<Float, Float>> = emptyList()) {
@@ -83,6 +84,32 @@ data class CropFrame(val left: Float, val top: Float, val right: Float, val bott
             return CropFrame((1 - width) / 2, (1 - height) / 2, (1 + width) / 2, (1 + height) / 2)
         }
     }
+}
+
+/** As it says up to the middle, where most edits are, and then more and more, so that the end of a slider is an effect of its own. */
+internal fun heavier(value: Float, more: Float = 0.6f): Float {
+    val beyond = (abs(value) - 0.5f).coerceAtLeast(0f) * 2
+    return value + more * beyond * beyond * sign(value)
+}
+
+/** What the sliders do in the end. Less than no colour at all does not exist, so that end stays as it is. Warmth has to stay exact, because it makes things white. */
+internal fun PhotoEdits.heavier(): PhotoEdits {
+    fun colour(value: Float) = if (value < 0) value else heavier(value)
+    fun tone(tone: Tone) = tone.copy(amount = heavier(tone.amount))
+    return copy(
+        exposure = heavier(exposure, 0.5f), contrast = heavier(contrast), highlights = heavier(highlights), shadows = heavier(shadows), whites = heavier(whites), blacks = heavier(blacks),
+        saturation = colour(saturation), vibrance = colour(vibrance), sharpness = heavier(sharpness), vignette = heavier(vignette, 0.3f),
+        clarity = heavier(clarity), dehaze = heavier(dehaze, 0.35f), grain = heavier(grain),
+        mixer = mixer.mapValues { (_, change) -> HueChange(heavier(change.hue, 0.4f), colour(change.saturation), heavier(change.light, 0.4f)) },
+        grade = ColorGrade(tone(grade.shadows), tone(grade.middle), tone(grade.highlights)),
+        locals = locals.map { part ->
+            part.copy(
+                exposure = heavier(part.exposure, 0.5f), contrast = heavier(part.contrast), highlights = heavier(part.highlights), shadows = heavier(part.shadows), whites = heavier(part.whites),
+                blacks = heavier(part.blacks), saturation = colour(part.saturation), clarity = heavier(part.clarity),
+                dehaze = heavier(part.dehaze, 0.35f), sharpness = if (part.sharpness < 0) part.sharpness else heavier(part.sharpness), blur = heavier(part.blur),
+            )
+        },
+    )
 }
 
 @Suppress("FunctionName")

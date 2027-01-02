@@ -195,6 +195,9 @@ data class LocalEdit(
     val sharpness: Float = 0f,
     val blur: Float = 0f,
 ) {
+    /** Something is selected, but nothing was done with it yet. */
+    val isUntouched get() = this == LocalEdit(id, shape, touchUp, isInverted)
+
     fun strength(x: Float, y: Float, r: Float, g: Float, b: Float): Float {
         var value = shape.at(x, y, r, g, b)
         touchUp?.let { value = value.coerceAtLeast(it.at(x, y, r, g, b)) - eraserAt(x, y) }

@@ -113,6 +113,8 @@ class SubjectTracker {
         tiltAxis.freedom = if (isFree && !isSteered) (0.5f - MARGIN - height / 2).coerceIn(LEAST_FREEDOM, MOST_FREEDOM) else 0f
         val share = 1.3f - 0.7f * vigour
         panAxis.room = (if (aim.faceWidth == 0f) ROOM else aim.faceWidth * 0.45f).coerceIn(ROOM, MOST_ROOM) * share
+        // A face is nobody's mug on a table. So whoever shows it is followed down without waiting whether they come up again.
+        tiltAxis.fallPatience = if (aim.faceHeight > 0f) FALL_SECONDS_WITH_FACE else FALL_SECONDS
         tiltAxis.room = (if (aim.faceHeight == 0f) ROOM_ABOVE else aim.faceHeight * 0.5f).coerceIn(ROOM_ABOVE, MOST_ROOM_ABOVE) * share
     }
 
@@ -375,6 +377,7 @@ class SubjectTracker {
         const val MOST_TILT = 4.2f
         /** Longer than it takes to lose somebody who was confused with a thing. */
         const val FALL_SECONDS = 0.7f
+        const val FALL_SECONDS_WITH_FACE = 0.1f
 
         /** As parts of the picture. The picture is late, so there has to be some way left to the edge. */
         const val MARGIN = 0.12f

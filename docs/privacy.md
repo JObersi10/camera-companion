@@ -9,6 +9,7 @@
 | Shutter, settings and similar commands | Your camera or gimbal | While you use it |
 | The time and, if you turn it on, your location | Your camera | Clock and location tagging |
 | A request for a picture of your camera model | Sony's server for its camera apps, over HTTPS | Once per model, if the phone has internet |
+| A question for the newest version | GitHub, over HTTPS | When you tap *Look for an update*, or once a day if you turn that on. Off at first |
 
 If you use the app on a watch, it gets the live picture and the settings of the camera from your phone, through the Wear OS services of your phone. Nothing of it goes over the internet.
 
@@ -16,7 +17,7 @@ If you allow automation, every app on your phone can work the camera and is told
 the names you gave your shortcuts, but no pictures, places or other names. This is off until you turn it on.
 
 The request to Sony holds the name of the model, such as "ILCE-6700", and nothing about you. Like any website,
-Sony's server sees the internet address it comes from. GoPro and other cameras are drawn by the app itself.
+Sony's server and GitHub see the internet address it comes from. The app does not tell them the model of your phone, which Android would do by itself. GoPro and other cameras are drawn by the app itself.
 
 ## What stays on the phone
 

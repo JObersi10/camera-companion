@@ -95,6 +95,7 @@ fun CompanionApp(
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Remote) }
     var isSetupOpen by rememberSaveable { mutableStateOf(false) }
+    var isSupportOpen by rememberSaveable { mutableStateOf(false) }
     val states = rememberSaveableStateHolder()
     val connection by camera.connection.collectAsStateWithLifecycle()
     LifecycleStartEffect(camera) {
@@ -145,7 +146,10 @@ fun CompanionApp(
     CompanionTheme(showsDark) { Surface(Modifier.fillMaxSize()) {
         if (isSmallWindow) return@Surface SmallWindow(camera)
         // Nothing runs behind the setup page, so live view stops while it is open.
-        if (isSetupOpen) SetupScreen(setup) { isSetupOpen = false } else if (areTakesOpen) TakesScreen(camera) { camera.setTakesOpen(false) } else BoxWithConstraints {
+        if (isSupportOpen) {
+            val status by camera.status.collectAsStateWithLifecycle()
+            SupportScreen(connection, status) { isSupportOpen = false }
+        } else if (isSetupOpen) SetupScreen(setup, onSupport = { isSupportOpen = true }) { isSetupOpen = false } else if (areTakesOpen) TakesScreen(camera) { camera.setTakesOpen(false) } else BoxWithConstraints {
             val isWide = maxWidth > maxHeight
             // In landscape the live view gets the whole screen.
             val showsNavigation = !(isWide && isShooting)
@@ -197,6 +201,7 @@ fun CompanionApp(
                 }
             }
         }
+        OldBandQuestion(import)
         if (isTransferOpen && transfer.total > 0) TransferSheet(import, transfer, onOpenLibrary = { isTransferOpen = false; import.dismissProgress(); camera.setTakesOpen(false); isSetupOpen = false; tab = Tab.Library }) {
             isTransferOpen = false
             import.dismissProgress()

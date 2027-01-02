@@ -12,12 +12,12 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.jobersi10.cameracompanion.core.CameraFile
 import app.jobersi10.cameracompanion.core.CameraShot
 import app.jobersi10.cameracompanion.core.Framing
-import app.jobersi10.cameracompanion.core.StickFeel
 import app.jobersi10.cameracompanion.core.GimbalDevice
 import app.jobersi10.cameracompanion.core.MediaKind
-import app.jobersi10.cameracompanion.ui.TrackingSpeed
 import app.jobersi10.cameracompanion.core.Movement
 import app.jobersi10.cameracompanion.core.Shortcut
+import app.jobersi10.cameracompanion.core.StickFeel
+import app.jobersi10.cameracompanion.ui.TrackingSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -202,6 +202,21 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
     }
 
     /** Whether the phone records the live view whenever the camera records, and whether with the sound around the phone. */
+    /** Whether the app asks once a day whether there is a newer version. */
+    val looksForUpdates: Flow<Boolean> = store.data.map { it[LOOKS_FOR_UPDATES] == true }
+    suspend fun setLooksForUpdates(isOn: Boolean) {
+        store.edit { it[LOOKS_FOR_UPDATES] = isOn }
+    }
+    val lookedForUpdates: Flow<Long> = store.data.map { it[LOOKED_FOR_UPDATES] ?: 0L }
+    suspend fun setLookedForUpdates(millis: Long) {
+        store.edit { it[LOOKED_FOR_UPDATES] = millis }
+    }
+
+    /** Whether the camera records while the gimbal makes a movement. */
+    val filmsMovements: Flow<Boolean> = store.data.map { it[FILMS_MOVEMENTS] != false }
+    suspend fun setFilmsMovements(isOn: Boolean) {
+        store.edit { it[FILMS_MOVEMENTS] = isOn }
+    }
     val recordsAlong: Flow<Boolean> = store.data.map { it[RECORDS_ALONG] == true }
     suspend fun setRecordsAlong(isOn: Boolean) {
         store.edit { it[RECORDS_ALONG] = isOn }
@@ -378,6 +393,12 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         store.edit { it[FAST_WIFI] = isOn }
     }
 
+    /** Whether the camera goes back to 2.4 GHz by itself after an import that was made over 5 GHz. */
+    val returnsToOldBand: Flow<Boolean> = store.data.map { it[RETURNS_TO_OLD_BAND] == true }
+    suspend fun setReturnsToOldBand(isOn: Boolean) {
+        store.edit { it[RETURNS_TO_OLD_BAND] = isOn }
+    }
+
     suspend fun setClockSync(isOn: Boolean) {
         store.edit { it[CLOCK_SYNC] = isOn }
     }
@@ -478,6 +499,7 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val IMPORT_SIZE = stringPreferencesKey("import_size")
         val CLOCK_SYNC = booleanPreferencesKey("clock_sync")
         val FALSE_SENDER = stringPreferencesKey("false_sender")
+        val RETURNS_TO_OLD_BAND = booleanPreferencesKey("returns_to_old_band")
         val FAST_WIFI = booleanPreferencesKey("fast_wifi")
         val TRACKING_SPEED = stringPreferencesKey("tracking_speed")
         val FRAMING = stringPreferencesKey("framing")
@@ -492,6 +514,9 @@ class AppPreferences(private val store: DataStore<Preferences>) : Ratings {
         val BACKGROUND_MODE = stringPreferencesKey("background_mode")
         val BACKGROUND_IMPORT = booleanPreferencesKey("background_import")
         val LAST_IMPORTED = stringSetPreferencesKey("last_imported")
+        val LOOKS_FOR_UPDATES = booleanPreferencesKey("looks_for_updates")
+        val LOOKED_FOR_UPDATES = longPreferencesKey("looked_for_updates")
+        val FILMS_MOVEMENTS = booleanPreferencesKey("films_movements")
         val RECORDS_ALONG = booleanPreferencesKey("records_along")
         val RECORDS_SOUND = booleanPreferencesKey("records_sound")
         val VERIFIES_IMPORTS = booleanPreferencesKey("verifies_imports")

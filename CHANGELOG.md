@@ -20,6 +20,15 @@ imported.
 - The picture can be rotated from the gimbal page
 - The stick for the gimbal has a speed of its own for panning, tilting and rotating, and smoothing, with which it starts softly and comes to rest slowly. The recording button is beside it
 - The right stick of a game controller rotates the picture
+- Places of the gimbal are visited in one flowing movement that starts and ends softly. The camera records meanwhile if you want, and the live picture stays visible
+- Pan, tilt and rotation can be centred one by one, and the dial shows the whole way round
+- Whatever cannot be done right now says why, in red and with a sign: a gimbal that sleeps, somebody who is being followed, a recording that did not start
+- After an import that switched the camera to 5 GHz, the app offers to go back to 2.4 GHz, or always does so by itself
+- In the editor, a tap on somebody selects this one person, and nobody beside or behind them
+- What is selected stays red until you change something, and selections can be put in another order
+- Presets for Lightroom (XMP and lrtemplate) can be imported, several at once
+- Sliders in the editor are stronger towards their end. Curves are larger, and the grading wheels follow slowly, for exact work
+- *Add a camera* explains how to connect each kind. *About and help* looks for updates and leads to reporting a problem
 - The buttons beside the live view can be moved, removed and added, also those for the gimbal
 - A second peace sign pauses following, and a third goes on
 - While following is paused, the frame stays on whoever is followed and the gimbal can be moved. Going on, they stay where they are in the picture by then

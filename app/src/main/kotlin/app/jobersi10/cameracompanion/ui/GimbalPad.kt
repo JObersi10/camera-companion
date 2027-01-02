@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.jobersi10.cameracompanion.R
 import app.jobersi10.cameracompanion.core.GimbalAngles
+import app.jobersi10.cameracompanion.core.turnBetween
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -59,12 +60,14 @@ private const val CURVE = 48f
 /** The gimbal rotates this far at most. */
 private const val MOST_ROLL = 30f
 
+private const val REPORT_MILLIS = 1_100
+
 /** How thick the edge around the pad is, as a part of half its size. */
 private const val EDGE = 0.24f
 
 /**
  * One round pad for the whole gimbal. A finger in the middle turns it, and one on the curve below rotates the picture. Behind it, the
- * horizon and a compass move like they would for somebody who looks through the camera, so that one sees what it does without reading.
+ * horizon moves like it would for somebody who looks through the camera, and a mark on its rim shows how far it turned.
  */
 @Composable
 internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: Float, tilt: Float) -> Unit, onLean: (Float) -> Unit, onLevel: () -> Unit) {
@@ -83,9 +86,12 @@ internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: 
     // Whoever leaves this page lets go of it.
     DisposableEffect(Unit) { onDispose { latestMove(0f, 0f); latestLean(0f) } }
     // It says only once a second where it points.
-    val pan by animateFloatAsState(angles?.pan ?: 0f, tween(900, easing = LinearEasing), label = "pan")
-    val tilt by animateFloatAsState(angles?.tilt ?: 0f, tween(900, easing = LinearEasing), label = "tilt")
-    val roll by animateFloatAsState(angles?.roll ?: 0f, tween(900, easing = LinearEasing), label = "roll")
+    // The news comes a little irregularly, so each way takes a little longer than a second. Then it never stands still in between.
+    var unwound by remember { mutableFloatStateOf(angles?.pan ?: 0f) }
+    LaunchedEffect(angles?.pan) { angles?.let { unwound += turnBetween(unwound, it.pan) } }
+    val pan by animateFloatAsState(unwound, tween(REPORT_MILLIS, easing = LinearEasing), label = "pan")
+    val tilt by animateFloatAsState(angles?.tilt ?: 0f, tween(REPORT_MILLIS, easing = LinearEasing), label = "tilt")
+    val roll by animateFloatAsState(angles?.roll ?: 0f, tween(REPORT_MILLIS, easing = LinearEasing), label = "roll")
     val description = stringResource(R.string.gimbal_manual)
     val leanDescription = stringResource(R.string.gimbal_lean)
     val gauge = angles?.let { stringResource(R.string.gimbal_gauge, it.pan.roundToInt(), it.tilt.roundToInt()) }.orEmpty()
@@ -135,20 +141,24 @@ internal fun GimbalPad(angles: GimbalAngles?, isEnabled: Boolean, onMove: (pan: 
                 val ring = size.minDimension / 2 * (1 - EDGE / 2)
                 val line = 1.5.dp.toPx()
                 fun on(degrees: Float, reach: Float) = center + Offset(cos(degrees * PI.toFloat() / 180), sin(degrees * PI.toFloat() / 180)) * reach
-                // The compass above, which passes by while it turns.
-                for (mark in -180..165 step 15) {
-                    val at = (mark - pan + 540f).mod(360f) - 180f
-                    if (abs(at) > 56f) continue
-                    val isLarge = mark % 45 == 0
-                    drawLine(colors.onSurfaceVariant.copy(alpha = (1 - abs(at) / 56f) * if (isLarge) 1f else 0.6f), on(270 + at, ring - (if (isLarge) 7 else 4).dp.toPx()), on(270 + at, ring + (if (isLarge) 7 else 4).dp.toPx()), if (isLarge) line * 1.6f else line, StrokeCap.Round)
-                }
-                if (angles != null) drawCircle(TrackingOrange, 4.dp.toPx(), on(270f, inner + 5.dp.toPx()))
                 drawPad(colors.surfaceContainerHighest, colors.primary, inner, if (angles == null) null else tilt to roll)
-                for (side in 0..3) chevron(on(side * 90f, inner * 0.84f), side * 90f, colors.onSurfaceVariant)
+                // A dial all the way round, seen from above: the middle is at the top, and behind it at the bottom.
+                for (mark in 0 until 360 step 15) {
+                    val isLarge = mark % 90 == 0
+                    drawLine(colors.onSurfaceVariant.copy(alpha = if (isLarge) 0.9f else 0.35f), on(mark.toFloat(), inner - (if (isLarge) 11 else 7).dp.toPx()), on(mark.toFloat(), inner - 3.dp.toPx()), line, StrokeCap.Round)
+                }
+                if (angles != null) {
+                    // From the middle to where it points, the way it turned.
+                    val rim = Rect(center, inner - 5.dp.toPx())
+                    val turned = turnBetween(0f, pan)
+                    drawArc(TrackingOrange.copy(alpha = 0.6f), 270f, turned, false, rim.topLeft, rim.size, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                    drawCircle(TrackingOrange, 6.dp.toPx(), on(270f + turned, inner - 5.dp.toPx()))
+                }
+                for (side in 0..3) chevron(on(side * 90f, inner * 0.8f), side * 90f, colors.onSurfaceVariant)
                 // The curve below rotates the picture.
                 val frame = Rect(center, ring)
                 drawArc(colors.surfaceContainerHighest, 90f - CURVE, CURVE * 2, false, frame.topLeft, frame.size, style = Stroke(28.dp.toPx(), cap = StrokeCap.Round))
-                if (angles != null) drawCircle(TrackingOrange, 3.dp.toPx(), on(90f - (roll / MOST_ROLL).coerceIn(-1f, 1f) * CURVE, size.minDimension / 2 - 5.dp.toPx()))
+                if (angles != null) drawCircle(TrackingOrange, 5.dp.toPx(), on(90f - (roll / MOST_ROLL).coerceIn(-1f, 1f) * CURVE, size.minDimension / 2 - 5.dp.toPx()))
                 val active = if (isEnabled) colors.primary else colors.outline
                 val grip = on(90f - lean * CURVE, ring)
                 drawCircle(active, 13.dp.toPx(), grip)

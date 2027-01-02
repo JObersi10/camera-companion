@@ -33,6 +33,8 @@ fun List<GimbalDevice>.with(seen: GimbalDevice): List<GimbalDevice> {
     return if (all.any { it.isNearby }) all.filter { it.isNearby } else all
 }
 
+enum class GimbalAxis { Pan, Tilt, Roll }
+
 /** A motorised stabiliser that can turn the camera. */
 interface Gimbal {
     val state: StateFlow<GimbalState>

@@ -105,5 +105,9 @@ changing a screen. `ReadmePicturesTest` draws the pictures of the README into `a
 - A phone that steers the gimbal is held rather flat, with its back to the floor, where there is no left and right. `HeldPhone` takes the way it
   is held at first for level. Letting go there and starting anew made the gimbal climb with every movement.
 - A Sony camera focuses on a tap in manual focus too, without saying so. Steps counted before that are worthless, so a focus point keeps its spot.
+- Right after a Bluetooth connection ended, a Sony camera's list of services can be empty once. `whileListIsEmpty` connects anew before believing that something is not offered.
+- The gimbal turns to an angle (`goTo`) at one constant speed, with a jerk at both ends. Movements that are filmed go through `Gimbal.play`, which steers by speed.
+- MediaPipe's interactive segmenter takes trousers that look alike along from other people. `PersonCutter` asks the network for bodies whose place it is.
+- A slider's end is stronger than its number (`heavier`), but never warmth and tint, which have to make a picked white exactly white.
 - DataStore before 1.3.0 can leave whoever begins to listen during a save with the old value until the next one. It looked like a flaky
   test for a while. `SavedForEveryoneTest` repeats that moment. Never go back to an older version.

@@ -159,10 +159,13 @@ suspend fun Gimbal.play(movement: Movement, seconds: Float, now: () -> Long): St
     val start = movement.points.firstOrNull()?.angles ?: return null
     val straight = start.copy(pan = turnBetween(0f, start.pan))
     val way = secondsFor(report.value.angles, Waypoint(straight, moveSeconds = 1))
-    var isUnderWay = true
+    val isThere = report.value.angles?.let { max(abs(turnBetween(it.pan, straight.pan)), max(abs(it.tilt - straight.tilt), abs(it.roll - straight.roll))) < CLOSE_ENOUGH } == true
+    var isUnderWay = !isThere
     try {
-        goTo(straight, way)
-        delay((way * 1000).toLong() + SETTLE_MILLIS)
+        if (!isThere) {
+            goTo(straight, way)
+            delay((way * 1000).toLong() + SETTLE_MILLIS)
+        }
         isUnderWay = false
         val total = max(seconds, movement.leastSeconds)
         val stretch = movement.seconds / total
@@ -200,6 +203,9 @@ suspend fun Gimbal.play(movement: Movement, seconds: Float, now: () -> Long): St
 }
 
 private const val SETTLE_MILLIS = 400L
+
+/** Degrees. Going there once more would only be a jerk. */
+private const val CLOSE_ENOUGH = 1.5f
 private const val ROUND_MILLIS = 40L
 private const val PACE_SECONDS = 0.2f
 private const val LAST_MILLIS = 1_100L

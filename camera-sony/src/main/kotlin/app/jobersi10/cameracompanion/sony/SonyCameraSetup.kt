@@ -99,6 +99,21 @@ internal suspend fun GattClient.addNetwork(name: String, password: String): Setu
     }
 }
 
+/**
+ * Right after a connection ended, the list of what the camera can do arrives empty now and then, as if it could do nothing. With a
+ * new connection it is complete, so that is tried before believing it.
+ */
+internal suspend fun whileListIsEmpty(ask: suspend () -> SetupResult): SetupResult {
+    repeat(MOST_EMPTY_LISTS) {
+        val result = ask()
+        if (result != SetupResult.Unsupported) return result
+        delay(REFUSAL_PAUSE_MILLIS)
+    }
+    return ask()
+}
+
+private const val MOST_EMPTY_LISTS = 2
+
 /** Right after its Wi-Fi was used, the camera says that it is off, and still refuses for a while. So it is asked again. */
 internal suspend fun untilAccepted(onRefusal: (attempt: Int) -> Unit = {}, ask: suspend () -> SetupResult): SetupResult {
     repeat(MOST_REFUSALS) { attempt ->
@@ -119,12 +134,12 @@ class SonyCameraSetup(private val context: Context) : CameraSetup {
         run(deviceId, "Network") { it.addNetwork(name, password) }
 
     override suspend fun setWifiBand(deviceId: String, band: WifiBand) =
-        run(deviceId, "Wi-Fi band") {
+        whileListIsEmpty { run(deviceId, "Wi-Fi band") {
             untilAccepted({ attempt -> Log.i(TAG, "The camera refused the band, attempt $attempt") }) {
                 // The camera refuses this while its Wi-Fi is on or changing.
                 if (it.awaitWifiOff()) it.setBand(band) else SetupResult.WifiBusy
             }
-        }
+        } }
 
     override suspend fun wifiBands(deviceId: String): WifiBands? {
         var bands: WifiBands? = null

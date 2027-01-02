@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,12 +26,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -58,15 +57,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.jobersi10.cameracompanion.ColorTable
 import app.jobersi10.cameracompanion.CompanionApplication
 import app.jobersi10.cameracompanion.PhotoEdits
 import app.jobersi10.cameracompanion.R
@@ -183,9 +179,9 @@ private fun PresetPicker(photo: Bitmap, state: EditorState, store: EditStore) {
             }
         }
     }
-    val importer = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val count = store.importPresets(uri)
+    val importer = rememberLauncherForActivityResult(OpenMultipleDocuments()) { chosen ->
+        if (chosen.isNotEmpty()) scope.launch {
+            val count = chosen.mapNotNull { store.importPresets(it) }.takeIf { it.isNotEmpty() }?.sum()
             val message = if (count == null) resources.getString(R.string.preset_import_failed) else resources.getQuantityString(R.plurals.preset_imported, count, count)
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
@@ -193,8 +189,9 @@ private fun PresetPicker(photo: Bitmap, state: EditorState, store: EditStore) {
     val exporter = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch { Toast.makeText(context, if (store.exportPresets(uri)) R.string.saved_there else R.string.edit_failed, Toast.LENGTH_LONG).show() }
     }
+    Quiet(stringResource(R.string.preset_import_body))
     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-        QuietButton({ importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) { Text(stringResource(R.string.preset_import)) }
+        QuietButton({ importer.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.preset_import)) }
         if (own.isNotEmpty()) QuietButton({ exporter.launch("camera-companion-presets.json") }) { Text(stringResource(R.string.preset_export)) }
     }
     asksToDelete?.let { name ->
@@ -224,6 +221,8 @@ private enum class Channel(val title: Int, val color: Color, val read: (ChannelC
     Blue(R.string.curve_blue, Color(0xff6ea8ff), { it.blue }, { all, curve -> all.copy(blue = curve) }),
 }
 
+private val CURVE_HEIGHT = 250.dp
+
 /** Tapping adds a point, dragging moves it, and a double tap removes it. Behind the line is how often each brightness occurs. */
 @Composable
 fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) -> Unit) {
@@ -237,9 +236,11 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
     }
     val points = channel.read(curves).points
     val line = MaterialTheme.colorScheme.outlineVariant
+    // Grey on grey would be hard to see.
+    val color = if (channel == Channel.All) MaterialTheme.colorScheme.onSurface else channel.color
     val description = stringResource(R.string.curve_description)
     Canvas(
-        Modifier.padding(vertical = 10.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(2.4f).clip(RoundedCornerShape(16.dp))
+        Modifier.padding(vertical = 10.dp).fillMaxWidth().height(CURVE_HEIGHT).clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest).semantics { contentDescription = description }
             .pointerInput(channel) {
                 detectTapGestures(onDoubleTap = { point ->
@@ -253,17 +254,19 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     fun place(at: Offset) = (at.x / size.width).coerceIn(0f, 1f) to (1 - at.y / size.height).coerceIn(0f, 1f)
-                    val reach = 32.dp.toPx()
+                    val reach = 44.dp.toPx()
                     val start = channel.read(latest).points
                     val held = start.indices.minByOrNull { hypot(start[it].first * size.width - down.position.x, (1 - start[it].second) * size.height - down.position.y) }
                         ?.takeIf { hypot(start[it].first * size.width - down.position.x, (1 - start[it].second) * size.height - down.position.y) < reach }
+                    val grip = held?.let { Offset(start[it].first * size.width, (1 - start[it].second) * size.height) } ?: down.position
                     // A new point only counts when it changes something or is moved, so that a double tap adds none.
                     var others = if (held == null) start else start - start[held]
                     others = others.sortedBy { it.first }
                     do {
                         val finger = awaitPointerEvent().changes.first()
                         if (finger.position != down.position || held == null && !finger.pressed) {
-                            val (x, y) = place(finger.position)
+                            // A point keeps its distance to the finger. It neither jumps there nor hides below it.
+                            val (x, y) = place(finger.position - down.position + grip)
                             // Points keep their order and a little distance.
                             val from = held?.let { start.sortedBy { p -> p.first }.let { sorted -> sorted.getOrNull(sorted.indexOf(start[held]) - 1)?.first?.plus(0.02f) } } ?: 0f
                             val until = held?.let { start.sortedBy { p -> p.first }.let { sorted -> sorted.getOrNull(sorted.indexOf(start[held]) + 1)?.first?.minus(0.02f) } } ?: 1f
@@ -280,7 +283,7 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
         heights?.let { values ->
             val step = size.width / values.size
             values.forEachIndexed { index, value ->
-                drawRect(channel.color.copy(alpha = 0.25f), Offset(index * step, size.height * (1 - value)), androidx.compose.ui.geometry.Size(step + 0.5f, size.height * value))
+                drawRect(color.copy(alpha = 0.25f), Offset(index * step, size.height * (1 - value)), androidx.compose.ui.geometry.Size(step + 0.5f, size.height * value))
             }
         }
         for (part in 1..3) {
@@ -295,10 +298,10 @@ fun CurvePage(photo: Bitmap, curves: ChannelCurves, onChange: (ChannelCurves) ->
             val y = size.height * (1 - value)
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path, channel.color, style = Stroke(2.5.dp.toPx()))
+        drawPath(path, color, style = Stroke(3.5.dp.toPx()))
         points.forEach { (x, y) ->
-            drawCircle(Color.White, 7.dp.toPx(), Offset(x * size.width, (1 - y) * size.height))
-            drawCircle(channel.color, 5.dp.toPx(), Offset(x * size.width, (1 - y) * size.height))
+            drawCircle(Color.White, 11.dp.toPx(), Offset(x * size.width, (1 - y) * size.height))
+            drawCircle(color, 8.dp.toPx(), Offset(x * size.width, (1 - y) * size.height))
         }
     }
     Quiet(stringResource(R.string.curve_hint))
@@ -356,27 +359,34 @@ fun GradePage(grade: ColorGrade, onChange: (ColorGrade) -> Unit) {
     Quiet(stringResource(R.string.grade_hint))
 }
 
+/** How far the colour goes for the way of the finger. Three strokes from the middle to the edge. */
+private const val WHEEL_SPEED = 0.33f
+
 /** The angle chooses the colour, the distance from the middle how much of it. Tapping the name puts it back. */
 @Composable
 private fun ToneWheel(title: Int, tone: Tone, modifier: Modifier, onChange: (Tone) -> Unit) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     val latestChange by rememberUpdatedState(onChange)
     val name = stringResource(title)
+    val latest by rememberUpdatedState(tone)
     Canvas(
         Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = name }.pointerInput(Unit) {
             awaitEachGesture {
-                val down = awaitFirstDown()
-                fun set(at: Offset) {
-                    val x = at.x - size.width / 2f
-                    val y = at.y - size.height / 2f
-                    val hue = (atan2(-y, x) * 180 / PI.toFloat()).mod(360f)
-                    latestChange(Tone(hue, (hypot(x, y) / (size.width / 2f)).coerceAtMost(1f).let { if (it < 0.06f) 0f else it }))
+                // Like a trackball: it does not matter where the finger is, only how far it goes, and the colour follows slowly.
+                var finger = awaitFirstDown()
+                finger.consume()
+                val angle = latest.hue / 180 * PI.toFloat()
+                var spot = Offset(cos(angle), -sin(angle)) * latest.amount
+                while (finger.pressed) {
+                    val next = awaitPointerEvent().changes.firstOrNull { it.id == finger.id } ?: break
+                    val way = (next.position - finger.position) / (size.width / 2f) * WHEEL_SPEED
+                    if (way != Offset.Zero) {
+                        spot += way
+                        if (spot.getDistance() > 1f) spot /= spot.getDistance()
+                        latestChange(Tone((atan2(-spot.y, spot.x) * 180 / PI.toFloat()).mod(360f), spot.getDistance().let { if (it < 0.01f) 0f else it }))
+                    }
+                    next.consume()
+                    finger = next
                 }
-                set(down.position)
-                do {
-                    val finger = awaitPointerEvent().changes.first()
-                    if (finger.pressed) set(finger.position)
-                    finger.consume()
-                } while (finger.pressed)
             }
         },
     ) {

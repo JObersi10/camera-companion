@@ -92,7 +92,10 @@ class EditStore(private val context: Context) {
         val found = withContext(Dispatchers.IO) {
             try {
                 val text = context.contentResolver.openInputStream(from)?.use { input -> input.reader().buffered().use { it.readText() } }
-                text?.takeIf { it.length < MAX_TEXT }?.let { presetsOf(JSONObject(it)) }
+                text?.takeIf { it.length < MAX_TEXT }?.let {
+                    if (it.trimStart().startsWith("{")) presetsOf(JSONObject(it))
+                    else lightroomPreset(it, from.lastPathSegment.orEmpty().substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.'))?.let(::listOf)
+                }
             } catch (_: IOException) {
                 null
             } catch (_: JSONException) {

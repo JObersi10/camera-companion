@@ -72,7 +72,8 @@ setting 4.
 
 Read `CCAB`, write `CCAC`, and wait for setting 16 on `CC0E`. The camera refuses while its
 Wi-Fi is on or starting, and for a moment after it was used, although it then says that its Wi-Fi is off already.
-The app asks again every two seconds, up to six times. 🔄
+The app asks again every two seconds, up to six times. ✅ Right after a connection ended, the list of characteristics can arrive empty once, as if the camera
+offered nothing. A new connection brings all of it. Changing from 5 GHz to 2.4 GHz and back, and importing over 5 GHz, were tried on an α6700.
 
 ## Location ✅
 

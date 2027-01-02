@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import app.jobersi10.cameracompanion.core.Body
 import app.jobersi10.cameracompanion.gestures.BodyFinder
 import app.jobersi10.cameracompanion.gestures.CloseFaceFinder
+import app.jobersi10.cameracompanion.gestures.PersonCutter
 import app.jobersi10.cameracompanion.gestures.ThingFinder
+import app.jobersi10.cameracompanion.gestures.ThingMask
 import app.jobersi10.cameracompanion.tracking.CutKind
 import app.jobersi10.cameracompanion.tracking.SubjectMasker
 import java.util.PriorityQueue
@@ -37,6 +39,7 @@ class MaskFinder(context: Context) : PartFinder {
     private val things = ThingFinder(context)
     private val bodies = BodyFinder(context)
     private val faces = CloseFaceFinder(context)
+    private val persons = PersonCutter(context)
     private val subjects = SubjectMasker(context, CutKind.Subject)
     private val skies = SubjectMasker(context, CutKind.Sky)
     private val oneAtATime = Mutex()
@@ -65,6 +68,7 @@ class MaskFinder(context: Context) : PartFinder {
         fun MaskGrid.holds(body: Body) = at(body.head.centerX, body.head.centerY) > 0.5f
         val usual = subjects.cut(photo.pixels(CutKind.Subject.side, CutKind.Subject.side))?.takeIf(::isSure)?.let { refine(photo, it, CutKind.Subject.side, CutKind.Subject.side) }
         if (usual != null && all.all { usual.holds(it) }) return Found(usual)
+        cutOut(photo, small, all)?.let { return Found(it) }
         var sum: FloatArray? = null
         var width = 0
         var height = 0
@@ -81,6 +85,19 @@ class MaskFinder(context: Context) : PartFinder {
         return Found(sum?.let { refine(photo, it, width, height) }?.takeIf { it.coverage > LEAST })
     }
 
+    /** Everybody at once, each with their own outline. Null if one of them was not found this way. */
+    private fun cutOut(photo: Bitmap, small: Bitmap, all: List<Body>): MaskGrid? {
+        val masks = persons.masks(small)?.takeIf { it.isNotEmpty() } ?: return null
+        val theirs = all.map { body ->
+            val x = body.chest.centerX.coerceIn(0f, 1f)
+            val y = (body.chest.centerY + body.chest.height / 4).coerceIn(0f, 1f)
+            val mine = masks.maxBy { it.at(x, y) }.takeIf { it.at(x, y) > ON_SOMEBODY } ?: return null
+            onlyThem(mine, emptyList(), things.at(small, x, y))
+        }
+        val sum = FloatArray(theirs.first().size) { at -> theirs.maxOf { it[at] } }
+        return refine(photo, sum, masks.first().width, masks.first().height).takeIf { it.coverage > LEAST }
+    }
+
     private class Found(val grid: MaskGrid?)
 
     override suspend fun sky(photo: Bitmap): MaskGrid? = find(photo, CutKind.Sky, skies)
@@ -89,7 +106,29 @@ class MaskFinder(context: Context) : PartFinder {
         masker.cut(photo.pixels(kind.side, kind.side))?.takeIf { kind != CutKind.Subject || isSure(it) }?.let { refine(photo, it, kind.side, kind.side) }?.takeIf { it.coverage > LEAST }
     }
 
+    /**
+     * The one person under the finger, and nobody beside or behind them. In the whole photo, somebody small is only a few places large
+     * for the network, so it looks closer as long as all of them still fits.
+     */
+    private fun person(photo: Bitmap, x: Float, y: Float): MaskGrid? {
+        var best: FloatArray? = null
+        val grid = gridOf(photo)
+        for (share in CLOSER) {
+            val part = PhotoPart.around(x, y, share)
+            val picture = part.of(photo).forNetwork()
+            val (insideX, insideY) = part.inside(x, y)
+            val everybody = persons.masks(picture) ?: return null
+            val mine = everybody.maxByOrNull { it.at(insideX, insideY) }?.takeIf { it.at(insideX, insideY) > ON_SOMEBODY } ?: continue
+            if (best != null && part.cutsOff(mine)) break
+            val answer = onlyThem(mine, everybody - mine, things.at(picture, insideX, insideY))
+            best = part.spread(answer, mine.width, grid.first, grid.second)
+            if (answer.count { it > 0.5f } > answer.size * LARGE_ENOUGH) break
+        }
+        return best?.let { refine(photo, it, grid.first, grid.second) }?.takeIf { it.coverage > LEAST / 20 }
+    }
+
     override suspend fun thing(photo: Bitmap, x: Float, y: Float): MaskGrid? = work {
+        person(photo, x, y)?.let { return@work it }
         val found = things.at(photo.forNetwork(), x, y)?.let { refine(photo, connectedWith(withoutSurroundings(photo, certain(it.values), it.width, x, y), it.width, x, y), it.width, it.height) }
         found?.takeIf { it.coverage > LEAST / 20 && it.at(x, y) > 0.3f } ?: zoneAround(photo, x, y)
     }
@@ -107,6 +146,7 @@ class MaskFinder(context: Context) : PartFinder {
                 things.close()
                 bodies.close()
                 faces.close()
+                persons.close()
                 subjects.close()
                 skies.close()
             }
@@ -120,8 +160,66 @@ class MaskFinder(context: Context) : PartFinder {
         /** Smaller people, as parts of the height of the photo, only walk through it. */
         const val SMALLEST_HEAD = 0.035f
         const val MOST_PEOPLE = 3
+
+        /** Parts of the longer side of the photo. */
+        val CLOSER = listOf(1f, 0.6f, 0.35f)
+        const val ON_SOMEBODY = 0.5f
+
+        /** Somebody who fills this much of the picture is not found any better by looking closer. */
+        const val LARGE_ENOUGH = 0.18f
         const val MOST_OF_A_PHOTO = 0.85f
     }
+}
+
+/** A cut-out of a photo, in parts of it from 0 to 1. */
+internal class PhotoPart(private val left: Float, private val top: Float, private val width: Float, private val height: Float) {
+    fun inside(x: Float, y: Float) = ((x - left) / width).coerceIn(0f, 1f) to ((y - top) / height).coerceIn(0f, 1f)
+
+    fun of(photo: Bitmap): Bitmap {
+        if (width == 1f && height == 1f) return photo
+        val x = (left * photo.width).toInt()
+        val y = (top * photo.height).toInt()
+        return Bitmap.createBitmap(photo, x, y, (width * photo.width).toInt().coerceIn(1, photo.width - x), (height * photo.height).toInt().coerceIn(1, photo.height - y))
+    }
+
+    /** Whether somebody goes on beyond an edge of this part, where the photo itself does not end. */
+    fun cutsOff(mask: ThingMask): Boolean {
+        fun isOver(count: Int, place: (Int) -> Int) = (0 until count).count { mask.values[place(it)] > 0.5f } > count * 0.02f
+        return left > 0f && isOver(mask.height) { it * mask.width } || left + width < 0.999f && isOver(mask.height) { it * mask.width + mask.width - 1 } ||
+            top > 0f && isOver(mask.width) { it } || top + height < 0.999f && isOver(mask.width) { (mask.height - 1) * mask.width + it }
+    }
+
+    /** Puts an [answer] for this part where it belongs in the whole photo. */
+    fun spread(answer: FloatArray, answerWidth: Int, gridWidth: Int, gridHeight: Int): FloatArray {
+        val answerHeight = answer.size / answerWidth
+        return FloatArray(gridWidth * gridHeight) { at ->
+            val x = ((at % gridWidth + 0.5f) / gridWidth - left) / width
+            val y = ((at / gridWidth + 0.5f) / gridHeight - top) / height
+            if (x !in 0f..1f || y !in 0f..1f) 0f else answer[(y * answerHeight).toInt().coerceAtMost(answerHeight - 1) * answerWidth + (x * answerWidth).toInt().coerceAtMost(answerWidth - 1)]
+        }
+    }
+
+    companion object {
+        /** As much of both sides as [share], with this place as close to its middle as the edges allow. */
+        fun around(x: Float, y: Float, share: Float) = PhotoPart((x - share / 2).coerceIn(0f, 1 - share), (y - share / 2).coerceIn(0f, 1 - share), share, share)
+    }
+}
+
+private fun gridOf(photo: Bitmap): Pair<Int, Int> {
+    val scale = min(1f, MASK_SIZE / max(photo.width, photo.height))
+    return max(2, (photo.width * scale).roundToInt()) to max(2, (photo.height * scale).roundToInt())
+}
+
+/**
+ * One person, from two opinions: [mine] knows whose arm it is, but is rough at the edges. [thing] is exact there, but takes somebody
+ * else's trousers along if they look alike. Places that belong to one of the [others] rather than to them are left out.
+ */
+internal fun onlyThem(mine: ThingMask, others: List<ThingMask>, thing: ThingMask?) = FloatArray(mine.values.size) { at ->
+    val x = (at % mine.width + 0.5f) / mine.width
+    val y = (at / mine.width + 0.5f) / mine.height
+    val own = mine.values[at]
+    if (others.any { it.at(x, y) > own }) 0f
+    else ((own * 0.65f + (thing?.at(x, y) ?: own) * 0.35f - 0.4f) / 0.2f).coerceIn(0f, 1f)
 }
 
 internal fun Bitmap.pixels(width: Int, height: Int): IntArray {

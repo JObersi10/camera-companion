@@ -12,6 +12,16 @@ class UntilAcceptedTest {
     private var asked = 0
 
     @Test
+    fun `a camera that seems to offer nothing is asked again with a new connection, but not for ever`() = runTest {
+        var asked = 0
+        assertEquals(SetupResult.Done, whileListIsEmpty { if (++asked < 2) SetupResult.Unsupported else SetupResult.Done })
+        assertEquals(2, asked)
+        asked = 0
+        assertEquals(SetupResult.Unsupported, whileListIsEmpty { asked++; SetupResult.Unsupported })
+        assertEquals(3, asked)
+    }
+
+    @Test
     fun `a camera that refuses right after using its Wi-Fi is asked again`() = runTest {
         assertEquals(SetupResult.Done, untilAccepted { if (++asked < 3) SetupResult.Refused else SetupResult.Done })
         assertEquals(3, asked)

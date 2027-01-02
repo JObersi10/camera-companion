@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -210,6 +211,29 @@ fun ImportScreen(viewModel: ImportViewModel, onOpenProgress: () -> Unit = {}) {
     )
 }
 
+/** After an import for which the app changed the camera to 5 GHz. Lies over every page, because nobody waits on this one. */
+@Composable
+fun OldBandQuestion(viewModel: ImportViewModel) {
+    val isAsking by viewModel.asksForOldBand.collectAsStateWithLifecycle()
+    if (!isAsking) return
+    var isAlways by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = viewModel::stayOnFastBand,
+        title = { Text(stringResource(R.string.band_back)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.band_back_body))
+                Row(Modifier.fillMaxWidth().toggleable(isAlways, role = Role.Checkbox) { isAlways = it }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Checkbox(isAlways, onCheckedChange = null)
+                    Text(stringResource(R.string.band_back_always))
+                }
+            }
+        },
+        confirmButton = { Button({ viewModel.returnToOldBand(isAlways) }) { Text(stringResource(R.string.band_back_switch)) } },
+        dismissButton = { QuietButton(viewModel::stayOnFastBand) { Text(stringResource(R.string.band_back_stay)) } },
+    )
+}
+
 private val SeriesKind.title
     get() = when (this) {
         SeriesKind.Burst -> R.string.series_burst
@@ -240,6 +264,8 @@ private fun ImportHeader(viewModel: ImportViewModel) = Column {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(R.string.auto_import, R.string.auto_import_body, isAutomatic, viewModel::setAutoImport)
             SwitchRow(R.string.fast_wifi, R.string.fast_wifi_body, isFast, viewModel::setFastWifiPreferred)
+            val returns by viewModel.returnsToOldBand.collectAsStateWithLifecycle()
+            if (!isFast) SwitchRow(R.string.band_returns, R.string.band_returns_body, returns, viewModel::setReturnsToOldBand)
         }
     }
     Text(

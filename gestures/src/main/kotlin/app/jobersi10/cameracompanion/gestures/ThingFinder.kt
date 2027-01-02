@@ -12,7 +12,10 @@ import com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegment
 import java.nio.ByteOrder
 
 /** How much each place belongs to the thing, from 0 to 1, row by row. */
-class ThingMask(val width: Int, val height: Int, val values: FloatArray)
+class ThingMask(val width: Int, val height: Int, val values: FloatArray) {
+    /** [x] and [y] run from 0 to 1. */
+    fun at(x: Float, y: Float) = values[(y * height).toInt().coerceIn(0, height - 1) * width + (x * width).toInt().coerceIn(0, width - 1)]
+}
 
 /** Finds the whole thing that a point in a picture lies on. Runs on this phone. Use from one thread at a time. */
 class ThingFinder(private val context: Context) : AutoCloseable {
@@ -41,8 +44,6 @@ class ThingFinder(private val context: Context) : AutoCloseable {
         val numbers = ByteBufferExtractor.extract(mask).order(ByteOrder.nativeOrder()).asFloatBuffer()
         return ThingMask(mask.width, mask.height, FloatArray(mask.width * mask.height) { numbers.get(it) })
     }
-
-    private fun ThingMask.at(x: Float, y: Float) = values[(y * height).toInt().coerceIn(0, height - 1) * width + (x * width).toInt().coerceIn(0, width - 1)]
 
     private fun fail(error: Throwable): ThingMask? {
         Log.w("ThingFinder", "Things cannot be selected", error)

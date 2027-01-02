@@ -377,7 +377,8 @@ private fun handlesOf(shape: MaskShape, edits: PhotoEdits, zoom: ZoomState, phot
 @Composable
 fun rememberOverlay(photo: Bitmap, state: EditorState, tools: PartTools): Bitmap? {
     val local = state.local
-    val isShown = tools.showsMask && local != null
+    // Until something is changed, what is selected is all there is to see.
+    val isShown = local != null && (tools.showsMask || local.isUntouched)
     LaunchedEffect(tools.flashes) {
         if (tools.flashes == 0) return@LaunchedEffect
         tools.isFlashing = true
@@ -468,8 +469,9 @@ fun PartsPage(photo: Bitmap, state: EditorState, tools: PartTools, finder: PartF
     }
     Text(stringResource(hint), Modifier.fillMaxWidth().padding(bottom = 10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-        state.edits.locals.forEach { part ->
-            CutOut(small, part, stringResource(part.title), isUsed = true) {
+        state.edits.locals.forEachIndexed { index, part ->
+            val title = stringResource(part.title)
+            CutOut(small, part, if (state.edits.locals.size > 1) "${index + 1}  $title" else title, isUsed = true) {
                 state.selected = part.id
                 tools.use(PartTool.None)
                 tools.flash()
@@ -485,6 +487,7 @@ fun PartsPage(photo: Bitmap, state: EditorState, tools: PartTools, finder: PartF
         if (tools.isLooking) Box(Modifier.size(76.dp), Alignment.Center) { CircularProgressIndicator() }
         MoreShapes(photo, state, tools)
     }
+    if (state.edits.locals.size > 1) Quiet(stringResource(R.string.part_order))
 }
 
 /** The part as it is, on a dark background. */
@@ -543,6 +546,9 @@ private fun PartControls(local: LocalEdit, state: EditorState, tools: PartTools)
             IconButton({ isMenuOpen = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.part_options)) }
             DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                 DropdownMenuItem({ Text(stringResource(R.string.part_invert)) }, { isMenuOpen = false; state.changeLocal(R.string.part_invert) { it.copy(isInverted = !it.isInverted) }; tools.flash() })
+                val place = state.edits.locals.indexOfFirst { it.id == local.id }
+                if (place > 0) DropdownMenuItem({ Text(stringResource(R.string.part_earlier)) }, { isMenuOpen = false; state.moveLocal(-1) })
+                if (place < state.edits.locals.lastIndex) DropdownMenuItem({ Text(stringResource(R.string.part_later)) }, { isMenuOpen = false; state.moveLocal(1) })
                 DropdownMenuItem({ Text(stringResource(R.string.part_duplicate)) }, { isMenuOpen = false; state.addLocal(R.string.part_duplicate, local.copy(id = newId())) })
                 DropdownMenuItem({ Text(stringResource(R.string.part_delete)) }, {
                     isMenuOpen = false

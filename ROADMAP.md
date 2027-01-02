@@ -80,6 +80,8 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - 🔄 Following that adapts to the lens at once, and tells people from posters
 - ⬜ The phone's own ultra-wide camera as the tracker, with the phone mounted next to the camera. Sees more, and is hardly late, so it could keep up with quick movements
 - 🔄 A speed of its own for panning, tilting and rotating, smoothing, and the right stick of a controller for rotating
+- 🔄 Places visited in one flowing movement, recorded if wanted, and each direction centred by itself
+- 🔄 Following tilts down sooner when a face is seen
 - ⬜ Limits: how far the gimbal may turn to each side, so that no cable is pulled and nothing bumps into the camera. For the stick, following, the phone and places alike
 - ⬜ A place also remembers the picture: focus, aperture, ISO, white balance and zoom. One tap brings all of it back
 - ⬜ Going round through places again and again, with a rest at each
@@ -117,6 +119,7 @@ Two free projects show how much is possible: [LightCraft](https://github.com/sto
 
 **More pleasant, and quicker to a good photo**
 
+- ⬜ Panoramas put together on the phone, from the photos that the gimbal takes one beside the other
 - ⬜ *Auto* that learns, if it is turned on: it remembers what somebody changes after it, and which photos were edited how, and comes closer to that the next
   time. A small model of a few numbers, trained and kept on the phone, which can be looked at, paused and forgotten
 - ⬜ The same for a look: learned from photos that somebody likes, and offered as a preset

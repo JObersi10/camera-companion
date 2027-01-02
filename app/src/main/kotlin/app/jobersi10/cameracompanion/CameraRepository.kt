@@ -1,18 +1,14 @@
 package app.jobersi10.cameracompanion
 
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.delay
-import app.jobersi10.cameracompanion.core.WifiBand
-import app.jobersi10.cameracompanion.core.SetupResult
-import android.os.BatteryManager
-import android.os.PowerManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.os.SystemClock
-import android.os.Environment
-import android.util.Base64
 import android.net.Uri
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
@@ -32,8 +28,10 @@ import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.Gimbal
 import app.jobersi10.cameracompanion.core.GimbalAngles
 import app.jobersi10.cameracompanion.core.GimbalState
-import app.jobersi10.cameracompanion.core.MediaKind
 import app.jobersi10.cameracompanion.core.Hand
+import app.jobersi10.cameracompanion.core.MediaKind
+import app.jobersi10.cameracompanion.core.SetupResult
+import app.jobersi10.cameracompanion.core.WifiBand
 import app.jobersi10.cameracompanion.core.takes.CardClip
 import app.jobersi10.cameracompanion.core.takes.TakeLogger
 import app.jobersi10.cameracompanion.core.takes.matchClips
@@ -60,13 +58,17 @@ import java.io.IOException
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -117,6 +119,7 @@ class CameraRepository(
     }
     val setup: CameraSetup = testSetup ?: SonyCameraSetup(context)
     val luts = LutStore(context)
+    val updates = Updates(preferences, installedVersion(context))
     val edits = EditStore(context)
 
     /** Notes every recording of the connected camera. */
@@ -187,10 +190,36 @@ class CameraRepository(
         val device = (client.state.value as? ConnectionState.Connected)?.device ?: return SetupResult.Unreachable
         unfinished.set(device.id, files)
         val result = changeBand(device, WifiBand.Ghz5)
+        if (result == SetupResult.Done) isOnFastForImport.value = true
         withTimeoutOrNull(CONNECT_TIMEOUT_MILLIS) { client.state.first { (it as? ConnectionState.Connected)?.device?.id == device.id } } ?: return result
         withTimeoutOrNull(CARD_TIMEOUT_MILLIS) { client.status.first { it.isCardReady == true } } ?: return result
         continueImport()
         return result
+    }
+
+    /** The app itself changed the camera to 5 GHz, for an import. */
+    private val isOnFastForImport = MutableStateFlow(false)
+    private val mutableAsksForOldBand = MutableStateFlow(false)
+
+    /** The import is over, and the user may want the camera back on 2.4 GHz, which reaches further. */
+    val asksForOldBand = mutableAsksForOldBand.asStateFlow()
+
+    /** Waits for the end of each import. Only what was changed for it is offered to be changed back. */
+    private suspend fun offerOldBand() = importer.state.map { it.isComplete && it.total > 0 }.distinctUntilChanged().collect { isComplete ->
+        if (!isComplete || !isOnFastForImport.value) return@collect
+        // Changing it ends the connection, which must not happen to a recording.
+        if (preferences.returnsToOldBand.first() && !client.status.value.isRecording) scope.launch { returnToOldBand() } else mutableAsksForOldBand.value = true
+    }
+
+    fun stayOnFastBand() {
+        isOnFastForImport.value = false
+        mutableAsksForOldBand.value = false
+    }
+
+    suspend fun returnToOldBand(): SetupResult {
+        stayOnFastBand()
+        val device = (client.state.value as? ConnectionState.Connected)?.device ?: return SetupResult.Unreachable
+        return changeBand(device, WifiBand.Ghz24)
     }
 
     /** Finds open hands in a picture. Made only when it is wanted, because it takes some memory. */
@@ -271,6 +300,9 @@ class CameraRepository(
             if (!importer.state.value.isRunning) photos.removeHalves().let { if (it > 0) Log.i("CameraRepository", "Removed $it halves of files") }
         }
         scope.launch { keepAwakeWhile(importer.state) }
+        scope.launch { offerOldBand() }
+        // A camera's Wi-Fi has no internet, so it waits until there is some.
+        scope.launch { combine(isVisible, internet(context)) { visible, online -> visible && online }.distinctUntilChanged().collect { if (it) updates.lookIfDue() } }
         scope.launch { autoImporter.run() }
         scope.launch { chosenPhotos.run() }
         scope.launch { takes.run(client.state, client.status) }

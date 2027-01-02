@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 
 /** Places for the gimbal on a map, with the way between them. A tapped place can be adjusted below. */
 @Composable
-fun GimbalPath(viewModel: CameraViewModel, isEnabled: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun GimbalPath(viewModel: CameraViewModel) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val points by viewModel.waypoints.collectAsStateWithLifecycle()
     val isOnRoute by viewModel.isOnRoute.collectAsStateWithLifecycle()
     val report by viewModel.gimbalReport.collectAsStateWithLifecycle()
@@ -67,7 +67,7 @@ fun GimbalPath(viewModel: CameraViewModel, isEnabled: Boolean) = Column(vertical
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.gimbal_path_place, index + 1), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                QuietButton({ viewModel.goTo(point) }, enabled = isEnabled && !isOnRoute) { Text(stringResource(R.string.focus_go)) }
+                QuietButton({ viewModel.goTo(point) }, enabled = !isOnRoute) { Text(stringResource(R.string.focus_go)) }
                 IconButton({ viewModel.removeWaypoint(index) }, enabled = !isOnRoute) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.gimbal_path_delete, index + 1), Modifier.size(20.dp)) }
             }
             // Nothing turns towards the first place as part of the way.
@@ -79,8 +79,8 @@ fun GimbalPath(viewModel: CameraViewModel, isEnabled: Boolean) = Column(vertical
     if (points.size > 1) {
         if (isOnRoute) Button(viewModel::stopRoute, Modifier.fillMaxWidth()) { Text(stringResource(R.string.gimbal_stop)) }
         else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ viewModel.startRoute() }, Modifier.weight(1.4f), enabled = isEnabled) { Text(stringResource(R.string.gimbal_path_start, durationOf(points))) }
-            QuietButton({ viewModel.startRoute(isPreview = true) }, Modifier.weight(1f), enabled = isEnabled) { Text(stringResource(R.string.preview_places)) }
+            Button({ viewModel.startRoute() }, Modifier.weight(1.4f)) { Text(stringResource(R.string.gimbal_path_start, durationOf(points))) }
+            QuietButton({ viewModel.startRoute(isPreview = true) }, Modifier.weight(1f)) { Text(stringResource(R.string.preview_places)) }
         }
     }
 }

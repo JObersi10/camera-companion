@@ -55,6 +55,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.preferences.setTheme(theme) }
     }
 
+    val update = repository.updates.state
+    val looksForUpdates = repository.preferences.looksForUpdates.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun lookForUpdate() {
+        viewModelScope.launch { repository.updates.look() }
+    }
+
+    fun setLooksForUpdates(isOn: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setLooksForUpdates(isOn)
+            if (isOn) repository.updates.look()
+        }
+    }
+
     val backgroundMode = repository.preferences.backgroundMode.stateIn(viewModelScope, SharingStarted.Eagerly, BackgroundMode.Dynamic)
     fun setBackgroundMode(mode: BackgroundMode) {
         viewModelScope.launch {

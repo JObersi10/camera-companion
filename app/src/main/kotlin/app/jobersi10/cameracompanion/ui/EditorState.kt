@@ -134,6 +134,14 @@ class EditorState(record: PhotoRecord?) {
         selected = local.id
     }
 
+    /** The parts are worked in one after the other, so each sees what those before it did. */
+    fun moveLocal(by: Int) {
+        val from = edits.locals.indexOfFirst { it.id == selected }
+        val to = from + by
+        if (from < 0 || to !in edits.locals.indices) return
+        change(R.string.part_moved_order, edits.copy(locals = edits.locals.toMutableList().apply { add(to, removeAt(from)) }))
+    }
+
     val record get() = PhotoRecord(versions.toList(), version)
 
     private companion object {

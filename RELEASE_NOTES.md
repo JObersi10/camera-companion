@@ -57,7 +57,7 @@ shades. With a USB cable, they come straight from the camera. [Which ones, and w
 
 **Made for landscape.** The dial stands upright under your thumb, and the shutter button is never covered.
 
-**A path for the gimbal.** Line up places, give each a time and a pause, see a quick preview, and let it go.
+**A path for the gimbal.** Line up places, give each a time and a pause, see a quick preview, and let it go in one flowing movement, recording if you like.
 
 **Photo details worth reading:** the real lens, the shutter count of newer Sony cameras, and a button that shows the place on a map.
 

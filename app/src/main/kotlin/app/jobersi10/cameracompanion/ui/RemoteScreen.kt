@@ -1,19 +1,19 @@
 package app.jobersi10.cameracompanion.ui
 
-import android.content.Intent
-import android.os.SystemClock
-import androidx.activity.result.contract.ActivityResultContracts
-import android.content.pm.PackageManager
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -43,7 +43,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -57,18 +56,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,6 +83,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -121,12 +119,11 @@ import app.jobersi10.cameracompanion.core.CameraSetting
 import app.jobersi10.cameracompanion.core.CameraStatus
 import app.jobersi10.cameracompanion.core.ConnectionState
 import app.jobersi10.cameracompanion.core.GimbalState
-import app.jobersi10.cameracompanion.core.Warning
 import app.jobersi10.cameracompanion.core.Heat
 import app.jobersi10.cameracompanion.core.OptionSymbol
-import app.jobersi10.cameracompanion.core.SettingGroup
 import app.jobersi10.cameracompanion.core.SettingKind
 import app.jobersi10.cameracompanion.core.SettingOption
+import app.jobersi10.cameracompanion.core.Warning
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.delay
@@ -145,7 +142,8 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
         viewModel.messages.collect { message ->
             snackbar.currentSnackbarData?.dismiss()
             // Shown separately, so that a newer message can replace this one straight away.
-            scope.launch { snackbar.showSnackbar(resources.getString(message)) }
+            val text = resources.getString(message)
+            scope.launch { if (viewModel.isProblem(message)) snackbar.showSnackbar(ProblemMessage(text)) else snackbar.showSnackbar(text) }
         }
     }
     val status by viewModel.status.collectAsStateWithLifecycle()
@@ -180,7 +178,7 @@ fun RemoteScreen(viewModel: CameraViewModel, state: ConnectionState, onOpenList:
             )
         },
         // In landscape the controls are on the right, and a message must not lie over the shutter button.
-        snackbarHost = { Box(Modifier.fillMaxWidth().padding(end = if (hasTopBar) 0.dp else CONTROLS_WIDTH), Alignment.Center) { SnackbarHost(snackbar) } },
+        snackbarHost = { Box(Modifier.fillMaxWidth().padding(end = if (hasTopBar) 0.dp else CONTROLS_WIDTH), Alignment.Center) { MessageHost(snackbar) } },
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             when (state) {

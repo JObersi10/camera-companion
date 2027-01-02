@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,10 +65,13 @@ import app.jobersi10.cameracompanion.ImportChoice
 import app.jobersi10.cameracompanion.ImportSize
 import app.jobersi10.cameracompanion.LeaveMode
 import app.jobersi10.cameracompanion.R
+import app.jobersi10.cameracompanion.SOURCE_URL
 import app.jobersi10.cameracompanion.ShutterMode
 import app.jobersi10.cameracompanion.Theme
+import app.jobersi10.cameracompanion.UpdateState
 import app.jobersi10.cameracompanion.VolumeKeys
 import app.jobersi10.cameracompanion.core.ConnectionState
+import app.jobersi10.cameracompanion.installedVersion
 import app.jobersi10.cameracompanion.saveOriginalTo
 import app.jobersi10.cameracompanion.shareableUri
 import app.jobersi10.cameracompanion.writeLogFile
@@ -81,7 +85,6 @@ private enum class SettingsPage(val icon: Int, val title: Int, val body: Int) {
     Controls(R.drawable.ic_shortcut, R.string.settings_page_controls, R.string.settings_page_controls_body),
     Background(R.drawable.ic_bell, R.string.settings_background, R.string.settings_page_background_body),
     Looks(R.drawable.ic_tune, R.string.settings_page_looks, R.string.settings_page_looks_body),
-    Help(R.drawable.ic_bulb, R.string.settings_help, R.string.settings_page_help_body),
     About(R.drawable.ic_heart, R.string.settings_about, R.string.settings_page_about_body),
 }
 
@@ -90,17 +93,12 @@ private enum class SettingsPage(val icon: Int, val title: Int, val body: Int) {
 fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: SetupViewModel, onOpenSetup: () -> Unit) {
     val connection by camera.connection.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    var isSupportOpen by rememberSaveable { mutableStateOf(false) }
     var areKeysOpen by rememberSaveable { mutableStateOf(false) }
     var isAutomationOpen by rememberSaveable { mutableStateOf(false) }
     var areGuidesOpen by rememberSaveable { mutableStateOf(false) }
     if (isAutomationOpen) return AutomationScreen(camera.preferences) { isAutomationOpen = false }
     if (areGuidesOpen) return GuidesScreen { areGuidesOpen = false }
     if (areKeysOpen) return KeysScreen(camera) { areKeysOpen = false }
-    if (isSupportOpen) {
-        val status by camera.status.collectAsStateWithLifecycle()
-        return SupportScreen(connection, status) { isSupportOpen = false }
-    }
     val opened = page
     BackHandler(opened != null) { page = null }
     Scaffold(topBar = {
@@ -125,12 +123,7 @@ fun SettingsScreen(viewModel: LibraryViewModel, camera: CameraViewModel, setup: 
                     }
                     SettingsPage.Background -> Card { BackgroundSettings(viewModel) }
                     SettingsPage.Looks -> LooksSettings(viewModel, camera)
-                    SettingsPage.Help -> Card {
-                        LinkRow(R.string.guides, R.string.guides_body) { areGuidesOpen = true }
-                        LinkRow(R.string.support_title, R.string.support_summary) { isSupportOpen = true }
-                        LogRow(connection)
-                    }
-                    SettingsPage.About -> AboutSettings()
+                    SettingsPage.About -> AboutSettings(viewModel, connection) { areGuidesOpen = true }
                 }
             }
         }
@@ -282,23 +275,42 @@ private fun LooksSettings(viewModel: LibraryViewModel, camera: CameraViewModel) 
 }
 
 @Composable
-private fun AboutSettings() {
+private fun AboutSettings(viewModel: LibraryViewModel, connection: ConnectionState, onGuides: () -> Unit) {
     val context = LocalContext.current
     val links = LocalUriHandler.current
-    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+    val version = remember { installedVersion(context) }
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    val isAutomatic by viewModel.looksForUpdates.collectAsStateWithLifecycle()
     Card {
-        listOf(
-            stringResource(R.string.version, version),
-            stringResource(R.string.about_body),
-            stringResource(R.string.about_libraries),
-        ).forEach {
-            Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+        val found = update as? UpdateState.Available
+        if (found == null) LinkRow(R.string.update_look, update.text) { viewModel.lookForUpdate() }
+        else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.update_available, found.version), style = MaterialTheme.typography.bodyLarge)
+            Button({ links.openUri(found.page) }) { Text(stringResource(R.string.update_open)) }
         }
-        QuietButton({ links.openUri(SOURCE_URL) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text(stringResource(R.string.about_source))
+        SwitchRow(R.string.update_automatic, R.string.update_automatic_body, isAutomatic, viewModel::setLooksForUpdates)
+    }
+    Card {
+        LinkRow(R.string.report_problem, R.string.report_problem_body) { links.openUri("$SOURCE_URL/issues/new/choose") }
+        LogRow(connection)
+        LinkRow(R.string.guides, R.string.guides_body, onGuides)
+    }
+    Card {
+        listOf(R.string.about_body, R.string.about_libraries).forEach {
+            Text(stringResource(it), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
         }
+        QuietButton({ links.openUri(SOURCE_URL) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Text(stringResource(R.string.about_source)) }
     }
 }
+
+private val UpdateState.text
+    get() = when (this) {
+        UpdateState.Unknown, is UpdateState.Available -> R.string.update_look_body
+        UpdateState.Looking -> R.string.update_looking
+        UpdateState.Newest -> R.string.update_newest
+        UpdateState.Unreachable -> R.string.update_unreachable
+    }
 
 /** What happens while the app is closed. */
 @Composable
@@ -412,4 +424,3 @@ private fun SectionHeading(text: Int) = Text(
     color = MaterialTheme.colorScheme.primary,
 )
 
-private const val SOURCE_URL = "https://github.com/JObersi10/camera-companion"
