@@ -107,6 +107,22 @@ class FactReaderTest {
     }
 
     @Test
+    fun `a lens that the camera does not know has no length of zero`() {
+        val unknown = Metadata().apply {
+            addDirectory(ExifSubIFDDirectory().apply {
+                setRational(ExifSubIFDDirectory.TAG_FOCAL_LENGTH, com.drew.lang.Rational(0, 10))
+                setInt(ExifSubIFDDirectory.TAG_35MM_FILM_EQUIV_FOCAL_LENGTH, 0)
+                setRational(ExifSubIFDDirectory.TAG_FNUMBER, com.drew.lang.Rational(0, 0))
+                setRational(ExifSubIFDDirectory.TAG_EXPOSURE_TIME, com.drew.lang.Rational(1, 250))
+            })
+        }
+        val facts = groups(unknown, null).flatMap { it.facts }.associate { it.name to it.value }
+        assertEquals("N/A", facts["Focal length"])
+        assertEquals("N/A", facts["Like on full frame"])
+        assertEquals("N/A", facts["Aperture"])
+    }
+
+    @Test
     fun `a place can be shown on a map`() {
         val gps = GpsDirectory().apply {
             setString(GpsDirectory.TAG_LATITUDE_REF, "N")

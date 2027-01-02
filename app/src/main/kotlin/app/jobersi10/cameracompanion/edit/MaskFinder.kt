@@ -9,10 +9,13 @@ import app.jobersi10.cameracompanion.gestures.ThingFinder
 import app.jobersi10.cameracompanion.tracking.CutKind
 import app.jobersi10.cameracompanion.tracking.SubjectMasker
 import java.util.PriorityQueue
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,7 +90,7 @@ class MaskFinder(context: Context) : PartFinder {
     }
 
     override suspend fun thing(photo: Bitmap, x: Float, y: Float): MaskGrid? = work {
-        val found = things.at(photo.forNetwork(), x, y)?.let { refine(photo, connectedWith(it.values, it.width, x, y), it.width, it.height) }
+        val found = things.at(photo.forNetwork(), x, y)?.let { refine(photo, connectedWith(withoutSurroundings(photo, certain(it.values), it.width, x, y), it.width, x, y), it.width, it.height) }
         found?.takeIf { it.coverage > LEAST / 20 && it.at(x, y) > 0.3f } ?: zoneAround(photo, x, y)
     }
 
@@ -128,7 +131,8 @@ internal fun Bitmap.pixels(width: Int, height: Int): IntArray {
 
 /**
  * A zone around this place, for walls, trees, sky and everything else that is no single thing. It spreads evenly, and every edge
- * on its way makes it end earlier, so that it does not run over the outline of what was tapped.
+ * on its way makes it end earlier, as does everything that has another colour than where it began. So a building ends at the grass, also
+ * where one fades into the other.
  */
 internal fun zoneAround(photo: Bitmap, x: Float, y: Float): MaskGrid {
     val scale = min(1f, ZONE_GRID / max(photo.width, photo.height))
@@ -137,6 +141,7 @@ internal fun zoneAround(photo: Bitmap, x: Float, y: Float): MaskGrid {
     val colors = photo.pixels(width, height)
     val planes = List(3) { plane -> FloatArray(colors.size) { (colors[it] shr (16 - 8 * plane) and 0xff) / 255f }.averaged(width, height, 2) }
     val step = 1f / max(width, height)
+    val strange = strangeness(planes, width, height, x, y)
     val ways = FloatArray(colors.size) { Float.MAX_VALUE }
     val start = (y * height).toInt().coerceIn(0, height - 1) * width + (x * width).toInt().coerceIn(0, width - 1)
     ways[start] = 0f
@@ -152,7 +157,7 @@ internal fun zoneAround(photo: Bitmap, x: Float, y: Float): MaskGrid {
             val next = row * width + column
             val length = if (right != 0 && down != 0) 1.414f else 1f
             val change = planes.maxOf { abs(it[next] - it[at]) }
-            val longer = way + length * step + EDGES_COUNT * max(0f, change - CALM * length)
+            val longer = way + length * step + EDGES_COUNT * max(0f, change - CALM * length) + STRANGERS_COUNT * strange[next] * length
             if (longer < ways[next] && longer < ZONE) {
                 ways[next] = longer
                 waiting.add(longer to next)
@@ -162,12 +167,105 @@ internal fun zoneAround(photo: Bitmap, x: Float, y: Float): MaskGrid {
     return refine(photo, FloatArray(ways.size) { ((ZONE - ways[it]) / (ZONE * 0.2f)).coerceIn(0f, 1f) }, width, height)
 }
 
+/** How much the colour of each place differs from everything right beside this one. Brightness counts less, because shadows fall on everything. */
+private fun strangeness(planes: List<FloatArray>, width: Int, height: Int, x: Float, y: Float): FloatArray {
+    val (red, green, blue) = planes
+    val light = FloatArray(red.size) { (red[it] + green[it] + blue[it]) / 3 * LIGHT_COUNTS }
+    val warm = FloatArray(red.size) { red[it] - green[it] }
+    val cold = FloatArray(red.size) { blue[it] - green[it] }
+    val column = (x * width).toInt().coerceIn(0, width - 1)
+    val row = (y * height).toInt().coerceIn(0, height - 1)
+    val near = (max(0, row - NEAR)..min(height - 1, row + NEAR)).flatMap { r -> (max(0, column - NEAR)..min(width - 1, column + NEAR)).map { r * width + it } }
+    return FloatArray(red.size) { at ->
+        val least = near.minOf { abs(light[at] - light[it]) + abs(warm[at] - warm[it]) + abs(cold[at] - cold[it]) }
+        max(0f, least - ALIKE)
+    }
+}
+
+private const val NEAR = 3
+private const val LIGHT_COUNTS = 0.35f
+private const val ALIKE = 0.05f
+
+/** More than this leaves holes in grass and leaves. Compared on sixteen places in public photos. */
+private const val STRANGERS_COUNT = 0.25f
+
 private const val ZONE_GRID = 256f
 
 /** How far a zone reaches where there are no edges, as a part of the longer side of the photo. */
 private const val ZONE = 0.17f
 private const val EDGES_COUNT = 0.55f
 private const val CALM = 0.012f
+
+/** Leaves out what the network is not fairly sure about. That is mostly what stands right beside the thing, such as the hedge in front of a house. */
+internal fun certain(answer: FloatArray) = FloatArray(answer.size) { ((answer[it] - DOUBTFUL) / (CERTAIN - DOUBTFUL)).coerceIn(0f, 1f) }
+
+private const val DOUBTFUL = 0.4f
+private const val CERTAIN = 0.8f
+
+/**
+ * Leaves out parts that look like what lies around the thing, and unlike the rest of it, such as grass below a hedge. A network can be
+ * certain of those and wrong. What is near the tap says most about how the thing looks.
+ */
+internal fun withoutSurroundings(photo: Bitmap, answer: FloatArray, answerWidth: Int, x: Float, y: Float): FloatArray {
+    val answerHeight = answer.size / answerWidth
+    val scale = min(1f, COLOUR_GRID / max(photo.width, photo.height))
+    val width = max(2, (photo.width * scale).roundToInt())
+    val height = max(2, (photo.height * scale).roundToInt())
+    val colors = photo.pixels(width, height)
+    val (red, green, blue) = List(3) { plane -> FloatArray(colors.size) { (colors[it] shr (16 - 8 * plane) and 0xff) / 255f }.averaged(width, height, 1) }
+    val mask = FloatArray(colors.size) { at ->
+        val column = ((at % width + 0.5f) / width * answerWidth).toInt().coerceIn(0, answerWidth - 1)
+        val row = ((at / width + 0.5f) / height * answerHeight).toInt().coerceIn(0, answerHeight - 1)
+        if (answer[row * answerWidth + column] > 0.5f) 1f else 0f
+    }
+    val area = mask.sum()
+    val wide = mask.averaged(width, height, (max(width, height) * AROUND).roundToInt())
+    val close = mask.averaged(width, height, 2)
+    val around = FloatArray(mask.size) { if (wide[it] > 0.001f && close[it] < 0.001f) 1f else 0f }
+    if (area < 1 || around.sum() < mask.size * 0.005f) return answer
+    val reach = 0.6f * sqrt(area / PI.toFloat())
+    val inside = FloatArray(mask.size) { at ->
+        val right = (at % width - x * width) / reach
+        val down = (at / width - y * height) / reach
+        mask[at] * max(0.1f, exp(-(right * right + down * down)))
+    }
+    val shades = IntArray(mask.size) { at ->
+        fun step(difference: Float) = ((difference + 1) * COLOUR_STEPS / 2).toInt().coerceIn(0, COLOUR_STEPS - 1)
+        val light = ((red[at] + green[at] + blue[at]) / 6 * LIGHT_STEPS).toInt().coerceIn(0, LIGHT_STEPS - 1)
+        (light * COLOUR_STEPS + step(red[at] - green[at])) * COLOUR_STEPS + step(blue[at] - green[at])
+    }
+    val within = shares(shades, inside)
+    val beside = shares(shades, around)
+    // A colour that is neither here nor there says nothing.
+    val belongs = FloatArray(mask.size) { (within[shades[it]] + 1e-5f) / (within[shades[it]] + beside[shades[it]] + 2e-5f) }.averaged(width, height, 3)
+    return FloatArray(answer.size) { at ->
+        val column = ((at % answerWidth + 0.5f) / answerWidth * width).toInt().coerceIn(0, width - 1)
+        val row = ((at / answerWidth + 0.5f) / answerHeight * height).toInt().coerceIn(0, height - 1)
+        answer[at] * ((belongs[row * width + column] - 0.3f) / 0.1f).coerceIn(0f, 1f)
+    }
+}
+
+/** How much of all the [weights] falls on each shade and, a little, on those next to it. */
+private fun shares(shades: IntArray, weights: FloatArray): FloatArray {
+    var counts = FloatArray(LIGHT_STEPS * COLOUR_STEPS * COLOUR_STEPS)
+    for (at in shades.indices) counts[shades[at]] += weights[at]
+    for ((step, size) in listOf(1 to COLOUR_STEPS, COLOUR_STEPS to COLOUR_STEPS, COLOUR_STEPS * COLOUR_STEPS to LIGHT_STEPS)) {
+        val before = counts
+        counts = FloatArray(before.size) { at ->
+            val place = at / step % size
+            (2 * before[at] + (if (place > 0) before[at - step] else before[at]) + (if (place < size - 1) before[at + step] else before[at])) / 4
+        }
+    }
+    val sum = weights.sum()
+    return FloatArray(counts.size) { counts[it] / sum }
+}
+
+private const val COLOUR_GRID = 384f
+private const val COLOUR_STEPS = 64
+private const val LIGHT_STEPS = 6
+
+/** How far the surroundings reach, as a part of the longer side of the photo. */
+private const val AROUND = 0.07f
 
 /** Only what is connected with this place. A network also picks up things elsewhere that look alike. */
 internal fun connectedWith(answer: FloatArray, width: Int, x: Float, y: Float): FloatArray {

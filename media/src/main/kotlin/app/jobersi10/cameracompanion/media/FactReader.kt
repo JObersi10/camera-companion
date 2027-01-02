@@ -31,6 +31,13 @@ internal class FactReader(private val metadata: Metadata, private val secrets: S
     private fun <T : Directory> find(type: Class<T>, tag: Int): T? = metadata.getDirectoriesOfType(type).firstOrNull { it.containsTag(tag) }
     private fun main(tag: Int): String? = find(ExifIFD0Directory::class.java, tag)?.getDescription(tag)
     private fun exif(tag: Int): String? = find(ExifSubIFDDirectory::class.java, tag)?.getDescription(tag)
+
+    /** A lens that the camera cannot talk to is written down with zeros. */
+    private fun known(tag: Int): String? {
+        val directory = find(ExifSubIFDDirectory::class.java, tag) ?: return null
+        val numbers = directory.getRationalArray(tag)?.map { it.toDouble() } ?: listOfNotNull(directory.getDoubleObject(tag))
+        return if (numbers.isNotEmpty() && numbers.none { it.isFinite() && it > 0 }) "N/A" else directory.getDescription(tag)
+    }
     private fun sony(tag: Int): String? = find(SonyType1MakernoteDirectory::class.java, tag)?.getDescription(tag)
 
     fun camera() = group("Camera") {
@@ -54,16 +61,16 @@ internal class FactReader(private val metadata: Metadata, private val secrets: S
         add("Lens", full ?: written)
         if (full != null) add("Written as", written)
         add("Lens ID", secrets?.lensId?.toString() ?: sony(SonyType1MakernoteDirectory.TAG_LENS_ID)?.let { if (it == "65535") "65535 (any E-mount lens)" else it })
-        add("Range", exif(ExifSubIFDDirectory.TAG_LENS_SPECIFICATION))
-        add("Focal length", exif(ExifSubIFDDirectory.TAG_FOCAL_LENGTH))
-        add("Like on full frame", exif(ExifSubIFDDirectory.TAG_35MM_FILM_EQUIV_FOCAL_LENGTH))
+        add("Range", known(ExifSubIFDDirectory.TAG_LENS_SPECIFICATION))
+        add("Focal length", known(ExifSubIFDDirectory.TAG_FOCAL_LENGTH))
+        add("Like on full frame", known(ExifSubIFDDirectory.TAG_35MM_FILM_EQUIV_FOCAL_LENGTH))
         add("Widest aperture", exif(ExifSubIFDDirectory.TAG_MAX_APERTURE))
         add("Lens serial number", exif(ExifSubIFDDirectory.TAG_LENS_SERIAL_NUMBER))
     }
 
     fun exposure() = group("Exposure") {
         add("Shutter speed", exif(ExifSubIFDDirectory.TAG_EXPOSURE_TIME))
-        add("Aperture", exif(ExifSubIFDDirectory.TAG_FNUMBER))
+        add("Aperture", known(ExifSubIFDDirectory.TAG_FNUMBER))
         add("ISO", exif(ExifSubIFDDirectory.TAG_ISO_EQUIVALENT))
         add("Exposure compensation", exif(ExifSubIFDDirectory.TAG_EXPOSURE_BIAS))
         add("Mode", exif(ExifSubIFDDirectory.TAG_EXPOSURE_PROGRAM))

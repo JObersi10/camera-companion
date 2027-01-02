@@ -11,8 +11,10 @@ import app.jobersi10.cameracompanion.edit.Focus
 import app.jobersi10.cameracompanion.edit.MaskGrid
 import app.jobersi10.cameracompanion.edit.MaskShape
 import app.jobersi10.cameracompanion.edit.PartFinder
+import app.jobersi10.cameracompanion.edit.certain
 import app.jobersi10.cameracompanion.edit.connectedWith
 import app.jobersi10.cameracompanion.edit.isSure
+import app.jobersi10.cameracompanion.edit.withoutSurroundings
 import app.jobersi10.cameracompanion.edit.zoneAround
 import app.jobersi10.cameracompanion.ui.EditorState
 import app.jobersi10.cameracompanion.ui.PartTool
@@ -83,10 +85,49 @@ class SubjectTest {
     }
 
     @Test
+    fun `a tap on a building leaves out the grass, also without a hard edge between them`() {
+        // Within a tenth of the photo, grey turns into green so slowly that no step of it is an edge.
+        fun mixed(from: Int, to: Int, share: Float) = (from + (to - from) * share).toInt()
+        val place = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).apply {
+            for (y in 0 until height) for (x in 0 until width) {
+                val grass = ((y - 100) / 30f).coerceIn(0f, 1f)
+                setPixel(x, y, android.graphics.Color.rgb(mixed(150, 90, grass), mixed(145, 130, grass), mixed(135, 50, grass)))
+            }
+        }
+        val found = zoneAround(place, 0.5f, 0.45f)
+        assertTrue(found.at(0.5f, 0.45f) > 0.9f && found.at(0.5f, 0.35f) > 0.9f && found.at(0.58f, 0.45f) > 0.9f)
+        assertTrue("no grass: ${found.at(0.5f, 0.65f)}", found.at(0.5f, 0.65f) < 0.1f)
+    }
+
+    @Test
     fun `things elsewhere that look alike are left out`() {
         val answer = FloatArray(80) { if (it % 8 in listOf(0, 1, 6, 7)) 0.9f else 0.05f }
         val kept = connectedWith(answer, 8, 0.1f, 0.5f)
         assertTrue(kept.withIndex().all { (at, value) -> (value > 0) == (at % 8 < 2) })
+    }
+
+    @Test
+    fun `a tap leaves out what is only half certain beside the thing`() {
+        // A house, a hedge that might belong to it, and more that is surely part of nothing.
+        val kept = connectedWith(certain(floatArrayOf(0.95f, 0.9f, 0.7f, 0.45f, 0.35f, 0.1f)), 6, 0f, 0f)
+        assertTrue(kept[0] == 1f && kept[1] == 1f && kept[2] > 0.5f)
+        assertTrue(kept.drop(3).all { it == 0f })
+    }
+
+    @Test
+    fun `grass that came along with a hedge is left out, but the patches of a cow stay`() {
+        val (grass, hedge, white, black) = listOf(0xff6a8a3c, 0xff28301f, 0xfff0ece4, 0xff1c1a1c).map(Long::toInt)
+        fun photo(color: (Int, Int) -> Int) = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { for (y in 0 until 200) for (x in 0 until 200) setPixel(x, y, color(x, y)) }
+        // The network was certain about a strip of grass above the hedge as well.
+        val garden = photo { _, y -> if (y in 100..139) hedge else grass }
+        val kept = withoutSurroundings(garden, FloatArray(40_000) { if (it / 200 in 80..139) 1f else 0f }, 200, 0.5f, 0.6f)
+        assertEquals(1f, kept[120 * 200 + 100])
+        assertEquals(1f, kept[120 * 200 + 10])
+        assertEquals(0f, kept[88 * 200 + 100])
+        val cow = photo { x, y -> if (x in 50..149 && y in 70..139) (if (x / 25 % 2 == 0) white else black) else grass }
+        val answer = FloatArray(40_000) { if (it % 200 in 50..149 && it / 200 in 70..139) 1f else 0f }
+        val whole = withoutSurroundings(cow, answer, 200, 0.3f, 0.5f)
+        assertTrue((75..135).all { y -> (55..144).all { x -> whole[y * 200 + x] == 1f } })
     }
 
     @Test

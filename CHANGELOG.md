@@ -28,7 +28,7 @@ imported.
 - RAW files of other makers: Canon (CR3, CR2), Nikon, Fujifilm, Panasonic, Olympus, Pentax and others, and DNG. They open, can be edited with all their shades, and are copied from a camera at a USB cable
 - A setting for what the phone’s gallery shows of imports: nothing, JPEG only, or the original files. With JPEG, every RAW and HIF gets a JPEG copy while the next file arrives
 - *Move freely*: whoever is followed may be anywhere in the picture, and the gimbal only turns when they are about to leave it
-- In the editor, several things can be selected together by tapping them, and *− Remove* takes one away. On walls, trees or sky, a tap selects a zone around it that stops at edges
+- In the editor, several things can be selected together by tapping them, and *− Remove* takes one away. On walls, trees or sky, a tap selects a zone around it that stops at edges and at other colours
 - Importing over 2.4 GHz asks first whether to switch the camera to 5 GHz. Afterwards the app connects again and the import starts by itself
 - The live picture can be shown whole beside the controls (*Fit*) instead of as large as possible (*Fill*)
 - In manual focus, the dial is the focus ring. Focus points can be marked by tapping something or with the ring, and pulled between one by one or all in order, with the ring in a time you choose
