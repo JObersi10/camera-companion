@@ -12,7 +12,7 @@ What was tried with which camera is in [docs/camera-compatibility.md](docs/camer
 - ✅ Logo
 - ⬜ The name checked against existing apps and trademarks
 - ⬜ [Battery use](docs/battery.md) of 1.0.0, measured over a day
-- ⬜ A private signing key, kept by the owner. The workflow for it is ready: [how to release](docs/releasing.md)
+- ✅ A private signing key, kept by the owner: [how to release](docs/releasing.md)
 
 ## Connecting
 
