@@ -1,0 +1,30 @@
+name: Wish for a feature
+description: Something the app should be able to do, or do better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The [roadmap](https://github.com/JObersi10/camera-companion/blob/main/ROADMAP.md) lists what is planned already. Say so if yours is there, because that shows what matters to people.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: The situation helps more than the button, such as "I film myself alone and want to check the focus from afar".
+    validations: { required: true }
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: Another app, a workaround, or not at all. Please describe other apps in your own words, without copied pictures.
+  - type: input
+    id: device
+    attributes:
+      label: Camera, gimbal and phone, if it matters
+      placeholder: Sony α6700, DJI RS 4 Mini, Galaxy S25
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to help?
+      options:
+        - label: Try test builds
+        - label: Write code, also with an AI

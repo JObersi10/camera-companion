@@ -133,6 +133,10 @@ writes the code.** It works best with a tool that can read and run a project, su
 2. Paste the prompt below, and fill in the first three lines.
 3. Try what it builds on your camera, and tell it honestly what happened. That is the part no AI can do.
 
+**Then send it back to everybody.** If you fixed or built something, please [open a pull request](https://github.com/JObersi10/camera-companion/compare), so that
+all the others get it too. Small ones are as welcome as large ones, and unfinished ones too: one corrected setting, one clearer text, or one camera that
+finally connects makes this app better for everybody who owns the same. Looking for an idea? Take anything with a ⬜ from the [roadmap](ROADMAP.md).
+
 <details>
 <summary><b>The prompt to paste</b></summary>
 
@@ -191,6 +195,19 @@ You need **Android 10 or newer** with a 64-bit processor. What has not been trie
 3. On the camera, start pairing with a smartphone in its network or connections menu. Then pick the camera in the app.
 
 Want every change right away? The [test build](https://github.com/JObersi10/camera-companion/releases/tag/dev) is replaced after each one.
+
+### Permissions
+
+Only the first one is needed. The app asks for the others when you use what they are for.
+
+| Permission | What for |
+|---|---|
+| **Nearby devices** | Needed to find your camera and gimbal over Bluetooth. Android 10 and 11 call this *location* |
+| **Notifications** | Optional. Shows that your camera is nearby, and how far an import is |
+| **Location** | Optional. Writes places into your photos, once you turn that on. *All the time* lets it start by itself when your camera is switched on |
+| **Microphone** | Optional. Sound when the phone records along, and spoken notes for takes |
+
+No permission for your whole gallery, contacts or the phone's camera. [Privacy](docs/privacy.md) says what leaves the phone, and when.
 
 <details>
 <summary><b>Build it yourself</b></summary>

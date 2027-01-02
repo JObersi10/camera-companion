@@ -7,6 +7,7 @@ Thank you for helping. Reports count as much as code, above all for cameras and 
 - **[Report a camera or gimbal](https://github.com/JObersi10/camera-companion/issues/new?template=camera_report.yml)**: what works and what does not.
 - **[Ask for a new brand, and help to test it](https://github.com/JObersi10/camera-companion/issues/new?template=new_brand.yml)**: Canon, Nikon, Fujifilm, Panasonic, or whatever you own.
 - **[Report a bug](https://github.com/JObersi10/camera-companion/issues/new?template=bug_report.yml)**. The log from the app's settings helps. It holds no passwords.
+- **[Wish for a feature](https://github.com/JObersi10/camera-companion/issues/new?template=feature_request.yml)**, or say which one on the roadmap matters to you.
 - **[Translate the app](docs/translating.md).**
 - **[Describe a protocol](docs/protocols/README.md)**: how to record what a device says, safely.
 
